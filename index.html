@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>M EVO</title>
+<link rel="icon" href="./art/slime1_open.webp">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+</head>
+<body>
+<div id="game"></div>
+<div id="ui" hidden>
+  <button id="goal" class="pill"><img id="gPic" src="./art/slime1_open.webp" alt=""><span><b id="gName"></b> <span id="gBond" role="img"></span><span id="gText" aria-live="polite"></span><small id="gSub"></small></span></button>
+  <nav id="top"><div id="purse" class="pill"><img src="./art/i_coin.webp" alt=""><b id="coins"></b><img src="./art/crystal.webp" alt=""><b id="shards"></b></div><button id="bBook" class="pill"><img src="./art/i_paw.webp" alt=""></button><button id="bSound" class="pill">♪</button><button id="bGear" class="pill"><img src="./art/gear.webp" alt=""></button></nav>
+  <div id="bubble" hidden></div>
+  <div id="farm" class="pill" hidden></div>
+  <button id="bEdit" class="go" hidden></button>
+  <div id="editor" class="pill" hidden></div>
+  <div id="emojis" class="pill" hidden></div>
+  <footer id="dock">
+    <div id="early" class="pill"></div>
+    <button id="bBag" class="pill"><img src="./art/i_bag.webp" alt=""><span></span></button>
+    <button id="bWear" class="pill"><img src="" alt="" data-i="hanger"><span></span></button>
+    <button id="bCraft"><img src="./art/i_fiber.webp" alt=""><span></span></button>
+    <button id="bOrders" class="pill"><img src="./art/mail.webp" alt=""><span></span></button>
+    <button id="bMap" class="pill"><img src="./art/map.webp" alt=""><span></span></button>
+    <button id="bEmoji" class="pill"><img src="./art/i_hand.webp" alt=""><span></span></button>
+  </footer>
+  <div id="banner" hidden></div>
+</div>
+<div id="sheet" class="modal" hidden><div id="sCard" class="card" role="dialog" aria-modal="true" aria-labelledby="sTitle">
+  <header><h2 id="sTitle"></h2><span id="sPurse"></span><button class="x" id="sClose">×</button></header><div id="sBody"></div>
+</div></div>
+<div id="mini" class="modal" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <header><h2 id="mTitle"></h2><span id="mLevel"></span><button class="x" id="mClose">×</button></header>
+  <p id="mHint"></p><canvas id="mView" tabindex="0"></canvas>
+  <div class="row"><button id="mAuto"></button><button id="mGo" class="go"></button></div>
+</div></div>
+<div id="ad" class="modal" hidden><div id="adBody" class="card" role="dialog" aria-modal="true"></div></div>
+<div id="toast" role="status" hidden></div>
+<div id="load"><img src="./art/slime1_sleep.webp" alt=""><div><i></i></div></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

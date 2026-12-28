@@ -18,6 +18,7 @@ export const sfx = {
   hit: (combo: number, perfect: boolean) => { const n = 67 + [0, 2, 4, 7, 9][combo % 5] + 12 * Math.min(2, Math.floor(combo / 5)); note(n, 0, 0.2, 0.2); if (perfect) note(n + 12, 0.03, 0.28, 0.1, 'sine'); },
   miss: () => note(45, 0, 0.14, 0.14, 'triangle', -3), blow: (h: number) => note(48 + h * 24, 0, 0.16, 0.05, 'sawtooth'),
   hush: () => note(50, 0, 0.6, 0.12, 'sine', 12), reveal: () => { run([60, 64, 67, 72, 76, 79, 84], 0.045, 1.1, 0.16); note(48, 0, 1.4, 0.2, 'sine'); }, star: (i: number) => run([79 + i * 4, 86 + i * 4], 0.05, 0.5, 0.2),
+  bell: (i: number) => note(72 + [0, 2, 4, 7, 9][i % 5], 0, 0.7, 0.2, 'sine'), coin: () => run([83, 88], 0.07, 0.25, 0.14), plant: () => run([60, 67], 0.06, 0.16, 0.16), water: () => run([84, 81, 79, 76], 0.05, 0.14, 0.09), door: () => run([55, 62], 0.1, 0.4, 0.12), place: () => note(48, 0, 0.14, 0.25, 'sine', -5),
   made: () => run([72, 76, 79, 84]), squish: () => note(55, 0, 0.22, 0.25, 'sine', 9), love: () => run([79, 83, 86], 0.09), nope: () => note(52, 0, 0.18, 0.15, 'sine', -4),
   charge: () => note(48, 0, 1.7, 0.16, 'sawtooth', 24), evo: () => { run([60, 67, 72, 76, 79, 84, 88], 0.07, 0.9, 0.2); note(48, 0, 1.2, 0.25, 'sine'); }, fire: () => { note(40, 0, 0.5, 0.2, 'sawtooth', 14); run([76, 81, 88], 0.1); },
 };

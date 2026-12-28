@@ -1,0 +1,44 @@
+/** Small pictures for the interface: painted files where they exist, drawn by code otherwise. */
+import { PAINTED, drawIcon } from '../draw/icons';
+import { drawCritter } from '../draw/critter';
+import { drawDoll, FH, FW, FY, type Look } from '../draw/doll';
+import { drawFurn, HH, HW, HZ } from '../draw/iso';
+import { box, canvas, dot, line, oval, poly, type Ctx } from '../draw/pen';
+import { FURN, type FurnId } from '../data/furniture';
+import { SETS, setOf, slotOf, type Dye, type PieceId, type Slot } from '../data/costume';
+import type { CritterId } from '../data/places';
+import type { PetId } from '../data/pets';
+
+const cache = new Map<string, string>();
+const made = (k: string, w: number, h: number, f: (g: Ctx) => void) => { let u = cache.get(k); if (!u) { const c = canvas(w, h); f(c.getContext('2d')!); cache.set(k, (u = c.toDataURL())); } return u; };
+export const iconUrl = (id: string) => (PAINTED[id] ? `./art/${PAINTED[id]}.webp` : made('i' + id, 96, 96, (g) => drawIcon(g, id, 96)));
+export const critterUrl = (id: CritterId) => made('c' + id, 144, 144, (g) => drawCritter(g, id, 144, true));
+export const petUrl = (p: PetId, evo: boolean) => (p === 'slime' ? `./art/slime${evo ? 2 : 1}_happy.webp` : `./art/m_${{ mandro: 'mandro', purr: 'purrpost', loto: 'lotopus' }[p]}.webp`);
+/** Which part of the character frame shows each slot. */
+const CROP: Record<Slot, [x: number, y: number, s: number]> = { hat: [35, 0, 185], body: [55, 165, 130], hands: [55, 165, 130], legs: [70, 225, 100], feet: [70, 235, 95], wings: [0, 90, 215], tail: [0, 150, 180] };
+export const pieceUrl = (p: PieceId, dye?: Dye) => made(`p${p}${dye ?? ''}`, 144, 144, (g) => { const [x, y, s] = CROP[slotOf(p)]; g.scale(144 / s, 144 / s); g.translate(-x, -y); drawDoll(g, { worn: { [slotOf(p)]: p }, dyes: dye ? { [p]: dye } : {} }, 0); });
+export function furnInto(g: Ctx, id: FurnId, r: number, w: number, h: number) {
+  const f = FURN[id], n = f.layer === 'wall' ? f.w : f.w + f.d, W = n * HW + 30, H = n * HH + (f.layer === 'rug' ? 0.4 : f.layer === 'wall' ? 2.8 : 2) * HZ + 14, k = Math.min(w / W, h / H, 3);
+  g.save(); g.translate(w / 2, h / 2); g.scale(k, k); if (f.layer === 'wall') g.translate((f.w * HW) / 2, 1.75 * HZ - (f.w * HH) / 2); else g.translate(((f.d - f.w) * HW) / 2, H / 2 - n * HH - 7); drawFurn(g, id, r); g.restore();
+}
+export const furnUrl = (id: FurnId) => made('f' + id, 144, 144, (g) => furnInto(g, id, 0, 144, 144));
+/** The dressed character, standing in the middle of the canvas. */
+export function dollInto(g: Ctx, look: Look, w: number, h: number, frame = 0, happy = true) {
+  const k = (h * 0.94) / FH; g.save(); g.translate(w / 2 - (FW / 2) * k, h - FY * k - h * 0.05); g.scale(k, k); drawDoll(g, look, frame, happy); g.restore();
+}
+export const setColor = (p: PieceId) => SETS[setOf(p)].main;
+
+/** The explorer's map. Drawn once; the buttons on top are ordinary HTML. */
+export const mapUrl = () => made('map', 1200, 720, (g) => {
+  const W = 1200, H = 720; g.fillStyle = '#8fd0e0'; g.fillRect(0, 0, W, H);
+  const land = (c: string, l: number) => { g.beginPath(); g.moveTo(60, 120); g.bezierCurveTo(120, 20, 380, 20, 560, 40); g.bezierCurveTo(780, 10, 1060, 10, 1130, 120); g.bezierCurveTo(1190, 260, 1170, 460, 1120, 600); g.bezierCurveTo(1000, 710, 640, 690, 460, 690); g.bezierCurveTo(240, 720, 70, 680, 50, 540); g.bezierCurveTo(10, 400, 20, 220, 60, 120); g.closePath(); g.lineJoin = 'round'; g.lineWidth = l; g.strokeStyle = c; g.stroke(); };
+  land('#b8e6ee', 60); land('#f3e0a8', 26); g.fillStyle = '#a8d46a'; g.fill(); g.save(); g.clip();
+  for (const [x, y, r, c] of [[540, 170, 170, '#c6e27a'], [700, 370, 180, '#86b858'], [1010, 350, 170, '#b8b2a8'], [950, 130, 170, '#9aa8cc'], [160, 540, 190, '#c9d873'], [490, 550, 130, '#e8d9a0']] as const) { const q = g.createRadialGradient(x, y, r * 0.35, x, y, r); q.addColorStop(0, c); q.addColorStop(1, c + '00'); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  line(g, '#6fc0dc', 46, () => { g.moveTo(930, 0); g.bezierCurveTo(800, 200, 900, 330, 860, 440); g.bezierCurveTo(800, 560, 900, 620, 870, 740); }); line(g, '#a4e0ee', 24, () => { g.moveTo(930, 0); g.bezierCurveTo(800, 200, 900, 330, 860, 440); g.bezierCurveTo(800, 560, 900, 620, 870, 740); });
+  g.setLineDash([4, 20]); line(g, '#b98a4a', 9, () => { g.moveTo(150, 170); g.quadraticCurveTo(230, 240, 290, 330); g.quadraticCurveTo(200, 450, 160, 530); g.moveTo(290, 330); g.quadraticCurveTo(420, 440, 490, 540); g.moveTo(290, 330); g.quadraticCurveTo(420, 200, 540, 175); g.quadraticCurveTo(620, 280, 700, 360); g.quadraticCurveTo(840, 430, 1010, 345); g.moveTo(700, 360); g.quadraticCurveTo(720, 500, 840, 560); g.moveTo(1010, 345); g.quadraticCurveTo(1030, 230, 950, 130); }); g.setLineDash([]); g.restore();
+  const tree = (x: number, y: number, s = 1, c = '#5f9a48') => { box(g, '#8a5a34', x - 5 * s, y - 4 * s, 10 * s, 22 * s, 3); oval(g, c, x, y - 20 * s, 24 * s, 26 * s); };
+  for (const [x, y, s] of [[610, 300, 1], [650, 270, 1.2], [760, 290, 1.1], [800, 340, 0.9], [640, 440, 1.1], [760, 450, 1], [380, 110, 0.8], [90, 300, 0.9], [60, 420, 1], [330, 620, 0.9], [650, 620, 1], [1090, 540, 1]] as const) tree(x, y, s);
+  for (const [x, y, s] of [[940, 280, 1], [1090, 270, 1.3], [1130, 380, 1]] as const) { poly(g, '#8f8a9a', [x - 50 * s, y + 40 * s, x, y - 50 * s, x + 50 * s, y + 40 * s]); poly(g, '#f8f6ff', [x - 17 * s, y - 20 * s, x, y - 50 * s, x + 17 * s, y - 20 * s], 0); }
+  for (let i = 0; i < 26; i++) dot(g, ['#ff9dba', '#fff', '#ffd24a'][i % 3], 440 + ((i * 47) % 220), 90 + ((i * 61) % 170), 5);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) oval(g, '#9a6a42', 70 + i * 40, 590 + j * 24, 15, 8);
+});

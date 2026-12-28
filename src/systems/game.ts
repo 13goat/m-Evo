@@ -45,6 +45,7 @@ export const fresh = (seed = Math.floor(Math.random() * 1e9)): State => ({
 /** Every rule of the game. No Phaser and no DOM here. An action returns false (or null) when it is not allowed now. */
 export class Game {
   news: News[] = [];
+  /** Set while another save is being swapped in, so leaving the page does not write over it. */ hold = false;
   constructor(public s: State = fresh(), private changed: (step: Step | null) => void = () => {}, public now: () => number = Date.now) {}
 
   private to(step: Step) { this.s.times[this.s.step] = Math.round(this.s.clock * 10) / 10; this.s.step = step; this.changed(step); }

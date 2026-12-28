@@ -44,6 +44,8 @@ export const CROPS = {
   moon: { item: 'moon', secs: 420, n: 2, price: 12, packet: 260 },
 } as const satisfies Record<string, Crop>;
 export type CropId = keyof typeof CROPS;
+/** Crops whose ripe picture uses painted art. */
+export const PAINTED_CROP: Record<string, boolean> = { carrot: true };
 export const CROP_IDS = Object.keys(CROPS) as CropId[];
 /** Watering once takes this share off the time that is left. Skipping it costs nothing: crops never wither. */
 export const WATER_CUT = 0.35;
