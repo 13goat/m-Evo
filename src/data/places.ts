@@ -1,0 +1,35 @@
+import type { L } from './lang';
+import type { ItemId } from './items';
+
+export type Zone = 'camp' | 'farm' | 'home' | 'market';
+export type SpotId = 'meadow' | 'forest' | 'river' | 'cave' | 'hill';
+export type SpotGame = 'basket' | 'pop' | 'fish' | 'match' | 'echo';
+/** Position on the map picture, in percent. `at` = orders delivered before it opens. */
+export const ZONES: Record<Zone, { name: L; at: number; map: [number, number] }> = {
+  camp: { name: ['แคมป์', 'Camp'], at: 0, map: [24, 46] }, farm: { name: ['ฟาร์ม', 'Farm'], at: 0, map: [13, 74] },
+  home: { name: ['ในบ้าน', 'Home'], at: 1, map: [12, 22] }, market: { name: ['ตลาด', 'Market'], at: 4, map: [41, 76] },
+};
+export interface Spot { name: L; about: L; at: number; map: [number, number]; game: SpotGame; loot: [ItemId, number][]; critters: CritterId[] }
+export const SPOTS: Record<SpotId, Spot> = {
+  meadow: { name: ['ทุ่งดอกไม้', 'Flower meadow'], about: ['ถือตะกร้ารับกลีบดอกไม้', 'Catch falling petals'], at: 3, map: [45, 24], game: 'basket', loot: [['petal', 3], ['feather', 1], ['cotton', 2]], critters: ['butterfly', 'ladybug', 'bunny'] },
+  forest: { name: ['ป่าเห็ด', 'Mushroom forest'], about: ['แตะเห็ดที่โผล่มา', 'Tap mushrooms as they pop up'], at: 3, map: [58, 50], game: 'pop', loot: [['wood', 3], ['mushroom', 2]], critters: ['beetle', 'squirrel', 'owl'] },
+  river: { name: ['ลำธารใส', 'Clear river'], about: ['ตกปลา คุมทุ่นให้ตรงตัวปลา', 'Keep the float on the fish'], at: 6, map: [70, 78], game: 'fish', loot: [['fish', 2], ['shell', 2], ['pearl', 1]], critters: ['frog', 'duck', 'turtle'] },
+  cave: { name: ['ถ้ำคริสตัล', 'Crystal cave'], about: ['จับคู่คริสตัลที่เหมือนกัน', 'Match pairs of crystals'], at: 10, map: [84, 48], game: 'match', loot: [['stone', 3], ['shard', 1]], critters: ['bat', 'snail', 'mole'] },
+  hill: { name: ['เนินแสงจันทร์', 'Moonlit hill'], about: ['จำลำดับดอกไม้ที่เรืองแสง', 'Remember how the flowers glow'], at: 13, map: [79, 18], game: 'echo', loot: [['petal', 2], ['pearl', 1], ['shard', 1]], critters: ['firefly', 'hedgehog', 'starfox'] },
+};
+export const SPOT_IDS = Object.keys(SPOTS) as SpotId[];
+
+export type CritterId = 'butterfly' | 'ladybug' | 'bunny' | 'beetle' | 'squirrel' | 'owl' | 'frog' | 'duck' | 'turtle' | 'bat' | 'snail' | 'mole' | 'firefly' | 'hedgehog' | 'starfox';
+export const CRITTERS: Record<CritterId, L> = {
+  butterfly: ['ผีเสื้อกลีบบาง', 'Petal butterfly'], ladybug: ['เต่าทองแก้มแดง', 'Rosy ladybug'], bunny: ['กระต่ายปุยฝ้าย', 'Cotton bunny'],
+  beetle: ['ด้วงเขากิ่ง', 'Twig beetle'], squirrel: ['กระรอกแก้มตุ่ย', 'Chubby squirrel'], owl: ['นกฮูกง่วงนอน', 'Sleepy owl'],
+  frog: ['กบใบบัว', 'Lilypad frog'], duck: ['เป็ดหมวกใบไม้', 'Leaf-cap duck'], turtle: ['เต่ามอส', 'Moss turtle'],
+  bat: ['ค้างคาวเรืองแสง', 'Glow bat'], snail: ['หอยทากคริสตัล', 'Crystal snail'], mole: ['ตุ่นนักขุด', 'Digger mole'],
+  firefly: ['หิ่งห้อยโคมน้อย', 'Lantern firefly'], hedgehog: ['เม่นดวงดาว', 'Starry hedgehog'], starfox: ['จิ้งจอกจันทรา', 'Moon fox'],
+};
+export const CRITTER_IDS = Object.keys(CRITTERS) as CritterId[];
+
+/** What each delivered order opens besides zones, spots, pets and recipes. */
+export const PLOTS: [orders: number, plots: number][] = [[0, 6], [5, 9], [9, 12]];
+export const ROOM: [orders: number, size: number][] = [[0, 7], [7, 9], [14, 11]];
+export const reach = (table: [number, number][], n: number) => table.filter(([a]) => n >= a).at(-1)![1];

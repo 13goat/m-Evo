@@ -1,0 +1,40 @@
+import { fresh, STEPS, type State } from './game';
+import { PIECE_IDS } from '../data/costume';
+import { FURN } from '../data/furniture';
+import { fits, type Placed } from './room';
+const KEY = 'mevo-save', CLOUD = 'mevo-cloud-mock';
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+/** Lays stored data over a fresh state, so an old, partial or damaged save never breaks the game. */
+export function restore(raw: unknown): State {
+  const f = fresh(); if (!isObj(raw) || raw.v !== 1 || !STEPS.includes(raw.step as never)) return f;
+  const lay = <T>(base: T, got: unknown): T => {
+    if (Array.isArray(base)) return (Array.isArray(got) ? got : base) as T;
+    if (isObj(base)) { if (!isObj(got)) return base; const o: Record<string, unknown> = { ...got }; for (const k of Object.keys(base)) o[k] = lay((base as Record<string, unknown>)[k], got[k]); return o as T; }
+    return (typeof got === typeof base ? got : base) as T;
+  };
+  const s = lay<State>({ ...f, bed: null, worn: {} }, raw);
+  s.bed = isObj(raw.bed) ? (raw.bed as unknown as State['bed']) : null;
+  const i = STEPS.indexOf(s.step);
+  if (s.picked.length !== f.picked.length || (i >= STEPS.indexOf('placeBed') && !s.bed) || (i >= STEPS.indexOf('gift') && !s.bed?.at)) return f;
+  for (const k of Object.keys(s.inv)) if (!(k in f.inv)) delete s.inv[k as never]; else if (!(s.inv[k as never] >= 0)) (s.inv as Record<string, number>)[k] = 0;
+  while (s.plots.length < f.plots.length) s.plots.push(null);
+  s.pieces = s.pieces.filter((p) => PIECE_IDS.includes(p)); if (!s.pieces.length) s.pieces = f.pieces;
+  for (const [k, p] of Object.entries(s.worn)) if (!s.pieces.includes(p!)) delete s.worn[k as never];
+  const kept: Placed[] = []; for (const p of s.room.items) if (p && FURN[p.id] && fits(kept, p, 99)) kept.push(p); s.room.items = kept;
+  return s;
+}
+const read = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
+const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }; // private mode: play on without a save
+export const load = () => restore(read(KEY));
+export const store = (s: State) => write(KEY, s);
+
+/** Stand-in for a cloud save. It only uses a second place in this browser until a portal SDK is connected. */
+export const cloud = {
+  save: (s: State) => write(CLOUD, { at: Date.now(), s }),
+  peek: (): number | null => (read(CLOUD) as { at?: number } | null)?.at ?? null,
+  load: (): State | null => { const c = read(CLOUD) as { s?: unknown } | null; return c?.s ? restore(c.s) : null; },
+};
+export const toCode = (s: State) => btoa(unescape(encodeURIComponent(JSON.stringify(s))));
+export function fromCode(code: string): State | null { try { const d = JSON.parse(decodeURIComponent(escape(atob(code.trim())))); return isObj(d) && d.v === 1 && STEPS.includes(d.step as never) ? restore(d) : null; } catch { return null; } }
+export function pref(k: string, v?: string): string | null { try { if (v !== undefined) localStorage.setItem(`mevo-${k}`, v); return localStorage.getItem(`mevo-${k}`); } catch { return v ?? null; } }

@@ -1,0 +1,287 @@
+import { BED_DYES, DYES, fullSet, PIECE_IDS, piecePrice, setOf, SLOTS, slotOf, type BedDye, type Dye, type PieceId, type Slot, type Worn } from '../data/costume';
+import { FURN, FURN_IDS, type FurnId } from '../data/furniture';
+import { CROP_IDS, CROPS, ITEM_IDS, ITEMS, WATER_CUT, type Bag, type CropId, type ItemId } from '../data/items';
+import type { L } from '../data/lang';
+import { PET_IDS, PETS, type PetId } from '../data/pets';
+import { CRITTER_IDS, PLOTS, reach, ROOM, SPOT_IDS, SPOTS, ZONES, type CritterId, type SpotId, type Zone } from '../data/places';
+import { RECIPE, RECIPES, type Kind, type Recipe } from '../data/recipes';
+import { nextLevel, type Stars } from './mini';
+import { pick, rng } from './rng';
+import { fits, freeSpot, type Placed } from './room';
+
+/** The first minute, in order. `free` is the open game after it. */
+export const STEPS = ['meet', 'gather', 'craftBed', 'placeBed', 'gift', 'craftHood', 'pet', 'evolve', 'flame', 'free'] as const;
+export type Step = (typeof STEPS)[number];
+export interface Order { needs: Bag; coins: number; shards: number }
+export interface Plot { crop: CropId; /** When it will be ripe, ms. */ ripe: number; start: number; wet: boolean }
+export type Offer = { kind: 'packet'; id: CropId } | { kind: 'furn'; id: FurnId } | { kind: 'piece'; id: PieceId } | { kind: 'item'; id: ItemId; n: number };
+export type News = { zone: Zone } | { spot: SpotId } | { pet: PetId } | { recipe: string } | { plots: number } | { room: number } | { set: string };
+export interface State {
+  v: 1; step: Step; picked: boolean[]; bed: { dye: BedDye; fire: boolean; at: [number, number] | null } | null; lamp: boolean; night: boolean;
+  inv: Record<ItemId, number>; coins: number; orders: number;
+  pets: Record<PetId, { bond: number; evo: boolean }>; pal: PetId; ask: Partial<Record<PetId, Order>>;
+  plots: (Plot | null)[]; packets: CropId[];
+  made: string[]; stars: Record<string, Stars>; skill: Record<string, number>;
+  pieces: PieceId[]; worn: Worn; dyes: Partial<Record<PieceId, Dye>>;
+  furn: Partial<Record<FurnId, number>>; room: { items: Placed[]; wall: number; floor: number }; cozyPaid: number;
+  critters: Partial<Record<CritterId, number>>; missed: number;
+  shop: { day: number; bought: number[] }; giftAt: number; showAt: number; seed: number;
+  clock: number; times: Partial<Record<Step, number>>;
+}
+export const CAMP_NODES = 3, BOND_FIRST = 3;
+export const GIFT_EVERY = 3 * 60_000, SHOW_EVERY = 60_000, SHOP_EVERY = 5 * 60_000;
+export const COZY_STEPS = [8, 16, 26, 38, 52, 68];
+
+export const fresh = (seed = Math.floor(Math.random() * 1e9)): State => ({
+  v: 1, step: 'meet', picked: Array(CAMP_NODES).fill(false), bed: null, lamp: false, night: false,
+  inv: Object.fromEntries(ITEM_IDS.map((i) => [i, 0])) as State['inv'], coins: 0, orders: 0,
+  pets: Object.fromEntries(PET_IDS.map((p) => [p, { bond: 0, evo: false }])) as State['pets'], pal: 'slime', ask: {},
+  plots: Array(12).fill(null), packets: ['carrot', 'cotton'], made: [], stars: {}, skill: { sew: 0, fire: 0, wood: 0 },
+  pieces: SLOTS.map((k) => `fox_${k}` as PieceId), worn: Object.fromEntries(SLOTS.map((k) => [k, `fox_${k}`])) as Worn, dyes: {},
+  furn: {}, room: { items: [], wall: 0, floor: 0 }, cozyPaid: 0, critters: {}, missed: 0,
+  shop: { day: 0, bought: [] }, giftAt: 0, showAt: 0, seed, clock: 0, times: {},
+});
+
+/** Every rule of the game. No Phaser and no DOM here. An action returns false (or null) when it is not allowed now. */
+export class Game {
+  news: News[] = [];
+  constructor(public s: State = fresh(), private changed: (step: Step | null) => void = () => {}, public now: () => number = Date.now) {}
+
+  private to(step: Step) { this.s.times[this.s.step] = Math.round(this.s.clock * 10) / 10; this.s.step = step; this.changed(step); }
+  private at(...steps: Step[]) { return steps.includes(this.s.step); }
+  private roll() { this.s.seed = (this.s.seed + 1) >>> 0; return rng(this.s.seed * 7919); }
+  get free() { return this.s.step === 'free'; }
+  add(bag: Bag) { for (const [k, n] of Object.entries(bag)) this.s.inv[k as ItemId] += n!; }
+  has(bag: Bag) { return Object.entries(bag).every(([k, n]) => this.s.inv[k as ItemId] >= n!); }
+  private take(bag: Bag) { if (!this.has(bag)) return false; for (const [k, n] of Object.entries(bag)) this.s.inv[k as ItemId] -= n!; return true; }
+  private pay(n: number) { if (this.s.coins < n) return false; this.s.coins -= n; return true; }
+  get set() { return fullSet(this.s.worn); }
+
+  // ---- the first minute at camp
+  meet() { if (!this.at('meet')) return false; this.to('gather'); return true; }
+  /** The three plants at camp. They grow back once the game is open. */
+  gather(i: number, item: ItemId, n: number) {
+    if (!(i in this.s.picked) || this.s.picked[i] || !this.at('gather', 'free')) return false;
+    this.s.picked[i] = true; this.s.inv[item] += n;
+    if (this.s.step === 'gather' && this.s.picked.every(Boolean)) this.to('craftBed'); else this.changed(null);
+    return true;
+  }
+  regrow(i: number) { if (!this.free || !this.s.picked[i]) return false; this.s.picked[i] = false; this.changed(null); return true; }
+  placeBed(x: number, y: number) { if (!this.at('placeBed')) return false; this.s.bed!.at = [Math.round(x), Math.round(y)]; this.s.pets.slime.bond++; this.to('gift'); return true; }
+  /** Something small a pet leaves on the ground. */
+  takeGift(p: PetId) {
+    if (!this.at('gift', 'free') || !this.petHere(p)) return null;
+    const item = PETS[p].gift; this.s.inv[item]++;
+    if (this.at('gift')) this.to('craftHood'); else this.changed(null);
+    return item;
+  }
+  pet() { if (!this.at('pet')) return false; if (++this.s.pets.slime.bond >= BOND_FIRST) this.to('evolve'); else this.changed(null); return true; }
+  forage(item: ItemId, n: number) { if (!this.free) return false; this.s.inv[item] += n; this.changed(null); return true; }
+
+  // ---- what is open
+  petHere(p: PetId) { return p === 'slime' || (this.free && this.s.orders >= PETS[p].at); }
+  zoneOpen(z: Zone) { return z === 'camp' || (this.free && this.s.orders >= ZONES[z].at); }
+  spotOpen(k: SpotId) { return this.free && this.s.orders >= SPOTS[k].at; }
+  get plotCount() { return reach(PLOTS, this.s.orders); }
+  get roomSize() { return reach(ROOM, this.s.orders); }
+  /** The next order count that opens something, with what it opens. */
+  next(): { at: number; what: L[] } | null {
+    const all: [number, L][] = [
+      ...Object.values(ZONES).map((z): [number, L] => [z.at, z.name]), ...SPOT_IDS.map((k): [number, L] => [SPOTS[k].at, SPOTS[k].name]),
+      ...PET_IDS.map((p): [number, L] => [PETS[p].at, PETS[p].name]), ...PLOTS.map(([a, n]): [number, L] => [a, [`แปลงปลูก ${n} ช่อง`, `${n} farm plots`]]), ...ROOM.map(([a]): [number, L] => [a, ['ห้องกว้างขึ้น', 'A bigger room']]),
+    ];
+    const at = Math.min(...all.map(([a]) => a).filter((a) => a > this.s.orders));
+    return Number.isFinite(at) ? { at, what: all.filter(([a]) => a === at).map(([, w]) => w) } : null;
+  }
+
+  // ---- crafting
+  known(r: Recipe): boolean {
+    const s = this.s;
+    if (this.at('craftBed')) return r.id === 'bed';
+    if (this.at('craftHood')) return r.id === 'slime_hat';
+    if (this.at('flame')) return r.id === 'lamp' || r.id === 'bed_fire' || r.id === 'slime_wings';
+    return this.free && s.orders >= r.at && (!r.evo || s.pets[r.evo].evo);
+  }
+  recipes() { return RECIPES.filter((r) => this.known(r)); }
+  /** One-off things that already exist. */
+  owned(r: Recipe) {
+    const o = r.out, s = this.s;
+    return 'piece' in o ? s.pieces.includes(o.piece) : 'story' in o ? (o.story === 'lamp' ? s.lamp : o.story === 'bed_fire' ? !!s.bed?.fire : !!s.bed && this.free) : false;
+  }
+  canCraft(id: string) { const r = RECIPE[id]; return !!r && this.known(r) && !this.owned(r) && this.has(this.cost(r)); }
+  /** The first wings come free of cloth, so the flame step can be finished with what a new player holds. */
+  cost(r: Recipe): Bag { return r.id === 'slime_wings' && this.at('flame') ? { fiber: 3 } : r.cost; }
+  /** The mini-game is only required the first time a recipe is made. After that a pet can do it. */
+  firstTime(id: string) { return !this.s.made.includes(id); }
+  /** Who does the work when the player would rather not, and how well. */
+  helper(kind: Kind): { pet: PetId; stars: Stars } {
+    const by: Record<Kind, PetId> = { sew: 'slime', wood: 'mandro', fire: 'purr' }, p = by[kind], s = this.s;
+    if (this.petHere('loto') && s.pets.loto.evo) return { pet: 'loto', stars: 3 };
+    return this.petHere(p) && s.pets[p].evo ? { pet: p, stars: 2 } : { pet: s.pal, stars: 1 };
+  }
+  private scored(r: Recipe, stars: Stars) { this.s.stars[r.id] = Math.max(this.s.stars[r.id] ?? 0, stars) as Stars; this.s.skill[r.kind] = nextLevel(this.s.skill[r.kind], stars); }
+  practise(id: string, stars: Stars) { const r = RECIPE[id]; if (!r || !this.owned(r)) return false; this.scored(r, stars); this.changed(null); return true; }
+
+  /** Materials are taken here, at the end, so leaving a mini-game half way costs nothing. Returns how many were made. */
+  craft(id: string, stars: Stars = 1, byPet = false, dye: BedDye = 'rose'): number {
+    const r = RECIPE[id], s = this.s;
+    if (!this.canCraft(id) || (byPet && this.firstTime(id) && this.free) || !BED_DYES.includes(dye) || !this.take(this.cost(r))) return 0;
+    if (byPet) s.stars[id] = Math.max(s.stars[id] ?? 0, stars) as Stars; else this.scored(r, stars);
+    if (!s.made.includes(id)) s.made.push(id);
+    const o = r.out; let n = 1;
+    if ('item' in o) { n = o.n * (stars === 3 ? 2 : 1); s.inv[o.item] += n; } // three stars: a second helping
+    if ('furn' in o) s.furn[o.furn] = (s.furn[o.furn] ?? 0) + 1;
+    if ('piece' in o) { s.pieces.push(o.piece); this.setNews(o.piece); }
+    if ('story' in o) { if (o.story === 'bed') s.bed = { dye, fire: false, at: null }; else if (o.story === 'bed_fire') s.bed!.fire = true; else { s.lamp = true; s.night = true; } }
+    if (stars === 2 && !this.at('craftBed', 'craftHood')) s.coins += 5;
+    if (this.at('craftBed')) this.to('placeBed');
+    else if (this.at('craftHood')) { this.wear('slime_hat'); s.pets.slime.bond++; this.to('pet'); }
+    else if (this.at('flame')) { if (id === 'slime_wings') this.wear('slime_wings'); this.open(); }
+    else this.changed(null);
+    return n;
+  }
+  private open() { this.fillOrders(); this.s.giftAt = this.now() + GIFT_EVERY; this.to('free'); }
+  recolorBed(dye: BedDye) { if (!this.s.bed || !this.free) return false; this.s.bed.dye = dye; this.changed(null); return true; }
+  toggleNight() { if (!this.s.lamp) return false; this.s.night = !this.s.night; this.changed(null); return true; }
+
+  // ---- farm
+  secs(c: CropId) { return CROPS[c].secs; }
+  plant(i: number, c: CropId) {
+    if (!this.free || i >= this.plotCount || this.s.plots[i] || !this.s.packets.includes(c) || !this.pay(CROPS[c].price)) return false;
+    const t = this.now(); this.s.plots[i] = { crop: c, start: t, ripe: t + CROPS[c].secs * 1000, wet: false }; this.changed(null); return true;
+  }
+  ripe(i: number) { const p = this.s.plots[i]; return !!p && this.now() >= p.ripe; }
+  water(i: number) {
+    const p = this.s.plots[i], t = this.now(); if (!p || p.wet || t >= p.ripe) return false;
+    p.wet = true; p.ripe -= (p.ripe - t) * WATER_CUT; this.changed(null); return true;
+  }
+  harvest(i: number): { item: ItemId; n: number } | null {
+    const p = this.s.plots[i]; if (!p || !this.ripe(i)) return null;
+    const c = CROPS[p.crop], n = c.n + (this.set === 'garden' ? 1 : 0);
+    this.s.inv[c.item] += n; this.s.plots[i] = null; this.changed(null); return { item: c.item, n };
+  }
+
+  // ---- orders, bond and evolving
+  /** Whether the player has some way to get this now. Orders only ever ask for such things. */
+  reachable(i: ItemId): boolean {
+    const s = this.s; if (i === 'cotton' || i === 'feather' || i === 'fiber' || i === 'wood' || i === 'stone') return true;
+    if (i in CROPS) return s.packets.includes(i as CropId);
+    const r = RECIPE[i]; if (r) return s.orders >= r.at && Object.keys(r.cost).every((k) => this.reachable(k as ItemId));
+    return SPOT_IDS.some((k) => this.spotOpen(k) && SPOTS[k].loot.some(([x]) => x === i));
+  }
+  private makeOrder(p: PetId): Order {
+    const r = this.roll(), n = this.s.orders, LIKES: Record<PetId, ItemId[]> = {
+      slime: ['cloth', 'soup', 'fiber', 'cotton', 'jam', 'mushroom', 'pie'], mandro: ['carrot', 'wheat', 'petal', 'stew', 'pumpkin', 'bread', 'wood'],
+      purr: ['feather', 'cloth', 'grill', 'bread', 'fish', 'jam', 'soup'], loto: ['shell', 'fish', 'pearl', 'moon', 'grill', 'berry', 'petal'],
+    };
+    const can = LIKES[p].filter((i) => this.reachable(i)), a = pick(can, r), rest = can.filter((i) => i !== a), needs: Bag = {};
+    const amount = (i: ItemId) => (ITEMS[i].cat === 'food' || i === 'cloth' || i === 'pearl' ? 1 + (n > 8 && r() < 0.4 ? 1 : 0) : 2 + Math.floor(r() * (n > 6 ? 4 : 2)));
+    needs[a] = amount(a); if (n >= 3 && rest.length && r() < 0.6) { const b = pick(rest, r); needs[b] = amount(b); }
+    const worth = Object.entries(needs).reduce((x, [k, m]) => x + ITEMS[k as ItemId].sell * m!, 0);
+    return { needs, coins: Math.round(12 + worth * 1.7), shards: n >= 2 ? 1 : 0 };
+  }
+  private fillOrders() { for (const p of PET_IDS) if (this.petHere(p) || (this.at('flame') && p === 'slime')) this.s.ask[p] ??= p === 'slime' && this.s.orders === 0 ? { needs: { carrot: 2 }, coins: 20, shards: 0 } : this.makeOrder(p); }
+  /** Another wish instead. Free, because nobody should be stuck on one they do not feel like doing. */
+  swapOrder(p: PetId) { if (!this.free || !this.s.ask[p] || this.s.orders === 0) return false; const old = Object.keys(this.s.ask[p]!.needs)[0]; for (let i = 0; i < 6; i++) { this.s.ask[p] = this.makeOrder(p); if (Object.keys(this.s.ask[p]!.needs)[0] !== old) break; } this.changed(null); return true; }
+  deliver(p: PetId): { coins: number; shards: number } | null {
+    const o = this.s.ask[p], s = this.s; if (!this.free || !o || !this.petHere(p) || !this.take(o.needs)) return null;
+    const was = s.orders, coins = Math.round(o.coins * (this.set === 'post' ? 1.25 : 1));
+    s.coins += coins; s.inv.shard += o.shards; s.pets[p].bond += this.set === 'slime' ? 2 : 1; s.orders++; delete s.ask[p];
+    for (const z of Object.keys(ZONES) as Zone[]) if (ZONES[z].at === s.orders) this.news.push({ zone: z });
+    for (const k of SPOT_IDS) if (SPOTS[k].at === s.orders) this.news.push({ spot: k });
+    for (const q of PET_IDS) if (PETS[q].at === s.orders) this.news.push({ pet: q });
+    if (reach(PLOTS, was) !== this.plotCount) this.news.push({ plots: this.plotCount });
+    if (reach(ROOM, was) !== this.roomSize) this.news.push({ room: this.roomSize });
+    for (const r of RECIPES) if (r.at === s.orders && this.known(r)) this.news.push({ recipe: r.id });
+    this.fillOrders(); this.changed(null); return { coins, shards: o.shards };
+  }
+  canEvolve(p: PetId) { const q = this.s.pets[p]; return this.free && this.petHere(p) && !q.evo && q.bond >= PETS[p].bond && this.s.inv.shard >= PETS[p].shards; }
+  evolve(p: PetId) {
+    if (p === 'slime' && this.at('evolve')) { this.s.pets.slime.evo = true; this.s.inv.fiber += 3; this.to('flame'); return true; }
+    if (!this.canEvolve(p)) return false;
+    this.s.inv.shard -= PETS[p].shards; this.s.pets[p].evo = true; this.changed(null); return true;
+  }
+  choosePal(p: PetId) { if (!this.petHere(p)) return false; this.s.pal = p; this.changed(null); return true; }
+
+  // ---- costume
+  wear(p: PieceId) { if (!this.s.pieces.includes(p)) return false; this.s.worn[slotOf(p)] = p; this.changed(null); return true; }
+  takeOff(k: Slot) { if (!this.s.worn[k]) return false; delete this.s.worn[k]; this.changed(null); return true; }
+  wearSet(id: string) { const own = this.s.pieces.filter((p) => setOf(p) === id); if (!own.length) return false; for (const p of own) this.s.worn[slotOf(p)] = p; this.changed(null); return true; }
+  dye(p: PieceId, d: Dye) { if (!this.s.pieces.includes(p) || !(d in DYES) || (d === 'flame' && !this.s.pets.slime.evo)) return false; this.s.dyes[p] = d; this.changed(null); return true; }
+  private setNews(p: PieceId) { const id = setOf(p); if (SLOTS.every((k) => this.s.pieces.includes(`${id}_${k}`))) this.news.push({ set: id }); }
+  /** Standing on the market stage. Rewards matching and variety, never punishes. */
+  show(): { likes: number; coins: number } | null {
+    const w = this.s.worn, on = SLOTS.filter((k) => w[k]).length, full = this.set, sets = new Set(SLOTS.map((k) => w[k] && setOf(w[k]!)).filter(Boolean)).size;
+    if (!this.zoneOpen('market') || !on) return null;
+    const likes = on * 4 + (full ? (full === 'fox' ? 12 : 30) : sets * 5), paid = this.now() >= this.s.showAt, coins = paid ? Math.round(likes / 2) : 0;
+    if (paid) this.s.showAt = this.now() + SHOW_EVERY;
+    this.s.coins += coins; this.changed(null); return { likes, coins };
+  }
+
+  // ---- home
+  stock(id: FurnId) { return (this.s.furn[id] ?? 0) - this.s.room.items.filter((i) => i.id === id).length; }
+  put(p: Placed) { if (this.stock(p.id) < 1 || !fits(this.s.room.items, p, this.roomSize)) return false; this.s.room.items.push({ ...p }); this.changed(null); return true; }
+  freeSpot(id: FurnId) { return freeSpot(this.s.room.items, id, this.roomSize); }
+  move(i: number, p: Placed) { const o = this.s.room.items[i]; if (!o || o.id !== p.id || !fits(this.s.room.items, p, this.roomSize, i)) return false; this.s.room.items[i] = { ...p }; this.changed(null); return true; }
+  store(i: number) { if (!this.s.room.items[i]) return false; this.s.room.items.splice(i, 1); this.changed(null); return true; }
+  paintRoom(k: 'wall' | 'floor', n: number) { this.s.room[k] = n; this.changed(null); }
+  /** A coin gift each time the home gets clearly cozier. */
+  cozyGift(score: number) { const next = COZY_STEPS[this.s.cozyPaid]; if (next === undefined || score < next) return 0; const n = 30 + this.s.cozyPaid * 20; this.s.cozyPaid++; this.s.coins += n; this.changed(null); return n; }
+
+  // ---- market
+  sell(i: ItemId, n: number) { const v = ITEMS[i].sell; if (!v || n < 1 || !this.take({ [i]: n })) return 0; this.s.coins += v * n; this.changed(null); return v * n; }
+  get shopDay() { return Math.floor(this.now() / SHOP_EVERY); }
+  offers(): Offer[] {
+    const s = this.s; if (s.shop.day < this.shopDay) s.shop = { day: this.shopDay, bought: [] };
+    const r = rng(s.shop.day * 131 + 7), out: Offer[] = [];
+    const some = <T>(l: T[], n: number) => { const c = [...l], o: T[] = []; while (o.length < n && c.length) o.push(c.splice(Math.floor(r() * c.length), 1)[0]); return o; };
+    for (const id of some(PIECE_IDS.filter((p) => setOf(p) !== 'fox'), 3)) out.push({ kind: 'piece', id });
+    for (const id of some(FURN_IDS.filter((f) => FURN[f].price), 3)) out.push({ kind: 'furn', id });
+    for (const id of some(['cotton', 'feather', 'fiber', 'petal', 'wood', 'stone', 'cloth'] as ItemId[], 2)) out.push({ kind: 'item', id, n: 5 });
+    return out;
+  }
+  packetsForSale() { return CROP_IDS.filter((c) => !this.s.packets.includes(c)); }
+  price(o: Offer) { return o.kind === 'packet' ? CROPS[o.id].packet : o.kind === 'furn' ? FURN[o.id].price : o.kind === 'piece' ? piecePrice(o.id) : Math.ceil(ITEMS[o.id].sell * 1.8) * o.n; }
+  buy(o: Offer, i = -1) {
+    const s = this.s; if (!this.zoneOpen('market') || (i >= 0 && s.shop.bought.includes(i))) return false;
+    if ((o.kind === 'packet' && s.packets.includes(o.id)) || (o.kind === 'piece' && s.pieces.includes(o.id)) || !this.pay(this.price(o))) return false;
+    if (o.kind === 'packet') s.packets.push(o.id);
+    if (o.kind === 'furn') s.furn[o.id] = (s.furn[o.id] ?? 0) + 1;
+    if (o.kind === 'piece') { s.pieces.push(o.id); this.setNews(o.id); }
+    if (o.kind === 'item') s.inv[o.id] += o.n;
+    if (i >= 0) s.shop.bought.push(i);
+    this.changed(null); return true;
+  }
+  /** After a reward ad: new goods without waiting. */
+  restock() { this.s.shop = { day: Math.max(this.s.shop.day, this.shopDay) + 1, bought: [] }; this.changed(null); }
+
+  // ---- exploring
+  /** Pay for one trip. Playing badly still brings the basic amount home. */
+  explore(k: SpotId, stars: Stars): { loot: Bag; critter: CritterId | null } | null {
+    if (!this.spotOpen(k)) return null;
+    const r = this.roll(), loot: Bag = {}, lotus = this.set === 'lotus';
+    for (const [i, n] of SPOTS[k].loot) { const m = i === 'shard' ? (stars >= 2 ? n : 0) : i === 'pearl' ? (stars >= 2 || r() < 0.4 ? n : 0) : n + stars - 1 + (lotus ? 1 : 0); if (m) loot[i] = m; }
+    if (stars === 3) loot.shard = (loot.shard ?? 0) + 1;
+    this.add(loot);
+    const meet = r() < (lotus ? 0.65 : 0.45) || this.s.missed >= 2; this.s.missed = meet ? 0 : this.s.missed + 1; // never three quiet trips in a row
+    const x = r(), c = SPOTS[k].critters, critter = meet ? (this.s.critters[c[0]] ? c[x < 0.45 ? 0 : x < 0.8 ? 1 : 2] : c[0]) : null;
+    this.changed(null); return { loot, critter };
+  }
+  double(loot: Bag) { this.add(loot); this.changed(null); }
+  befriend(c: CritterId) { const first = !this.s.critters[c]; this.s.critters[c] = (this.s.critters[c] ?? 0) + 1; const coins = first ? 25 : 5; this.s.coins += coins; this.changed(null); return { first, coins }; }
+
+  // ---- the optional gift box (a reward ad, mocked for now)
+  get giftReady() { return this.free && this.now() >= this.s.giftAt; }
+  openGift(): { coins: number; bag: Bag } | null {
+    if (!this.giftReady) return null;
+    const r = this.roll(), can = (['cotton', 'feather', 'fiber', 'petal', 'wood', 'cloth'] as ItemId[]).filter((i) => this.reachable(i)), bag: Bag = { [pick(can, r)]: 4 }, coins = 25 + Math.min(50, this.s.orders * 3);
+    this.add(bag); this.s.coins += coins; this.s.giftAt = this.now() + GIFT_EVERY; this.changed(null); return { coins, bag };
+  }
+
+  /** How much of everything has been found, for the book. */
+  progress() {
+    const s = this.s, n = (k: string, have: number, all: number) => ({ k, have, all });
+    return [n('pets', PET_IDS.filter((p) => s.pets[p].evo).length, PET_IDS.length), n('pieces', s.pieces.length, PIECE_IDS.length), n('critters', CRITTER_IDS.filter((c) => s.critters[c]).length, CRITTER_IDS.length),
+      n('furn', FURN_IDS.filter((f) => s.furn[f]).length, FURN_IDS.length), n('stars', Object.values(s.stars).reduce((a, b) => a + b, 0), RECIPES.length * 3)];
+  }
+}
