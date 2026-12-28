@@ -2,9 +2,9 @@
 import { PAINTED, drawIcon } from '../draw/icons';
 import { drawCritter } from '../draw/critter';
 import { drawDoll, FH, FW, FY, type Look } from '../draw/doll';
-import { drawFurn, HH, HW, HZ } from '../draw/iso';
+import { drawFurn } from '../draw/iso';
 import { box, canvas, dot, line, oval, poly, type Ctx } from '../draw/pen';
-import { FURN, type FurnId } from '../data/furniture';
+import type { FurnId } from '../data/furniture';
 import { SETS, setOf, slotOf, type Dye, type PieceId, type Slot } from '../data/costume';
 import type { CritterId } from '../data/places';
 import type { PetId } from '../data/pets';
@@ -17,9 +17,12 @@ export const petUrl = (p: PetId, evo: boolean) => (p === 'slime' ? `./art/slime$
 /** Which part of the character frame shows each slot. */
 const CROP: Record<Slot, [x: number, y: number, s: number]> = { hat: [35, 0, 185], body: [55, 165, 130], hands: [55, 165, 130], legs: [70, 225, 100], feet: [70, 235, 95], wings: [0, 90, 215], tail: [0, 150, 180] };
 export const pieceUrl = (p: PieceId, dye?: Dye) => made(`p${p}${dye ?? ''}`, 144, 144, (g) => { const [x, y, s] = CROP[slotOf(p)]; g.scale(144 / s, 144 / s); g.translate(-x, -y); drawDoll(g, { worn: { [slotOf(p)]: p }, dyes: dye ? { [p]: dye } : {} }, 0); });
+const trims = new Map<string, [HTMLCanvasElement, number, number, number, number]>();
+/** Fits a piece of furniture into a picture, measured by what is really drawn. */
 export function furnInto(g: Ctx, id: FurnId, r: number, w: number, h: number) {
-  const f = FURN[id], n = f.layer === 'wall' ? f.w : f.w + f.d, W = n * HW + 30, H = n * HH + (f.layer === 'rug' ? 0.4 : f.layer === 'wall' ? 2.8 : 2) * HZ + 14, k = Math.min(w / W, h / H, 3);
-  g.save(); g.translate(w / 2, h / 2); g.scale(k, k); if (f.layer === 'wall') g.translate((f.w * HW) / 2, 1.75 * HZ - (f.w * HH) / 2); else g.translate(((f.d - f.w) * HW) / 2, H / 2 - n * HH - 7); drawFurn(g, id, r); g.restore();
+  let t = trims.get(id + r);
+  if (!t) { const c = canvas(900, 900), q = c.getContext('2d', { willReadFrequently: true })!; q.translate(450, 480); q.scale(2, 2); drawFurn(q, id, r); const d = q.getImageData(0, 0, 900, 900).data; let x0 = 900, y0 = 900, x1 = 0, y1 = 0; for (let y = 0; y < 900; y += 2) for (let x = 0; x < 900; x += 2) if (d[(y * 900 + x) * 4 + 3] > 40) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 2); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 2); } trims.set(id + r, (t = [c, x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)])); }
+  const [c, x, y, W, H] = t, k = Math.min((w * 0.9) / W, (h * 0.9) / H, 1.5); g.drawImage(c, x, y, W, H, (w - W * k) / 2, (h - H * k) / 2, W * k, H * k);
 }
 export const furnUrl = (id: FurnId) => made('f' + id, 144, 144, (g) => furnInto(g, id, 0, 144, 144));
 /** The dressed character, standing in the middle of the canvas. */

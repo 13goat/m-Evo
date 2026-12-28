@@ -83,7 +83,7 @@ export class World extends Phaser.Scene {
     const [nx, ny] = m ? m.naru : this.ground.near(...iso(this.g.roomSize - 1.5, this.g.roomSize - 1.5)), bed = s.bed?.at;
     this.naru = new Person(this, this.ground, nx, ny, this.myLook()); this.dressUp(true);
     const here = PET_IDS.filter((p) => this.g.petHere(p) && (home || p === s.pal || PETS[p].home === this.zone));
-    for (const p of here) { const at: Pt = m ? m.pets[p] ?? [nx + 90, ny] : iso(1.5 + PET_IDS.indexOf(p) * 1.3, this.g.roomSize - 0.9); const [x, y] = this.ground.near(...at); this.pets.set(p, new PetActor(this, p, x, y, s.pets[p].evo)); }
+    for (const p of here) { const at: Pt = m ? m.pets[p] ?? [nx + 90, ny] : iso(...([[0.9, 0.62], [0.2, 0.85], [0.85, 0.25], [0.45, 0.9]][PET_IDS.indexOf(p)].map((k) => k * this.g.roomSize) as Pt)); const [x, y] = this.ground.near(...at); this.pets.set(p, new PetActor(this, p, x, y, s.pets[p].evo)); }
     if (m) this.nodesFor(m);
     if (this.zone === 'camp') this.buildCamp(bed ?? null);
     if (this.zone === 'farm') this.buildFarm();
@@ -105,8 +105,8 @@ export class World extends Phaser.Scene {
   // ---- camera
   private fit() {
     const { width: w, height: h } = this.scale, cam = this.cameras.main, d = this.dpr(), m = this.map;
-    if (m) { this.zoomed = Math.max(h / (h / d < 460 ? 440 : 610), w / 1500, h / m.h, w / m.w); cam.setZoom(this.zoomed); return; }
-    const n = this.g.roomSize, W = n * HW * 2 + 50, H = n * HH * 2 + 3.2 * HZ + 40; this.zoomed = Math.min(w / W, (h - 170 * d) / H, 2.2 * d); cam.setZoom(this.zoomed); cam.centerOn(0, n * HH - 1.5 * HZ + (20 * d) / this.zoomed);
+    if (m) { this.zoomed = Math.max(h / (h / d < 460 ? 440 : h > w ? 780 : 610), w / 1500, h / m.h, w / m.w); cam.setZoom(this.zoomed); return; }
+    const n = this.g.roomSize, W = n * HW * 2 + 50, H = n * HH * 2 + 3.2 * HZ + 40; this.zoomed = Math.min(w / W, (h - (this.editing ? 200 : 170) * d) / H, 2.2 * d); cam.setZoom(this.zoomed); cam.centerOn(0, n * HH - 1.5 * HZ + ((this.editing ? 80 : 20) * d) / this.zoomed);
   }
   screen(x: number, y: number) { const c = this.cameras.main, d = this.dpr(); return { x: ((x - c.worldView.x) * c.zoom) / d, y: ((y - c.worldView.y) * c.zoom) / d }; }
   private close(x: number, y: number, k = 1.45) { if (!this.map) return; const c = this.cameras.main; c.stopFollow(); c.pan(x, y, 650, 'Sine.easeInOut'); c.zoomTo(this.zoomed * k, 650, 'Sine.easeInOut'); }
@@ -223,7 +223,7 @@ export class World extends Phaser.Scene {
   }
   /** What each pet is wishing for, floating over its head. */
   private drawAsks() {
-    for (const c of this.asks.values()) c.destroy(); this.asks.clear(); if (!this.g.free) return;
+    for (const c of this.asks.values()) c.destroy(); this.asks.clear(); if (!this.g.free || this.editing) return;
     for (const [p] of this.pets) { const o = this.g.s.ask[p]; if (!o) continue; const ids = Object.keys(o.needs) as ItemId[], ok = this.g.has(o.needs), w = ids.length * 34 + 14, b = this.add.graphics(); b.fillStyle(ok ? 0xe4ffc8 : 0xfffdf6, 1).lineStyle(3, ok ? 0x4c8a2c : 0x5a3318, 1).fillRoundedRect(-w / 2, -44, w, 40, 14).strokeRoundedRect(-w / 2, -44, w, 40, 14).fillTriangle(-6, -5, 6, -5, 0, 4); const c = this.add.container(0, 0, [b, ...ids.map((k, i) => this.icon(k, (i - (ids.length - 1) / 2) * 34, -24, 30))]).setDepth(9200); this.asks.set(p, c); }
   }
 

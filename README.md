@@ -1,0 +1,34 @@
+# M EVO
+
+เกมฟาร์ม คราฟต์ และแต่งตัวแบบผ่อนคลาย เล่นบนเว็บ รุ่น 0.2 (28 ธันวาคม 2026)
+
+## วิธีเปิดเล่น
+
+ดับเบิลคลิก `Play M EVO.command` แล้วเกมจะเปิดในเบราว์เซอร์ ปิดหน้าต่าง Terminal เมื่อเล่นเสร็จ เซฟยังอยู่
+
+ถ้า macOS เตือนครั้งแรก ให้คลิกขวาที่ไฟล์แล้วเลือก Open
+
+## ควบคุม
+
+- เมาส์หรือนิ้ว: แตะพื้นเพื่อเดิน แตะสิ่งของ Pet หรือคนเพื่อใช้งาน
+- คีย์บอร์ด: WASD หรือลูกศรเดิน, Space ใช้ของใกล้ตัว, R หมุนเฟอร์นิเจอร์, Esc ปิดหน้าต่าง
+
+## สำหรับคนพัฒนา
+
+```bash
+npm install
+npm run dev     # develop
+npm test        # rules, mini-games and a full-length play-through
+npm run build   # type check, then dist/ (runs from any folder)
+```
+
+| Folder | What is in it |
+|---|---|
+| `src/data` | All content and balance: items, recipes, pets, costumes, furniture, places, zones |
+| `src/systems` | Rules without any graphics: game, save, mini-games, room, ads adapter |
+| `src/draw` | Pictures made by code: character, icons, animals, furniture |
+| `src/world` | The Phaser scene and its actors |
+| `src/ui` | Everything on top of the canvas |
+| `docs/DECISIONS.md` | การตัดสินใจทั้งหมดพร้อมเหตุผล |
+
+`src/systems/platform.ts` is the only place that knows about ads. Replace `mock` there to connect a portal.

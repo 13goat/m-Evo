@@ -128,7 +128,7 @@ export class Hud {
   private unfocus() { this.back = null; (document.activeElement as HTMLElement)?.blur?.(); }
   private open(title: L, page: () => Kid[], cls = '', onClose: (() => void) | null = null) {
     this.hush(); this.world.naru.stop(); $('emojis').hidden = true; this.back ??= document.activeElement as HTMLElement; this.title = title; this.page = page; this.onClose = onClose; $('sheet').hidden = false; $('sCard').className = 'card ' + cls; $('sBody').scrollTop = 0; this.draw();
-    ($('sBody').querySelector<HTMLElement>('.go:not(:disabled)') ?? $('sClose')).focus({ preventScroll: true });
+    ($('sBody').querySelector<HTMLElement>('.go:not(:disabled)') ?? $('sCard')).focus({ preventScroll: true });
   }
   close() { const f = this.onClose; this.onClose = null; this.page = null; $('sheet').hidden = true; this.unfocus(); this.draw(); f?.(); if (!this.modal) this.showNews(); }
   private drawSheet() {

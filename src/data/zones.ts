@@ -19,9 +19,9 @@ export const MAPS: Record<Exclude<Zone, 'home'>, ZoneMap> = {
   },
   market: {
     bg: 'plaza', w: 1774, h: 887, folk: [5, 7], sign: [1500, 640],
-    walk: [[395, 290], [1380, 290], [1590, 680], [215, 680]], rocks: [], naru: [887, 620], pets: { purr: [700, 370], slime: [600, 560], mandro: [1180, 580], loto: [1080, 370] }, nodes: [],
+    walk: [[350, 380], [1424, 380], [1590, 680], [215, 680]], rocks: [], naru: [887, 590], pets: { purr: [690, 440], slime: [640, 600], mandro: [1180, 580], loto: [1080, 440] }, nodes: [],
   },
 };
 export const HOUSE: Pt = [262, 252], GIFT: Pt = [470, 215], BED: Pt = [1040, 225], STAGE: Pt = [887, 435];
-export const SELL: Pt = [480, 400], BUY: Pt = [1290, 400], PEN: [number, number, number, number] = [1130, 390, 330, 210];
+export const SELL: Pt = [450, 480], BUY: Pt = [1324, 480], PEN: [number, number, number, number] = [1130, 390, 330, 210];
 export const PLOT_AT = (i: number): Pt => [430 + (i % 4) * 142, 268 + Math.floor(i / 4) * 98];

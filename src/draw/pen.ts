@@ -1,5 +1,5 @@
 export type Ctx = CanvasRenderingContext2D;
-const hex = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+const hex = (c: string) => { const h = c.length < 7 ? c.slice(1).replace(/./g, '$&$&') : c.slice(1, 7); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
 /** Mixes two #rrggbb colours. */
 export const mix = (a: string, b: string, k: number) => { const x = hex(a), y = hex(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
 export const dark = (c: string, k = 0.35) => mix(c, '#4a2412', k);

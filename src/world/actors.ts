@@ -16,7 +16,7 @@ const IDLE = [0, 1, 2, 1, 0, 1, 2, 1, 0, 1, 3, 1];
 /** Naru and every visitor: a dressed character that walks. */
 export class Person {
   readonly sprite: Phaser.GameObjects.Sprite;
-  private shadow: Phaser.GameObjects.Ellipse; private key = ''; private bubble: Phaser.GameObjects.Text | null = null; private bubbleT = 0;
+  private shadow: Phaser.GameObjects.Ellipse; private key = ''; private bubble: Phaser.GameObjects.Container | null = null; private bubbleT = 0;
   private goal: { x: number; y: number; reach: number; then?: () => void; t: number } | null = null; private side = 0; private t = Math.random() * 3; private squash = 0;
   constructor(private scene: Scene, public ground: Ground, public x: number, public y: number, look: Look, readonly size = 0.4, private speed = 300, private detail = 0.8) {
     this.shadow = scene.add.ellipse(x, y, 58, 20, 0x3c4614, 0.3); this.key = dollTexture(scene, look, detail);
@@ -33,7 +33,8 @@ export class Person {
   private face(left: boolean) { this.sprite.setFlipX(left).setOrigin(left ? 1 - FX / FW : FX / FW, FY / FH); }
   pop() { this.squash = 1; }
   emote(e: string) {
-    this.bubble?.destroy(); this.bubble = this.scene.add.text(this.x, this.y - this.h, e, { fontSize: '30px', padding: { x: 9, y: 7 }, backgroundColor: '#fffdf6' }).setOrigin(0.5, 1).setDepth(9450).setResolution(2).setScale(0.2);
+    this.bubble?.destroy(); const b = this.scene.add.graphics().fillStyle(0xfffdf6).lineStyle(3, 0x5a3318).fillRoundedRect(-27, -58, 54, 50, 17).strokeRoundedRect(-27, -58, 54, 50, 17).fillTriangle(-7, -9, 7, -9, 0, 2);
+    this.bubble = this.scene.add.container(this.x, this.y - this.h, [b, this.scene.add.text(0, -33, e, { fontSize: '28px', padding: { x: 4, y: 6 } }).setOrigin(0.5).setResolution(2)]).setDepth(9450).setScale(0.2);
     this.scene.tweens.add({ targets: this.bubble, scale: 1, duration: 220, ease: 'Back.easeOut' }); this.bubbleT = 2.2;
   }
   update(dt: number, kx = 0, ky = 0) {
