@@ -1,0 +1,148 @@
+"""Cuts the painted sheets into small atlases for the game: icons, critters, pets, furniture, crops, props, scenes.
+
+Run: python3 tools/build_art.py   (needs Pillow and numpy; run build_naru.py for the character)
+Reads Raw-Assets, never writes there. A file named *_v2.png wins over the first one.
+Writes public/art/v4/*.webp and src/data/atlas.json, where each name maps to [sheet, x, y, w, h].
+"""
+import csv, json
+from pathlib import Path
+import numpy as np
+from PIL import Image, ImageDraw
+
+APP = Path(__file__).resolve().parents[1]; ROOT = APP.parents[1]; RAW = ROOT / 'Raw-Assets/_Inbox'; OUT = APP / 'public/art/v4'
+ATLAS = {}; META = {}
+ROWS = {r['file_name'].replace('.png', ''): r for r in csv.DictReader(open(ROOT / 'Design/prototype-art-v0.4/sheet-list.csv', encoding='utf-8-sig'))}
+
+
+def load(name):
+    p = RAW / f'{name}_v2.png'; return Image.open(p if p.exists() else RAW / f'{name}.png').convert('RGBA')
+
+
+def cut(sheet, cols, rows, i):
+    w, h = sheet.width / cols, sheet.height / rows; x, y = i % cols, i // cols; return sheet.crop((round(x * w), round(y * h), round((x + 1) * w), round((y + 1) * h)))
+
+
+def solid(im): # bounding box that ignores the faint haze around a picture
+    a = np.array(im)[..., 3] > 24; ys, xs = np.where(a.any(1))[0], np.where(a.any(0))[0]; return (int(xs[0]), int(ys[0]), int(xs[-1]) + 1, int(ys[-1]) + 1)
+
+
+def trim(im): return im.crop(solid(im))
+def size(im, w, h): return im.convert('RGBa').resize((max(1, round(w)), max(1, round(h))), Image.LANCZOS).convert('RGBA')
+
+
+def fit(im, w, h, pad=0, bottom=False):
+    im = trim(im); k = min((w - pad * 2) / im.width, (h - pad * 2) / im.height); im = size(im, im.width * k, im.height * k); o = Image.new('RGBA', (w, h)); o.paste(im, ((w - im.width) // 2, h - pad - im.height if bottom else (h - im.height) // 2)); return o
+
+
+def named(sheet):
+    r = ROWS[sheet]; c, n = (int(v) for v in r['grid_columns_x_rows'].split('x')); im = load(sheet)
+    return [(name.strip(), cut(im, c, n, i)) for i, name in enumerate(r['cells_in_reading_order'].split(',')) if name.strip()]
+
+
+def pack(sheet, items, width=1536, quality=80):
+    """Rows of pictures, tallest first, 2 px apart."""
+    x = y = tall = 0; at = {}
+    for name, im in sorted(items.items(), key=lambda t: -t[1].height):
+        if x + im.width > width: x = 0; y += tall + 2; tall = 0
+        at[name] = (x, y); tall = max(tall, im.height); x += im.width + 2
+    o = Image.new('RGBA', (width, y + tall))
+    for name, im in items.items(): o.paste(im, at[name]); ATLAS[name] = [sheet, *at[name], im.width, im.height]
+    o = o.crop((0, 0, max(at[n][0] + items[n].width for n in items), o.height)); o.save(OUT / f'{sheet}.webp', quality=quality, method=6)
+
+
+def icons():
+    it = {}
+    for s in ('items_1', 'items_2', 'icons_1', 'icons_2'):
+        for name, im in named(s): it['ic_' + name.replace('ui_', '')] = fit(im, 192, 192, 7)
+    it['ic_soup'] = fit(Image.open(ROOT / 'Raw-Assets/items/soup.png').convert('RGBA'), 192, 192, 7); pack('icons', it, 1552)
+
+
+def critters():
+    order = json.loads((APP / 'tools/critters.json').read_text()); it = {}; n = 0
+    for s in range(1, 10):
+        im = load(f'monsters_{s}'); rows = 1 if s == 9 else 3
+        for r in range(rows):
+            fr = [cut(im, 4, rows, r * 4 + i) for i in range(4)]; b = [solid(f) for f in fr]; x0, y0, x1, y1 = min(q[0] for q in b), min(q[1] for q in b), max(q[2] for q in b), max(q[3] for q in b); k = min(156 / (x1 - x0), 150 / (y1 - y0))
+            for i, f in enumerate(fr): # one scale and one ground line for the whole row, so the animation does not jump
+                q = size(f.crop((x0, y0, x1, y1)), (x1 - x0) * k, (y1 - y0) * k); o = Image.new('RGBA', (164, 164)); o.paste(q, ((164 - q.width) // 2, 156 - q.height)); it[f'cr_{order[n]}_{i}'] = o
+            n += 1
+    assert n == len(order); pack('critters', it, 1660)
+
+
+def pets():
+    for p in ('mandro', 'purr', 'loto'):
+        for evo in ('', '_evo'):
+            im = load(f'pet_{p}{evo}'); fr = [cut(im, 4, 3, i) for i in range(12)]; b = [solid(f) for f in fr]; x0, y0, x1, y1 = min(q[0] for q in b), min(q[1] for q in b), max(q[2] for q in b), max(q[3] for q in b); k = 230 / (b[0][3] - b[0][1]); w, h = round((x1 - x0) * k), round((y1 - y0) * k); o = Image.new('RGBA', (w * 6, h * 2))
+            for i, f in enumerate(fr): o.paste(size(f.crop((x0, y0, x1, y1)), w, h), (i % 6 * w, i // 6 * h))
+            foot = np.median([q[3] for q in b[:4]]); o.save(OUT / f'pet_{p}{evo}.webp', quality=80, method=6); META[f'pet_{p}{evo}'] = [w, h, round(((b[0][0] + b[0][2]) / 2 - x0) / (x1 - x0), 3), round((foot - y0) / (y1 - y0), 3), 230]
+
+
+def furniture():
+    """Fitted to the box the game's own drawing fills, measured with tools/furniture_boxes.json. [x0, y0] of that box is kept next to each picture."""
+    box = json.loads((APP / 'tools/furniture_boxes.json').read_text()); it = {}; art = {}
+    for s in range(1, 8):
+        for name, im in named(f'furniture_{s}'): art[name] = trim(im)
+    art['sofa_r0'] = trim(Image.open(ROOT / 'Raw-Assets/furniture/sofa_r0.png').convert('RGBA')); art['sofa_r1'] = art['sofa_r1'].transpose(Image.FLIP_LEFT_RIGHT)
+    g = art['garland_r0']; up = g.width // 2; o = Image.new('RGBA', (g.width, g.height + up)); o.paste(g, (0, up)); art['garland_r0'] = trim(o.transform(o.size, Image.AFFINE, (1, 0, 0, .5, 1, 0), Image.BICUBIC)) # drawn flat, so it is slanted to follow the wall
+    at = {}
+    for name, im in art.items():
+        x0, y0, x1, y1 = box[name]; w, h = x1 - x0, y1 - y0; k = min(w / im.width, h / im.height * 1.12)
+        if name.split('_')[0] in ('picture', 'window', 'garland', 'clock'): W, H = w, h; x, y = x0, y0
+        else: W, H = im.width * k, im.height * k; x, y = (x0 + x1 - W) / 2, y1 - H
+        it['f_' + name] = size(im, W * 2.6, H * 2.6); at[name] = [round(x, 1), round(y, 1), round(W, 1), round(H, 1)]
+    META['furn'] = at; pack('furniture', it, 1700)
+
+
+def crops():
+    it = {}
+    for s in ('crops_1', 'crops_2'):
+        cells = named(s)
+        for r in range(3):
+            row = cells[r * 3:r * 3 + 3]; b = [solid(im) for _, im in row]; k = min(168 / max(q[2] - q[0] for q in b), 160 / max(q[3] - q[1] for q in b))
+            for (name, im), q in zip(row, b):
+                p = im.crop(q); p = size(p, p.width * k, p.height * k); o = Image.new('RGBA', (200, 200)); o.paste(p, ((200 - p.width) // 2, 184 - p.height)); _, c, n = name.split('_'); it[f'crop_{c}_{int(n) - 1}'] = o
+    pack('crops', it, 1212)
+
+
+def props():
+    it = {}; f = dict(named('farm_parts_1'))
+    for i, n in enumerate(('soil_dry', 'soil_wet')): p = trim(f[n]); p = size(p, 252, p.height * 252 / p.width); o = Image.new('RGBA', (260, 160)); o.paste(p, (4, 82 - p.height // 2)); it[f'soil{i}'] = o
+    p = trim(f['fence']); p = size(p, 98, p.height * 98 / p.width); o = Image.new('RGBA', (80, 90)); o.paste(p, (-9, 84 - p.height)); it['fence'] = o
+    p = trim(f['post']); p = size(p, 21, p.height * 21 / p.width); o = Image.new('RGBA', (40, 90)); o.paste(p, (10, 84 - p.height)); it['post'] = o
+    for s in ('props_1', 'props_2'):
+        for name, im in named(s): p = trim(im); k = 230 / max(p.size); it['p_' + name] = size(p, p.width * k, p.height * k)
+    pack('props', it, 1400)
+
+
+# the opening of each hat, cut away so the head fills it (points in the trimmed picture, 342 px wide)
+INSIDE = {'fox': [(48, 300), (52, 288), (90, 245), (130, 212), (170, 185), (215, 165), (260, 161), (300, 167), (317, 185), (345, 200), (345, 330), (48, 330)],
+          'slime': [(50, 310), (52, 285), (75, 250), (110, 220), (150, 195), (200, 180), (250, 175), (290, 180), (312, 195), (320, 215), (345, 230), (345, 320), (50, 320)],
+          'garden': [(48, 405), (50, 385), (70, 355), (110, 325), (160, 302), (210, 290), (260, 287), (300, 292), (320, 305), (345, 320), (345, 405)],
+          'post': [(255, 166), (275, 180), (292, 205), (310, 220), (322, 230), (318, 260), (300, 290), (262, 308), (250, 330), (230, 330), (230, 170)],
+          'lotus': [(93, 312), (96, 290), (115, 245), (150, 212), (190, 195), (230, 190), (270, 197), (300, 215), (308, 240), (305, 275), (312, 300), (322, 318), (300, 345), (255, 310), (240, 262), (150, 290)]}
+WIDE = {'fox': 222, 'slime': 226, 'garden': 226, 'post': 238, 'lotus': 236}
+
+
+def pieces():
+    small, wear = {}, {}
+    for s in WIDE:
+        im = load(f'pieces_{s}')
+        for i, slot in enumerate(('hat', 'wings', 'tail', 'body', 'hands', 'legs', 'feet')):
+            p = trim(cut(im, 4, 2, i)); small[f'pc_{s}_{slot}'] = fit(p, 144, 144, 7)
+            if slot == 'hat':
+                k = p.width / 342; m = Image.new('L', (p.width * 3, p.height * 3), 255); ImageDraw.Draw(m).polygon([(x * k * 3, y * k * 3) for x, y in INSIDE[s]], fill=0); a = np.array(p); a[..., 3] = (a[..., 3] * (np.array(m.resize(p.size, Image.LANCZOS)) / 255)).astype(np.uint8); p = Image.fromarray(a)
+            if i < 3: w = {'hat': WIDE[s], 'wings': 250, 'tail': 92}[slot]; wear[f'on_{s}_{slot}'] = size(p, w, p.height * w / p.width)
+    pack('pieces', small, 1168); pack('wear', wear, 1200)
+
+
+def scenes():
+    for s in ('meadow', 'forest', 'river', 'cave', 'hill'): load(f'scene_{s}').convert('RGB').resize((1200, 800), Image.LANCZOS).save(OUT / f'scene_{s}.webp', quality=80, method=6)
+    load('world_map').convert('RGB').crop((0, 51, 1536, 972)).resize((1400, 840), Image.LANCZOS).save(OUT / 'map.webp', quality=80, method=6)
+    load('farm_ground').convert('RGB').crop((0, 106, 1536, 918)).resize((1500, 793), Image.LANCZOS).save(OUT / 'farm.webp', quality=82, method=6)
+    for s in ('wall', 'floor'): load(f'room_{s}').convert('RGB').resize((640, 640), Image.LANCZOS).save(OUT / f'room_{s}.webp', quality=82, method=6)
+
+
+if __name__ == '__main__':
+    OUT.mkdir(parents=True, exist_ok=True)
+    for f in (icons, critters, pets, furniture, crops, props, pieces, scenes): f()
+    (APP / 'src/data/atlas.json').write_text(json.dumps({'at': ATLAS, 'meta': META}, separators=(',', ':')) + '\n')

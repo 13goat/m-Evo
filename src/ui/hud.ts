@@ -68,7 +68,7 @@ export class Hud {
   private get s() { return this.g.s; }
   private img(k: string): CanvasImageSource { const id = PAINTED[k] ?? k, t = this.world.textures; return (t.exists(id) ? t.get(id).getSourceImage() : null) as unknown as CanvasImageSource; }
   get modal(): HTMLElement | null { return ['ad', 'mini', 'sheet'].map((i) => $(i)).find((m) => !m.hidden) ?? null; }
-  loading(p: number) { const i = document.querySelector<HTMLElement>('#load i'); if (i) i.style.width = p * 100 + '%'; }
+  loading(p: number) { const i = document.querySelector<HTMLElement>('#load i'); if (i) i.style.width = 66 + p * 34 + '%'; }
   ready() { document.getElementById('load')?.remove(); $('ui').hidden = false; this.draw(); }
   time(ms: number) { return hms(ms); }
   private mute() { this.muted = !this.muted; pref('mute', this.muted ? '1' : '0'); setMuted(this.muted); this.draw(); }
@@ -315,12 +315,14 @@ export class Hud {
   // ---- map and exploring
   openMap() {
     if (this.blocked() || !this.g.free) return;
+    let at: number | null = null; // on a phone the map is wider than the screen and slides sideways
     this.open(T.map, () => {
       const g = this.g, s = this.s, way = this.way(), box = h('div', 'world'); box.style.backgroundImage = `url(${mapUrl()})`; const pin = (at: [number, number], name: L, ic: Node, ok: boolean, n: number, cls: string, go: () => void) => { const b = btn(`pin ${cls}${ok ? '' : ' shut'}`, [ok ? ic : icon('lock'), h('span', '', tr(name)), ok ? null : h('small', '', tr([`อีก ${n - s.orders} ออเดอร์`, `${n - s.orders} more orders`]))], () => (ok ? go() : this.toast([`ส่งออเดอร์อีก ${n - s.orders} ครั้งเพื่อเปิด`, `Deliver ${n - s.orders} more orders to open this`]))); b.style.left = at[0] + '%'; b.style.top = at[1] + '%'; box.append(b); };
       for (const [z, q] of Object.entries(ZONES) as [Zone, (typeof ZONES)[Zone]][]) pin(q.map, q.name, icon({ camp: 'paw', farm: 'sprout', home: 'hammer', market: 'coin' }[z]), g.zoneOpen(z), q.at, z === this.world.zone ? 'zone now' : 'zone', () => { if (z === this.world.zone) this.toast(T.here); else { this.close(); this.world.travel(z); } });
       for (const k of SPOT_IDS) pin(SPOTS[k].map, SPOTS[k].name, icon(SPOTS[k].loot[0][0]), g.spotOpen(k), SPOTS[k].at, 'spot' + (way?.do === 'trip' && way.spot === k ? ' aim' : ''), () => this.openSpot(k));
       for (const k of SPOT_IDS) { const r = SPOTS[k].rare.find(([w]) => w === g.weather); if (r && g.spotOpen(k) && !s.critters[r[1]]) { const e = icon('w_' + r[0], 'here'); e.title = tr(['มี Monster เฉพาะอากาศนี้', 'A weather visitor is here']); e.style.left = SPOTS[k].map[0] + '%'; e.style.top = SPOTS[k].map[1] + '%'; box.append(e); } }
-      box.append(h('div', 'chip', icon('w_' + g.weather), tr(WEATHER[g.weather]))); return [way?.do === 'trip' ? h('p', 'hint next', tr(['แตะจุดที่กะพริบ: ', 'Tap the glowing place: ']) + tr(this.stepText(way))) : null, box];
+      const pan = h('div', 'pan', box); pan.onscroll = () => { at = pan.scrollLeft; }; requestAnimationFrame(() => { const p = pan.querySelector<HTMLElement>('.pin.aim') ?? pan.querySelector<HTMLElement>('.pin.now'); pan.scrollLeft = at ?? (p ? p.offsetLeft - pan.clientWidth / 2 : 0); });
+      return [way?.do === 'trip' ? h('p', 'hint next', tr(['แตะจุดที่กะพริบ: ', 'Tap the glowing place: ']) + tr(this.stepText(way))) : null, h('p', 'hint slide', tr(['เลื่อนแผนที่ไปทางซ้ายหรือขวาได้', 'Slide the map left or right'])), h('div', 'mapbox', pan, h('div', 'chip', icon('w_' + g.weather), tr(WEATHER[g.weather])))];
     }, 'full');
   }
   private openSpot(k: SpotId) { const S = SPOTS[k]; this.open(S.name, () => [h('div', 'center', h('p', '', tr(S.about)), h('div', 'need', ...S.loot.map(([i]) => h('div', '', icon(i), tr(ITEMS[i].name)))), h('div', 'grid', ...[...S.critters.map((c) => [null, c] as [Weather | null, CritterId]), ...S.rare].map(([w, c]) => h('div', 'tile' + (this.s.critters[c] ? '' : ' shade') + (w && w === this.g.weather ? ' can' : ''), pic(critterUrl(c)), h('small', '', this.s.critters[c] ? tr(CRITTERS[c]) : '???'), w ? icon('w_' + w, 'tag') : null))), h('p', 'hint', tr([`ตอนนี้: ${tr(WEATHER[this.g.weather])} ตัวที่มีไอคอนอากาศจะออกมาเฉพาะอากาศนั้น`, `Now: ${tr(WEATHER[this.g.weather])}. Those with a weather icon only come out in that weather`])), h('div', 'row', btn('go', tr(T.explore), () => this.trip(k)), btn('alt', tr(T.back), () => { this.close(); this.openMap(); })))]); }

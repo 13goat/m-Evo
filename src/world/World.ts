@@ -16,7 +16,8 @@ import { drawCrop, drawIcon, DRAWN, PAINTED } from '../draw/icons';
 import { drawCritter } from '../draw/critter';
 import { drawFurn, drawRoom, HH, HW, HZ, iso, unIso } from '../draw/iso';
 import { canvas, dark, flower, oval, type Ctx } from '../draw/pen';
-import { Person, PetActor } from './actors';
+import { Person, PetActor, petTextures } from './actors';
+import { has, put, sheet } from '../draw/art';
 import type { Look } from '../draw/doll';
 import { sfx } from '../audio';
 
@@ -42,7 +43,7 @@ export class World extends Phaser.Scene {
   private gift: { img: Img; pet: PetId } | null = null; private giftWait = 8; private box: Img | null = null;
   private arrow!: Img; private ring!: Phaser.GameObjects.Ellipse; private stars!: Emit; private hearts!: Emit; private zz!: Emit; private trail!: Emit; private trailAt = new Phaser.Math.Vector2();
   private keys!: Record<string, Phaser.Input.Keyboard.Key>; private zoomed = 1; private dragging = false; private heartWait = 0; private shine = 0; private asks = new Map<PetId, Phaser.GameObjects.Container>();
-  private furn: Img[] = []; private room: Img | null = null; private cursor: Img | null = null; private cells: Phaser.GameObjects.Graphics | null = null; private roomKey = ''; private chores: { i: number; do: 'harvest' | 'plant' | 'water' }[] = []; private animals: { img: Img; tx: number; ty: number; t: number }[] = []; private look = ''; private built = false; private leaving = false;
+  private furn: Img[] = []; private room: Img | null = null; private cursor: Img | null = null; private cells: Phaser.GameObjects.Graphics | null = null; private roomKey = ''; private chores: { i: number; do: 'harvest' | 'plant' | 'water' }[] = []; private animals: { c: CritterId; img: Img; tx: number; ty: number; t: number }[] = []; private look = ''; private built = false; private leaving = false;
   frames = { n: 0, t: 0, worst: 0 };
   /** Something to do for a pet once Naru stands next to it. Kept while changing zones. */
   private errand: { do: 'give' | 'evolve'; pet: PetId } | null = null;
@@ -56,7 +57,7 @@ export class World extends Phaser.Scene {
   }
   preload() {
     if (this.textures.exists('bg')) return;
-    this.load.setPath('./art/'); for (const k of IMAGES) this.load.image(k, k + '.webp');
+    this.load.setPath('./art/'); for (const k of IMAGES) if (!(k.startsWith('m_') && has('ic_wood') && sheet({ m_mandro: 'pet_mandro', m_purrpost: 'pet_purr', m_lotopus: 'pet_loto' }[k]!))) this.load.image(k, (k === 'farm' && has('soil0') ? 'v4/' : '') + k + '.webp');
     this.load.on('progress', (p: number) => this.hud.loading(p));
   }
   /** Pictures made by code, drawn once. */
@@ -64,16 +65,17 @@ export class World extends Phaser.Scene {
     if (this.textures.exists('ic_wood')) return;
     const bake = (k: string, w: number, h: number, f: (g: Ctx) => void) => { const c = canvas(w, h); f(c.getContext('2d')!); this.textures.addCanvas(k, c); };
     for (const d of DRAWN) bake('ic_' + d, 128, 128, (g) => drawIcon(g, d, 128));
-    for (const c of CRITTER_IDS) bake('cr_' + c, 128, 128, (g) => drawCritter(g, c, 128));
+    petTextures(this);
+    for (const c of CRITTER_IDS) for (let f = 0; f < 4; f++) bake(`cr_${c}_${f}`, 164, 164, (g) => drawCritter(g, c, 164, f === 1, f));
     const carrot = this.textures.get('i_carrot').getSourceImage() as CanvasImageSource;
     for (const c of Object.keys(CROPS)) [0.1, 0.6, 1].forEach((k, i) => bake(`crop_${c}_${i}`, 200, 200, (g) => { g.translate(100, 180); g.scale(1.7, 1.7); drawCrop(g, c, k, PAINTED_CROP[c] ? carrot : undefined); }));
-    for (const wet of [0, 1]) bake('soil' + wet, 260, 160, (g) => { const c = wet ? '#6b4630' : '#9a6a42'; oval(g, dark('#8fae4a', 0.2), 130, 88, 124, 62, 0, 0); g.save(); g.beginPath(); g.ellipse(130, 82, 116, 54, 0, 0, 7); g.fillStyle = c; g.fill(); g.lineWidth = 5; g.strokeStyle = dark(c, 0.4); g.stroke(); g.clip(); g.strokeStyle = dark(c, 0.25); g.lineWidth = 7; for (let y = 48; y < 140; y += 24) { g.beginPath(); g.moveTo(10, y); g.quadraticCurveTo(130, y + 13, 250, y); g.stroke(); } g.restore(); });
+    for (const wet of [0, 1]) bake('soil' + wet, 260, 160, (g) => { if (put(g, 'soil' + wet, 0, 0, 260, 160)) return; const c = wet ? '#6b4630' : '#9a6a42'; oval(g, dark('#8fae4a', 0.2), 130, 88, 124, 62, 0, 0); g.save(); g.beginPath(); g.ellipse(130, 82, 116, 54, 0, 0, 7); g.fillStyle = c; g.fill(); g.lineWidth = 5; g.strokeStyle = dark(c, 0.4); g.stroke(); g.clip(); g.strokeStyle = dark(c, 0.25); g.lineWidth = 7; for (let y = 48; y < 140; y += 24) { g.beginPath(); g.moveTo(10, y); g.quadraticCurveTo(130, y + 13, 250, y); g.stroke(); } g.restore(); });
     const W: Record<string, [string, string]> = { mandro: ['#ffd24a', '#ffffff'], purr: ['#ffe9a0', '#e3b04b'], loto: ['#ffffff', '#ffd6e2'] };
     for (const [p, [a, b]] of Object.entries(W)) bake('wreath_' + p, 180, 70, (g) => { g.strokeStyle = '#5a8a3a'; g.lineWidth = 9; g.beginPath(); g.ellipse(90, 34, 66, 18, 0, 0, 7); g.stroke(); for (let i = 0; i < 6; i++) { const t = (i / 5) * Math.PI; flower(g, 90 - Math.cos(t) * 66, 36 + Math.sin(t) * 17, 14, i % 2 ? a : b); } });
     bake('drop', 6, 44, (g) => { const q = g.createLinearGradient(0, 0, 0, 44); q.addColorStop(0, '#d8f0ff00'); q.addColorStop(1, '#d8f0ff'); g.fillStyle = q; g.fillRect(1, 0, 4, 44); });
     bake('leaf', 36, 24, (g) => oval(g, '#8fc45a', 18, 12, 13, 6, 0.2, 2.5));
-    bake('post', 40, 90, (g) => { g.strokeStyle = '#7a4a26'; g.lineWidth = 3; g.beginPath(); g.roundRect(12, 14, 17, 70, [8, 8, 3, 3]); g.fillStyle = '#d9a05c'; g.fill(); g.stroke(); });
-    bake('fence', 80, 90, (g) => { for (const y of [32, 56]) { g.fillStyle = '#c98f56'; g.strokeStyle = '#7a4a26'; g.lineWidth = 3; g.beginPath(); g.roundRect(-6, y, 92, 12, 4); g.fill(); g.stroke(); } g.beginPath(); g.roundRect(32, 14, 17, 70, [8, 8, 3, 3]); g.fillStyle = '#d9a05c'; g.fill(); g.stroke(); });
+    bake('post', 40, 90, (g) => { if (put(g, 'post', 0, 0, 40, 90)) return; g.strokeStyle = '#7a4a26'; g.lineWidth = 3; g.beginPath(); g.roundRect(12, 14, 17, 70, [8, 8, 3, 3]); g.fillStyle = '#d9a05c'; g.fill(); g.stroke(); });
+    bake('fence', 80, 90, (g) => { if (put(g, 'fence', 0, 0, 80, 90)) return; for (const y of [32, 56]) { g.fillStyle = '#c98f56'; g.strokeStyle = '#7a4a26'; g.lineWidth = 3; g.beginPath(); g.roundRect(-6, y, 92, 12, 4); g.fill(); g.stroke(); } g.beginPath(); g.roundRect(32, 14, 17, 70, [8, 8, 3, 3]); g.fillStyle = '#d9a05c'; g.fill(); g.stroke(); });
   }
   private tex(id: string) { return PAINTED[id] ?? 'ic_' + id; }
   private icon(id: string, x: number, y: number, s: number) { const m = this.add.image(x, y, this.tex(id)); return m.setScale(s / Math.max(m.width, m.height)); }
@@ -155,13 +157,13 @@ export class World extends Phaser.Scene {
     this.thing({ x: GIFT[0], y: GIFT[1], w: 90, h: 80, on: () => this.g.giftReady, go: () => this.hud.openGift() });
   }
   private buildFarm() {
-    this.plots = Array.from({ length: 12 }, (_, i) => { const [x, y] = PLOT_AT(i); return { soil: this.add.image(x, y, 'soil0').setScale(0.5).setDepth(-2), crop: this.add.image(x, y + 8, 'crop_carrot_0').setOrigin(0.5, 0.9).setScale(0.5).setDepth(y + 8), water: this.icon('can', x + 40, y - 26, 26).setDepth(y + 60).setVisible(false), badge: this.icon('lock', x, y - 6, 30).setDepth(y + 60).setVisible(false), clock: this.add.text(x, y + 30, '', { fontFamily: 'Mitr, sans-serif', fontSize: '20px', fontStyle: '600', color: '#fffdf0', stroke: '#4a2a12', strokeThickness: 6 }).setOrigin(0.5).setResolution(2).setDepth(y + 61), key: '' }; });
+    this.plots = Array.from({ length: 12 }, (_, i) => { const [x, y] = PLOT_AT(i); return { soil: this.add.image(x, y, 'soil0').setScale(0.5).setDepth(-2), crop: this.add.image(x, y + 8, 'crop_carrot_0').setOrigin(0.5, 0.9).setScale(0.42).setDepth(y + 8), water: this.icon('can', x + 40, y - 26, 26).setDepth(y + 60).setVisible(false), badge: this.icon('lock', x, y - 6, 30).setDepth(y + 60).setVisible(false), clock: this.add.text(x, y + 30, '', { fontFamily: 'Mitr, sans-serif', fontSize: '20px', fontStyle: '600', color: '#fffdf0', stroke: '#4a2a12', strokeThickness: 6 }).setOrigin(0.5).setResolution(2).setDepth(y + 61), key: '' }; });
     this.plots.forEach((_, i) => { const [x, y] = PLOT_AT(i); this.thing({ x, y: y + 34, w: 136, h: 96, stand: [x, y + 30], reach: 46, go: () => this.usePlot(i) }); });
     const [px, py, pw, ph] = PEN; for (let x = px; x < px + pw; x += 38) for (const y of [py, py + ph]) this.add.image(x, y, 'fence').setOrigin(0, 0.95).setScale(0.5).setDepth(y); for (let y = py + 26; y < py + ph; y += 26) for (const x of [px - 6, px + pw - 4]) this.add.image(x, y, 'post').setOrigin(0, 0.95).setScale(0.5).setDepth(y);
     CRITTER_IDS.filter((c) => this.g.s.critters[c]).slice(-8).forEach((c) => this.animal(c));
     this.thing({ x: px + pw / 2, y: py + ph, w: pw, h: ph, stand: [px - 30, py + ph / 2], go: () => { if (this.animals.length) { for (const a of this.animals) this.hearts.explode(1, a.img.x, a.img.y - 40); sfx.love(); } else this.hud.toast(['คอกว่างอยู่ ออกไปสำรวจแล้วพาเพื่อนใหม่กลับมา', 'The pen is empty. Explore and bring a friend home']); } });
   }
-  private animal(c: CritterId) { const [px, py, pw, ph] = PEN, x = Phaser.Math.Between(px + 30, px + pw - 30), y = Phaser.Math.Between(py + 40, py + ph - 14); this.animals.push({ img: this.add.image(x, y, 'cr_' + c).setOrigin(0.5, 0.92).setScale(0.44).setDepth(y), tx: x, ty: y, t: Math.random() * 4 }); }
+  private animal(c: CritterId) { const [px, py, pw, ph] = PEN, x = Phaser.Math.Between(px + 30, px + pw - 30), y = Phaser.Math.Between(py + 40, py + ph - 14); this.animals.push({ c, img: this.add.image(x, y, `cr_${c}_0`).setOrigin(0.5, 0.95).setScale(0.4).setDepth(y), tx: x, ty: y, t: Math.random() * 4 }); }
   private buildMarket() {
     for (const [[x, y], flip, icon] of [[SELL, false, 'coin'], [BUY, true, 'bag']] as const) { this.add.ellipse(x, y - 4, 190, 40, 0x3c2a4a, 0.25).setDepth(y - 2); this.add.image(x, y, 'stall').setOrigin(0.5, 0.95).setScale(0.5).setFlipX(flip).setDepth(y); const b = this.icon(icon, x, y - 200, 44).setDepth(9300); this.tweens.add({ targets: b, y: y - 210, yoyo: true, repeat: -1, duration: 700, ease: 'Sine.easeInOut' }); }
     this.thing({ x: SELL[0], y: SELL[1] + 10, w: 220, h: 200, stand: [SELL[0] + 40, SELL[1] + 34], go: () => this.hud.openSell() }); this.thing({ x: BUY[0], y: BUY[1] + 10, w: 220, h: 200, stand: [BUY[0] - 40, BUY[1] + 34], go: () => this.hud.openBuy() });
@@ -327,7 +329,7 @@ export class World extends Phaser.Scene {
   private goPet(m: PetActor) {
     const side = this.naru.x < m.x ? -1 : 1, step = this.g.s.step; sfx.tap(); if (this.g.free) { m.stop(); m.rest = 8; }
     this.naru.walkTo(...this.ground.near(m.x + side * (30 + m.half * 0.8), m.y + 10), 16, () => {
-      this.naru.lookAt(m.x); if (m.id === 'slime') m.sprite.setFlipX(this.naru.x > m.x);
+      this.naru.lookAt(m.x); m.face(this.naru.x);
       if (step === 'meet') { this.hud.say(['ถ้ามีเบาะนุ่ม ๆ ก็คงดี', 'A soft bed would be nice'], 'slime'); sfx.squish(); this.tweens.add({ targets: m, puff: 1.12, yoyo: true, duration: 140 }); this.g.meet(); return; }
       if (this.gift && step === 'gift') return this.goGift(); if (this.heartWait > 0) return;
       this.heartWait = 0.7; this.love(m, 5); m.mood = 'happy'; this.tweens.add({ targets: m, puff: 1.1, yoyo: true, duration: 150, repeat: 1 }); this.g.pet();
@@ -425,7 +427,7 @@ export class World extends Phaser.Scene {
     for (const [p, m] of this.pets) { m.update(dt); if (!g.free || !play || m.busy || m.held || m.stay || m.rest > 0) continue; if (p === s.pal && Math.hypot(m.x - this.naru.x, m.y - this.naru.y) > 190) this.come(m); else if (p !== s.pal && Math.random() < dt * 0.12) { const [x, y] = this.ground.near(m.x + Phaser.Math.Between(-120, 120), m.y + Phaser.Math.Between(-60, 60)), [ox, oy] = this.offPlots(x, y); m.goTo(ox, oy); } }
     for (const [p, c] of this.asks) { const m = this.pets.get(p)!; c.setPosition(m.x, m.y - m.h - (m.held ? 46 : 12) + Math.sin(time / 380) * 3); }
     for (const f of this.folk) { f.p.update(dt); f.wait -= dt; f.talk -= dt; if (f.wait <= 0 && !f.p.moving && !this.editing) { f.wait = 2 + Math.random() * 5; f.p.walkTo(...this.wander(), 8); } if (f.talk <= 0) { f.talk = 6 + Math.random() * 9; f.p.emote(pick(REPLIES)); } }
-    for (const a of this.animals) { a.t -= dt; const d = Math.hypot(a.tx - a.img.x, a.ty - a.img.y); if (a.t <= 0) { const [px, py, pw, ph] = PEN; a.t = 2 + Math.random() * 5; a.tx = Phaser.Math.Between(px + 30, px + pw - 30); a.ty = Phaser.Math.Between(py + 40, py + ph - 14); } if (d > 3) { a.img.x += ((a.tx - a.img.x) / d) * 60 * dt; a.img.y += ((a.ty - a.img.y) / d) * 60 * dt; a.img.setFlipX(a.tx < a.img.x); } a.img.setDepth(a.img.y).setAngle(d > 3 ? Math.sin(time / 90) * 7 : 0); }
+    for (const a of this.animals) { a.t -= dt; const d = Math.hypot(a.tx - a.img.x, a.ty - a.img.y); if (a.t <= 0) { const [px, py, pw, ph] = PEN; a.t = 2 + Math.random() * 5; a.tx = Phaser.Math.Between(px + 30, px + pw - 30); a.ty = Phaser.Math.Between(py + 40, py + ph - 14); } if (d > 3) { a.img.x += ((a.tx - a.img.x) / d) * 60 * dt; a.img.y += ((a.ty - a.img.y) / d) * 60 * dt; a.img.setFlipX(a.tx < a.img.x); } a.img.setTexture(`cr_${a.c}_${d > 3 ? [0, 2, 0, 3][Math.floor(time / 130) % 4] : a.t % 3 < 0.7 ? 1 : 0}`).setDepth(a.img.y).setAngle(0); }
     if (g.free) {
       this.nodes.forEach((n, i) => { if (n.gone || (this.zone === 'camp' && s.picked[i])) { if ((n.grow -= dt) <= 0) { n.gone = false; if (this.zone === 'camp') g.regrow(i); this.refresh(); this.tweens.add({ targets: n.img, scale: { from: n.img.scale * 0.6, to: n.img.scale }, duration: 400, ease: 'Back.easeOut' }); } } });
       if (!this.gift && !this.editing && (this.giftWait -= dt) <= 0) { const p = pick([...this.pets.keys()]); this.giftWait = 16; if (p && s.inv[PETS[p].gift] < 12 && !this.pets.get(p)!.busy && !this.pets.get(p)!.held) this.dropGift(p); }

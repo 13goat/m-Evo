@@ -1,6 +1,7 @@
 import { FURN, type FurnId } from '../data/furniture';
 import { size } from '../systems/room';
 import { dark, dot, flower, light, line, mix, oval, poly, shape, type Ctx } from './pen';
+import { putFurn, sheet } from './art';
 
 /** One room cell on screen: a 2:1 diamond, and how tall one cell of height is. */
 export const HW = 40, HH = 20, HZ = 40;
@@ -45,6 +46,7 @@ function solid(g: Ctx, p: Part, t: number) {
 }
 /** Draws one thing with its corner cell at the origin. Wall things hang on the left (r 0) or right (r 1) wall. */
 export function drawFurn(g: Ctx, id: FurnId, r: number, t = 0) {
+  if (putFurn(g, id, r)) return;
   const f = FURN[id];
   if (f.layer === 'wall') return onWall(g, id, r % 2, f.w, t);
   if (f.layer === 'rug') { const { w, d } = size(id, r), [cx, cy] = iso(w / 2, d / 2); if (id === 'rug') for (const [k, c] of [[1, '#e8705a'], [0.82, '#fff0d8'], [0.62, '#f5b04a'], [0.36, '#e8705a']] as const) shape(g, c, () => g.ellipse(cx, cy, w * HW * 0.68 * k, w * HH * 0.68 * k, 0, 0, 7), { flat: true, line: k === 1 ? 2.4 : 1 }); else for (const [k, c] of [[0.08, '#5a7ab8'], [0.26, '#fff0d8'], [0.4, '#8fb7e0']] as const) poly(g, c, [...iso(k, k), ...iso(w - k, k), ...iso(w - k, d - k), ...iso(k, d - k)], k === 0.08 ? 2.4 : 1); return; }
@@ -66,9 +68,14 @@ function onWall(g: Ctx, id: FurnId, side: number, w: number, t: number) {
 /** Floor and the two back walls of a room n cells wide. Origin = the back corner. */
 export function drawRoom(g: Ctx, n: number, wall: string, floor: string, grid = false) {
   const H = 2.9, T = 0.22; poly(g, dark(floor, 0.4), [...iso(0, n), ...iso(n, n), ...iso(n, n, -0.3), ...iso(0, n, -0.3)], 2.4); poly(g, dark(floor, 0.55), [...iso(n, n), ...iso(n, 0), ...iso(n, 0, -0.3), ...iso(n, n, -0.3)], 2.4);
-  for (const [side, c] of [[0, wall], [1, dark(wall, 0.1)]] as const) { const P = (u: number, v: number) => (side ? iso(u, 0, v) : iso(0, u, v)); poly(g, c, [...P(0, 0), ...P(n, 0), ...P(n, H), ...P(0, H)], 2.4); for (let u = 0.5; u < n; u++) poly(g, light(c, 0.3), [...P(u - 0.16, 0.7), ...P(u + 0.16, 0.7), ...P(u + 0.16, H), ...P(u - 0.16, H)], 0); poly(g, dark(floor, 0.12), [...P(0, 0), ...P(n, 0), ...P(n, 0.7), ...P(0, 0.7)], 2); poly(g, light(floor, 0.3), [...P(0, 0.62), ...P(n, 0.62), ...P(n, 0.74), ...P(0, 0.74)], 1.6); }
+  const W = sheet('room_wall'), F = sheet('room_floor');
+  /** Lays a painted square, `span` cells wide, over a wall or the floor and gives it the chosen colour. */
+  const lay = (m: HTMLImageElement, c: string, corners: number[], span: number, tall: number, t: [number, number, number, number, number, number], line: number) => { g.save(); g.beginPath(); corners.forEach((_, i) => { if (i % 2 === 0) g.lineTo(corners[i], corners[i + 1]); }); g.closePath(); g.save(); g.clip(); g.save(); g.transform(...t); for (let u = 0; u < n; u += span) for (let v = 0; v < tall; v += span) g.drawImage(m, u, v, span + 0.02, span + 0.02); g.restore(); g.globalCompositeOperation = 'multiply'; g.fillStyle = c; g.fillRect(-n * HW - 5, -4 * HZ, n * HW * 2 + 10, n * HH * 2 + 5 * HZ); g.restore(); if (line) { g.lineWidth = line; g.strokeStyle = dark(c, 0.5); g.stroke(); } g.restore(); };
+  if (W) for (const [side, c] of [[0, wall], [1, dark(wall, 0.1)]] as const) { const P = (u: number, v: number) => (side ? iso(u, 0, v) : iso(0, u, v)); lay(W, light(c, 0.2), [...P(0, 0), ...P(n, 0), ...P(n, H), ...P(0, H)], H, H, [side ? HW : -HW, HH, 0, HZ, 0, -H * HZ], 2.4); }
+  else for (const [side, c] of [[0, wall], [1, dark(wall, 0.1)]] as const) { const P = (u: number, v: number) => (side ? iso(u, 0, v) : iso(0, u, v)); poly(g, c, [...P(0, 0), ...P(n, 0), ...P(n, H), ...P(0, H)], 2.4); for (let u = 0.5; u < n; u++) poly(g, light(c, 0.3), [...P(u - 0.16, 0.7), ...P(u + 0.16, 0.7), ...P(u + 0.16, H), ...P(u - 0.16, H)], 0); poly(g, dark(floor, 0.12), [...P(0, 0), ...P(n, 0), ...P(n, 0.7), ...P(0, 0.7)], 2); poly(g, light(floor, 0.3), [...P(0, 0.62), ...P(n, 0.62), ...P(n, 0.74), ...P(0, 0.74)], 1.6); }
   poly(g, light(wall, 0.5), [...iso(-T, -T, H), ...iso(n, -T, H), ...iso(n, 0, H), ...iso(0, 0, H), ...iso(0, n, H), ...iso(-T, n, H)], 2.4);
-  for (let y = 0; y < n; y++) poly(g, y % 2 ? floor : light(floor, 0.14), [...iso(0, y), ...iso(n, y), ...iso(n, y + 1), ...iso(0, y + 1)], 0);
-  line(g, dark(floor, 0.22), 1.2, () => { for (let y = 0; y <= n; y++) { g.moveTo(...iso(0, y)); g.lineTo(...iso(n, y)); if (y < n) for (let x = (y % 2) * 1.5 + 1; x < n; x += 3) { g.moveTo(...iso(x, y)); g.lineTo(...iso(x, y + 1)); } } });
+  if (F) lay(F, light(floor, 0.12), [...iso(0, 0), ...iso(n, 0), ...iso(n, n), ...iso(0, n)], 5, n, [HW, HH, -HW, HH, 0, 0], 0);
+  else { for (let y = 0; y < n; y++) poly(g, y % 2 ? floor : light(floor, 0.14), [...iso(0, y), ...iso(n, y), ...iso(n, y + 1), ...iso(0, y + 1)], 0);
+  line(g, dark(floor, 0.22), 1.2, () => { for (let y = 0; y <= n; y++) { g.moveTo(...iso(0, y)); g.lineTo(...iso(n, y)); if (y < n) for (let x = (y % 2) * 1.5 + 1; x < n; x += 3) { g.moveTo(...iso(x, y)); g.lineTo(...iso(x, y + 1)); } } }); }
   if (grid) line(g, '#ffffff90', 1.4, () => { for (let i = 0; i <= n; i++) { g.moveTo(...iso(i, 0)); g.lineTo(...iso(i, n)); g.moveTo(...iso(0, i)); g.lineTo(...iso(n, i)); } });
 }

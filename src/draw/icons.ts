@@ -1,5 +1,6 @@
 import type { ItemId } from '../data/items';
 import { at, box, dark, dot, flower, light, line, oval, poly, shape, type Ctx } from './pen';
+import { put } from './art';
 
 /** Items that already have a painted picture in public/art. The rest are drawn below, in a 100x100 square. */
 export const PAINTED: Partial<Record<ItemId | string, string>> = { cotton: 'i_cotton', feather: 'i_feather', fiber: 'i_fiber', carrot: 'i_carrot', shard: 'crystal', coin: 'i_coin', heart: 'i_heart', star: 'star', bag: 'i_bag', map: 'map', orders: 'mail', gear: 'gear', can: 'i_can', sprout: 'i_sprout', hand: 'i_hand', paw: 'i_paw' };
@@ -51,10 +52,11 @@ const DRAW: Record<string, (g: Ctx) => void> = {
 };
 export const DRAWN = Object.keys(DRAW);
 /** Draws a code-made icon into a square of side `s` at the origin. */
-export function drawIcon(g: Ctx, id: string, s: number) { g.save(); g.scale(s / 100, s / 100); DRAW[id]?.(g); g.restore(); }
+export function drawIcon(g: Ctx, id: string, s: number) { if (put(g, 'ic_' + id, 0, 0, s, s)) return; g.save(); g.scale(s / 100, s / 100); DRAW[id]?.(g); g.restore(); }
 
 /** How a crop looks from sprout (0) to ripe (1). Drawn above the point (0,0), about 90 tall. */
 export function drawCrop(g: Ctx, id: string, k: number, img?: CanvasImageSource) {
+  if (put(g, `crop_${id}_${k < 0.34 ? 0 : k < 1 ? 1 : 2}`, -100 / 1.7, -184 / 1.7, 200 / 1.7, 200 / 1.7)) return;
   if (k < 0.34) { line(g, '#4c8a2c', 4, () => { g.moveTo(0, 0); g.lineTo(0, -14); }); leaf(g, 0, -13, -0.5, 0.65); at(g, 0, -13, 0, () => leaf(g, 0, 0, -0.5, 0.65), -1, 1); return; }
   const z = k < 1 ? 0.55 + (k - 0.34) * 0.45 : 1; g.save(); g.scale(z, z);
   if (id === 'carrot') { if (k >= 1 && img) g.drawImage(img, -26, -50, 52, 57); for (const r of [-2.4, -1.95, -1.57, -1.2, -0.75]) leaf(g, 0, k >= 1 ? -40 : -2, r, 1.15); }

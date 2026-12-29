@@ -3,20 +3,21 @@ import { PAINTED, drawIcon } from '../draw/icons';
 import { drawCritter } from '../draw/critter';
 import { drawDoll, FH, FW, FY, type Look } from '../draw/doll';
 import { drawFurn } from '../draw/iso';
+import { PET_SHEET, putPiece, sheet } from '../draw/art';
 import { box, canvas, dot, line, oval, poly, type Ctx } from '../draw/pen';
 import type { FurnId } from '../data/furniture';
-import { SETS, setOf, slotOf, type Dye, type PieceId, type Slot } from '../data/costume';
+import { DYES, SETS, setOf, slotOf, type Dye, type PieceId, type Slot } from '../data/costume';
 import type { CritterId } from '../data/places';
 import type { PetId } from '../data/pets';
 
 const cache = new Map<string, string>();
 const made = (k: string, w: number, h: number, f: (g: Ctx) => void) => { let u = cache.get(k); if (!u) { const c = canvas(w, h); f(c.getContext('2d')!); cache.set(k, (u = c.toDataURL())); } return u; };
-export const iconUrl = (id: string) => (PAINTED[id] ? `./art/${PAINTED[id]}.webp` : made('i' + id, 96, 96, (g) => drawIcon(g, id, 96)));
+export const iconUrl = (id: string) => (PAINTED[id] ? `./art/${PAINTED[id]}.webp` : made('i' + id, 128, 128, (g) => drawIcon(g, id, 128)));
 export const critterUrl = (id: CritterId) => made('c' + id, 144, 144, (g) => drawCritter(g, id, 144, true));
-export const petUrl = (p: PetId, evo: boolean) => (p === 'slime' ? `./art/slime${evo ? 2 : 1}_happy.webp` : `./art/m_${{ mandro: 'mandro', purr: 'purrpost', loto: 'lotopus' }[p]}.webp`);
+export const petUrl = (p: PetId, evo: boolean) => (sheet(`pet_${p}`) ? made(`pet${p}${evo}`, 200, 200, (g) => { const k = `pet_${p}${evo ? '_evo' : ''}`, [w, h] = PET_SHEET[k], q = 196 / Math.max(w, h); g.drawImage(sheet(k)!, w * 3, 0, w, h, 100 - (w * q) / 2, 198 - h * q, w * q, h * q); }) : p === 'slime' ? `./art/slime${evo ? 2 : 1}_happy.webp` : `./art/m_${{ mandro: 'mandro', purr: 'purrpost', loto: 'lotopus' }[p]}.webp`);
 /** Which part of the character frame shows each slot. */
 const CROP: Record<Slot, [x: number, y: number, s: number]> = { hat: [35, 0, 185], body: [55, 165, 130], hands: [55, 165, 130], legs: [70, 225, 100], feet: [70, 235, 95], wings: [0, 90, 215], tail: [0, 150, 180] };
-export const pieceUrl = (p: PieceId, dye?: Dye) => made(`p${p}${dye ?? ''}`, 144, 144, (g) => { const [x, y, s] = CROP[slotOf(p)]; g.scale(144 / s, 144 / s); g.translate(-x, -y); drawDoll(g, { worn: { [slotOf(p)]: p }, dyes: dye ? { [p]: dye } : {} }, 0); });
+export const pieceUrl = (p: PieceId, dye?: Dye) => made(`p${p}${dye ?? ''}`, 144, 144, (g) => { if (putPiece(g, p, dye && dye !== 'own' ? DYES[dye].c : undefined)) return; const [x, y, s] = CROP[slotOf(p)]; g.scale(144 / s, 144 / s); g.translate(-x, -y); drawDoll(g, { worn: { [slotOf(p)]: p }, dyes: dye ? { [p]: dye } : {} }, 0); });
 const trims = new Map<string, [HTMLCanvasElement, number, number, number, number]>();
 /** Fits a piece of furniture into a picture, measured by what is really drawn. */
 export function furnInto(g: Ctx, id: FurnId, r: number, w: number, h: number) {
@@ -32,7 +33,7 @@ export function dollInto(g: Ctx, look: Look, w: number, h: number, frame = 0, ha
 export const setColor = (p: PieceId) => SETS[setOf(p)].main;
 
 /** The explorer's map. Drawn once; the buttons on top are ordinary HTML. */
-export const mapUrl = () => made('map', 1200, 720, (g) => {
+export const mapUrl = () => (sheet('icons') ? './art/v4/map.webp' : made('map', 1200, 720, (g) => {
   const W = 1200, H = 720; g.fillStyle = '#8fd0e0'; g.fillRect(0, 0, W, H);
   const land = (c: string, l: number) => { g.beginPath(); g.moveTo(60, 120); g.bezierCurveTo(120, 20, 380, 20, 560, 40); g.bezierCurveTo(780, 10, 1060, 10, 1130, 120); g.bezierCurveTo(1190, 260, 1170, 460, 1120, 600); g.bezierCurveTo(1000, 710, 640, 690, 460, 690); g.bezierCurveTo(240, 720, 70, 680, 50, 540); g.bezierCurveTo(10, 400, 20, 220, 60, 120); g.closePath(); g.lineJoin = 'round'; g.lineWidth = l; g.strokeStyle = c; g.stroke(); };
   land('#b8e6ee', 60); land('#f3e0a8', 26); g.fillStyle = '#a8d46a'; g.fill(); g.save(); g.clip();
@@ -44,4 +45,4 @@ export const mapUrl = () => made('map', 1200, 720, (g) => {
   for (const [x, y, s] of [[940, 280, 1], [1090, 270, 1.3], [1130, 380, 1]] as const) { poly(g, '#8f8a9a', [x - 50 * s, y + 40 * s, x, y - 50 * s, x + 50 * s, y + 40 * s]); poly(g, '#f8f6ff', [x - 17 * s, y - 20 * s, x, y - 50 * s, x + 17 * s, y - 20 * s], 0); }
   for (let i = 0; i < 26; i++) dot(g, ['#ff9dba', '#fff', '#ffd24a'][i % 3], 440 + ((i * 47) % 220), 90 + ((i * 61) % 170), 5);
   for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) oval(g, '#9a6a42', 70 + i * 40, 590 + j * 24, 15, 8);
-});
+}));

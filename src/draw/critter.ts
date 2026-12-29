@@ -1,5 +1,6 @@
 import type { CritterId } from '../data/places';
 import { at, dark, dot, flower, light, line, oval, poly, shape, type Ctx } from './pen';
+import { put } from './art';
 interface Look { c: string; b: string; ear?: 'long' | 'round' | 'cat' | 'tuft' | 'none'; tail?: 'puff' | 'bush' | 'none'; extra?: (g: Ctx) => void; under?: (g: Ctx) => void; nose?: 'beak' | 'bill' | 'dot' | 'none' }
 const wing = (g: Ctx, c: string, x: number, y: number, rx: number, ry: number, r: number) => { g.globalAlpha = 0.92; oval(g, c, x, y, rx, ry, r); g.globalAlpha = 1; };
 /** They all share one round body, so they read as one family. Drawn in 100x100, feet at y = 92. */
@@ -30,7 +31,7 @@ const LOOK: Record<CritterId, Look> = {
   zapmouse: { c: '#ffe27a', b: '#fffbe0', ear: 'round', nose: 'dot', under: (g) => { poly(g, '#ff9a2c', [72, 78, 90, 62, 82, 58, 98, 34, 74, 54, 82, 60, 66, 74]); }, extra: (g) => poly(g, '#ff9a2c', [54, 24, 42, 38, 50, 38, 46, 48, 60, 34, 52, 34], 2) },
   starfox: { c: '#8fa0e8', b: '#f2f4ff', ear: 'cat', tail: 'bush', nose: 'dot', extra: (g) => { dot(g, '#fff6b8', 50, 36, 6.5); dot(g, '#8fa0e8', 53, 34, 5.4); } },
 };
-export function drawCritter(g: Ctx, id: CritterId, s: number, happy = false) {
+export function drawCritter(g: Ctx, id: CritterId, s: number, happy = false, step = 0) { if (put(g, `cr_${id}_${happy ? 1 : step}`, 0, 0, s, s)) return;
   const l = LOOK[id]; g.save(); g.scale(s / 100, s / 100);
   if (l.tail === 'bush') shape(g, l.c, () => { g.moveTo(70, 84); g.bezierCurveTo(108, 86, 104, 30, 84, 24); g.bezierCurveTo(94, 48, 74, 48, 70, 84); }, { box: [70, 24, 32, 62] });
   if (l.tail === 'puff') oval(g, l.b, 84, 76, 10, 10);
