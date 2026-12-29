@@ -1,6 +1,6 @@
 import { t as tr, type L } from '../data/lang';
 import type { Kind } from '../data/recipes';
-import { SPOTS, type CritterId, type SpotId } from '../data/places';
+import { CRITTER_IDS, SPOTS, type CritterId, type SpotId } from '../data/places';
 import { Basket, Echo, Fire, Fish, GRACE, Match, MAX_LEVEL, Nail, Pop, Ring, Sew, type Stars } from '../systems/mini';
 import { drawCritter } from '../draw/critter';
 import { drawIcon } from '../draw/icons';
@@ -69,7 +69,7 @@ export class MiniGame {
     const g = s.game, r = Math.random; this.begin(g === 'basket' ? new Basket(r) : g === 'pop' ? new Pop(r) : g === 'fish' ? new Fish(r() * 6) : g === 'match' ? new Match(r) : new Echo(r), tr(s.name), '', M[g], tr(M.stop), use, done);
   }
   meet(c: CritterId, k: SpotId, title: string, use: string, done: (caught: boolean) => void) {
-    this.trip = true; this.critter = c; this.spot = k; const g = new Ring(SPOTS[k].critters.indexOf(c) * 1.5); this.begin(g, title, '', M.ring, null, use, () => done(g.caught));
+    this.trip = true; this.critter = c; this.spot = k; const g = new Ring((CRITTER_IDS.indexOf(c) % 5) * 1.1); this.begin(g, title, '', M.ring, null, use, () => done(g.caught));
   }
   stop() { cancelAnimationFrame(this.raf); this.raf = 0; hushMusic(false); }
 

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { RECIPES, RECIPE } from '../src/data/recipes';
-import { SPOTS } from '../src/data/places';
+import { CRITTER_IDS, habitat, SPOT_IDS, SPOTS } from '../src/data/places';
+import { SPELL, weatherAt, WEATHER_IDS } from '../src/data/weather';
+import { hms } from '../src/data/time';
 import { SLOTS, SET_IDS } from '../src/data/costume';
 import { CROPS, ITEMS } from '../src/data/items';
 import { PET_IDS, PETS } from '../src/data/pets';
@@ -71,6 +73,31 @@ describe('content', () => {
   it('every item can be reached at the end', () => { const g = open(); while (g.s.orders < 20) deliverOne(g); g.s.packets = Object.keys(CROPS) as never; for (const i of Object.keys(ITEMS)) expect(g.reachable(i as never), i).toBe(true); for (const p of PET_IDS) expect(g.reachable(PETS[p].gift)).toBe(true); });
 });
 describe('save', () => {
-  it('survives a round trip', () => { const g = open(); g.takeOff('tail'); g.plant(0, 'cotton'); expect(restore(JSON.parse(JSON.stringify(g.s)))).toEqual(g.s); expect(fromCode(toCode(g.s))).toEqual(g.s); });
+  it('survives a round trip', () => { const g = open(); g.takeOff('tail'); g.plant(0, 'cotton'); expect(restore(JSON.parse(JSON.stringify(g.s)))).toEqual(g.s); expect(fromCode(toCode(g.s))).toEqual(g.s); expect(fromCode('V1—' + toCode(g.s).replace(/(.{60})/g, '$1\n'))).toEqual(g.s); });
   it('repairs damage instead of crashing', () => { for (const bad of [null, 5, {}, { v: 1, step: 'zzz' }, { v: 1, step: 'free' }]) expect(restore(bad).step).toBe('meet'); const g = open(), d = JSON.parse(JSON.stringify(g.s)); d.inv.cotton = 'x'; d.pets = 3; delete d.room; d.pieces.push('nope'); const s = restore(d); expect(s.step).toBe('free'); expect(s.inv.cotton).toBe(0); expect(s.room.items).toEqual([]); expect(s.pieces).not.toContain('nope'); expect(fromCode('???')).toBeNull(); });
+});
+describe('the guide', () => {
+  it('leads to the next step, whatever the order needs', () => {
+    const g = open(); expect(g.way({ carrot: 2 })).toMatchObject({ do: 'plant', crop: 'carrot' }); g.plant(0, 'carrot'); expect(g.way({ carrot: 2 }).do).toBe('wait'); expect(g.way({ carrot: 3 }).do).toBe('plant'); // one plot gives two
+    expect(g.way({ carrot: 2, wood: 1 })).toMatchObject({ do: 'pick', item: 'wood', zone: 'farm' }); g.skip(60); expect(g.way({ carrot: 2 }).do).toBe('harvest'); g.harvest(0); expect(g.way({ carrot: 2 }).do).toBe('deliver');
+    expect(g.way({ soup: 1 }).do).toBe('plant'); g.s.inv.carrot = 3; expect(g.way({ soup: 1 })).toMatchObject({ do: 'craft', id: 'soup' }); expect(g.way({ fiber: 99 })).toMatchObject({ do: 'gift', pet: 'slime' });
+    while (g.s.orders < 6) deliverOne(g); expect(g.way({ fish: 99 })).toMatchObject({ do: 'trip', spot: 'river' }); expect(g.way({ mushroom: 99 })).toMatchObject({ do: 'trip', spot: 'forest' });
+  });
+  it('can always finish an order by doing only what it says', () => {
+    const g = open(); g.s.packets = Object.keys(CROPS) as never; g.s.coins = 9999; g.regrow(0); g.regrow(1); g.regrow(2);
+    for (let n = 0; n < 40; n++) { const p = PET_IDS.filter((q) => g.s.ask[q] && g.petHere(q))[n % PET_IDS.filter((q) => g.s.ask[q] && g.petHere(q)).length]; let guard = 0;
+      for (;;) { const w = g.way(g.s.ask[p]!.needs); expect(guard++, JSON.stringify(g.s.ask[p]!.needs) + w.do).toBeLessThan(150); if (w.do === 'deliver') break; g.skip(5);
+        if (w.do === 'plant') { let i = g.s.plots.findIndex((q, k) => !q && k < g.plotCount); if (i < 0) { i = g.s.plots.findIndex((_, k) => g.ripe(k)); if (i < 0) { g.skip(60); continue; } g.harvest(i); } expect(g.plant(i, w.crop)).toBe(true); }
+        else if (w.do === 'wait') g.skip(60); else if (w.do === 'harvest') g.harvest(g.s.plots.findIndex((q, k) => q?.crop === w.crop && g.ripe(k))); else if (w.do === 'craft') expect(g.craft(w.id, 2)).toBeGreaterThan(0); else if (w.do === 'gift') g.takeGift(w.pet); else if (w.do === 'trip') expect(g.explore(w.spot, 2)).toBeTruthy(); else if (w.do === 'pick' && w.zone === 'farm') g.forage(w.item, 2); else { const i = w.item === 'feather' ? 1 : g.s.picked[0] ? 2 : 0; g.regrow(i); g.gather(i, w.item, 1); } }
+      expect(g.deliver(p)).toBeTruthy(); }
+  });
+});
+describe('weather and its visitors', () => {
+  it('every four spells hold all four kinds', () => { for (let b = 0; b < 30; b++) expect(new Set([0, 1, 2, 3].map((i) => weatherAt((b * 4 + i) * SPELL))).size).toBe(4); });
+  it('a weather visitor never comes in other weather, and does come in its own', () => {
+    const g = open(); while (g.s.orders < 13) deliverOne(g);
+    for (const k of SPOT_IDS) for (const w of WEATHER_IDS) { const mine = SPOTS[k].rare.find(([q]) => q === w)?.[1], rares = SPOTS[k].rare.map(([, c]) => c), met = new Set<string>(); for (let i = 0; i < 60; i++) { const c = g.explore(k, 2, w)!.critter; if (c) { met.add(c); g.befriend(c); } } for (const c of rares) expect(met.has(c), `${k} ${w} ${c}`).toBe(c === mine); }
+  });
+  it('every monster has a home', () => { expect(CRITTER_IDS.length).toBe(25); for (const c of CRITTER_IDS) { const { spot, weather } = habitat(c); expect(weather ? SPOTS[spot].rare.some(([w, x]) => w === weather && x === c) : SPOTS[spot].critters.includes(c)).toBe(true); } });
+  it('writes time as HH:MM:SS without the empty parts', () => { expect(hms(3_909_000)).toBe('01:05:09'); expect(hms(80_000)).toBe('01:20'); expect(hms(25_000)).toBe('25 วิ'); expect(hms(3_600_000)).toBe('01:00:00'); });
 });

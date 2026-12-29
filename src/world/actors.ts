@@ -66,7 +66,7 @@ const ART: Record<PetId, { key?: string; w: number; h: number; ox: number; s: [n
 export class PetActor {
   readonly sprite: Img; private shadow: Phaser.GameObjects.Ellipse; private wreath: Img | null; private flames: Phaser.GameObjects.Particles.ParticleEmitter;
   private goal: { x: number; y: number; then?: () => void; high: number } | null = null; private hop = 0; private t = Math.random() * 5; private tip = new Phaser.Math.Vector2();
-  stage: 1 | 2 = 1; mood: Mood = 'open'; inBed = false; /** Extra stretch driven by tweens. */ puff = 1;
+  stage: 1 | 2 = 1; /** Being carried by the player. */ held = false; /** Put down on purpose: waits here until it is asked to follow again. */ stay = false; /** Seconds to stand still, so whoever walks up can reach it. */ rest = 0; mood: Mood = 'open'; inBed = false; /** Extra stretch driven by tweens. */ puff = 1;
   constructor(scene: Scene, readonly id: PetId, public x: number, public y: number, evo: boolean) {
     const a = ART[id]; this.shadow = scene.add.ellipse(x, y, 74, 24, 0x3c4614, 0.32);
     this.sprite = scene.add.image(x, y, a.key ?? 'slime1_open').setOrigin(a.ox, 0.97);
@@ -79,9 +79,12 @@ export class PetActor {
   get half() { return (ART[this.id].w * ART[this.id].s[this.stage - 1]) / 2; }
   goTo(x: number, y: number, then?: () => void, high = 24) { this.goal = { x, y, then, high }; this.inBed = false; }
   get busy() { return !!this.goal; }
+  stop() { this.goal = null; this.hop = 0; }
+  destroy() { this.sprite.destroy(); this.shadow.destroy(); this.wreath?.destroy(); this.flames.destroy(); }
   update(dt: number) {
-    this.t += dt; const a = ART[this.id]; let lift = 0, sq = 1 + Math.sin(this.t * (this.mood === 'sleep' ? 1.8 : 3.4)) * 0.03;
-    if (this.goal) {
+    this.t += dt; this.rest = Math.max(0, this.rest - dt); const a = ART[this.id]; let lift = 0, sq = 1 + Math.sin(this.t * (this.mood === 'sleep' ? 1.8 : 3.4)) * 0.03;
+    if (this.held) { lift = 34; sq = 1.08 + Math.sin(this.t * 14) * 0.03; }
+    else if (this.goal) {
       const g = this.goal, d = Math.hypot(g.x - this.x, g.y - this.y), was = Math.floor(this.hop); this.hop += dt * 2.7;
       const m = Math.min(d, 210 * dt); if (d > 1) { this.x += ((g.x - this.x) / d) * m; this.y += ((g.y - this.y) / d) * m; if (Math.abs(g.x - this.x) > 6) this.sprite.setFlipX(g.x > this.x); }
       const p = this.hop % 1; lift = Math.sin(p * Math.PI) * g.high; sq = 1 + Math.sin(p * Math.PI) * 0.1 - (p < 0.12 || p > 0.9 ? 0.14 : 0);
@@ -89,7 +92,7 @@ export class PetActor {
     } else if (!a.key || this.mood !== 'sleep') lift = 0;
     const s = a.s[this.stage - 1], fx = this.sprite.flipX;
     if (!a.key) this.sprite.setTexture(`slime${this.stage}_${this.mood}`);
-    this.sprite.setOrigin(fx ? 1 - a.ox : a.ox, 0.97).setScale((s * this.puff) / Math.sqrt(sq), s * this.puff * sq).setPosition(this.x, this.y - lift).setDepth(this.y);
+    this.sprite.setOrigin(fx ? 1 - a.ox : a.ox, 0.97).setScale((s * this.puff) / Math.sqrt(sq), s * this.puff * sq).setPosition(this.x, this.y - lift).setDepth(this.held ? 8900 : this.y);
     this.shadow.setVisible(!this.inBed).setPosition(this.x, this.y - 3).setDepth(this.y - 1).setScale((1 - lift / 90) * (this.stage === 2 ? 1.25 : 1));
     this.wreath?.setPosition(this.x, this.y - lift - this.h * sq * this.puff * (this.id === 'mandro' ? 0.6 : 0.93)).setScale(0.5 * this.puff).setDepth(this.y + 0.1);
     if (this.stage === 2) { const f = fx ? -1 : 1; this.flames.setDepth(this.y + 0.2); if (a.key) this.tip.set(this.x + Phaser.Math.Between(-this.half, this.half), this.y - Phaser.Math.Between(10, this.h)); else this.tip.set(this.x + f * a.w * s * 0.43 + Phaser.Math.Between(-5, 5), this.y - lift - this.h * 0.86); }

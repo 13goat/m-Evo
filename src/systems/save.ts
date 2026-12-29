@@ -36,5 +36,6 @@ export const cloud = {
   load: (): State | null => { const c = read(CLOUD) as { s?: unknown } | null; return c?.s ? restore(c.s) : null; },
 };
 export const toCode = (s: State) => btoa(unescape(encodeURIComponent(JSON.stringify(s))));
-export function fromCode(code: string): State | null { try { const d = JSON.parse(decodeURIComponent(escape(atob(code.trim())))); return isObj(d) && d.v === 1 && STEPS.includes(d.step as never) ? restore(d) : null; } catch { return null; } }
+/** Finds the code inside whatever was pasted, so a label in front of it or a line break does no harm. */
+export function fromCode(code: string): State | null { try { const run = code.replace(/\s+/g, '').match(/eyJ[A-Za-z0-9+/=]+/)?.[0] ?? ''; const d = JSON.parse(decodeURIComponent(escape(atob(run)))); return isObj(d) && d.v === 1 && STEPS.includes(d.step as never) ? restore(d) : null; } catch { return null; } }
 export function pref(k: string, v?: string): string | null { try { if (v !== undefined) localStorage.setItem(`mevo-${k}`, v); return localStorage.getItem(`mevo-${k}`); } catch { return v ?? null; } }

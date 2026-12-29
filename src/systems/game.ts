@@ -5,6 +5,7 @@ import type { L } from '../data/lang';
 import { PET_IDS, PETS, type PetId } from '../data/pets';
 import { CRITTER_IDS, PLOTS, reach, ROOM, SPOT_IDS, SPOTS, ZONES, type CritterId, type SpotId, type Zone } from '../data/places';
 import { RECIPE, RECIPES, type Kind, type Recipe } from '../data/recipes';
+import { weatherAt, type Weather } from '../data/weather';
 import { nextLevel, type Stars } from './mini';
 import { pick, rng } from './rng';
 import { fits, freeSpot, type Placed } from './room';
@@ -13,6 +14,8 @@ import { fits, freeSpot, type Placed } from './room';
 export const STEPS = ['meet', 'gather', 'craftBed', 'placeBed', 'gift', 'craftHood', 'pet', 'evolve', 'flame', 'free'] as const;
 export type Step = (typeof STEPS)[number];
 export interface Order { needs: Bag; coins: number; shards: number }
+/** The next thing to do towards getting an item, as something the interface can lead the player to. */
+export type Way = { do: 'deliver' } | { do: 'craft'; id: string; item: ItemId } | { do: 'plant' | 'harvest'; item: ItemId; crop: CropId } | { do: 'wait'; item: ItemId; crop: CropId; ripe: number } | { do: 'pick'; item: ItemId; zone: 'camp' | 'farm' } | { do: 'gift'; item: ItemId; pet: PetId } | { do: 'trip'; item: ItemId; spot: SpotId };
 export interface Plot { crop: CropId; /** When it will be ripe, ms. */ ripe: number; start: number; wet: boolean }
 export type Offer = { kind: 'packet'; id: CropId } | { kind: 'furn'; id: FurnId } | { kind: 'piece'; id: PieceId } | { kind: 'item'; id: ItemId; n: number };
 export type News = { zone: Zone } | { spot: SpotId } | { pet: PetId } | { recipe: string } | { plots: number } | { room: number } | { set: string };
@@ -162,6 +165,23 @@ export class Game {
     this.s.inv[c.item] += n; this.s.plots[i] = null; this.changed(null); return { item: c.item, n };
   }
 
+  // ---- the guide
+  /** What to do next for this order. Cooking may use up what was just gathered, so it is worked out afresh every time. */
+  way(needs: Bag): Way {
+    let later: Way | null = null; // something that only needs time: do the rest meanwhile
+    for (const [i, n] of Object.entries(needs) as [ItemId, number][]) if (this.s.inv[i] < n) { const w = this.wayTo(i, n - this.s.inv[i]); if (w.do !== 'wait') return w; later ??= w; }
+    return later ?? { do: 'deliver' };
+  }
+  private wayTo(i: ItemId, lack: number): Way {
+    const s = this.s, r = RECIPE[i];
+    if (r) { const w = this.way(this.cost(r)); return w.do === 'deliver' ? { do: 'craft', id: r.id, item: i } : w; }
+    if (i === 'wood' || i === 'stone') return { do: 'pick', item: i, zone: 'farm' };
+    if (i === 'feather' || (i === 'cotton' && !(s.picked[0] && s.picked[2]))) return { do: 'pick', item: i, zone: 'camp' };
+    if (i in CROPS) { const crop = i as CropId, mine = s.plots.filter((p) => p?.crop === crop) as Plot[]; if (mine.some((p) => this.now() >= p.ripe)) return { do: 'harvest', item: i, crop }; const room = this.s.plots.slice(0, this.plotCount).some((p) => !p); return mine.length && (!room || mine.length * CROPS[crop].n >= lack) ? { do: 'wait', item: i, crop, ripe: Math.min(...mine.map((p) => p.ripe)) } : { do: 'plant', item: i, crop }; }
+    const spot = SPOT_IDS.find((k) => this.spotOpen(k) && SPOTS[k].loot.some(([x]) => x === i)); if (spot) return { do: 'trip', item: i, spot };
+    return { do: 'gift', item: i, pet: PET_IDS.find((p) => PETS[p].gift === i) ?? 'slime' };
+  }
+
   // ---- orders, bond and evolving
   /** Whether the player has some way to get this now. Orders only ever ask for such things. */
   reachable(i: ItemId): boolean {
@@ -258,14 +278,16 @@ export class Game {
 
   // ---- exploring
   /** Pay for one trip. Playing badly still brings the basic amount home. */
-  explore(k: SpotId, stars: Stars): { loot: Bag; critter: CritterId | null } | null {
+  get weather(): Weather { return weatherAt(this.now()); }
+  explore(k: SpotId, stars: Stars, weather = this.weather): { loot: Bag; critter: CritterId | null } | null {
     if (!this.spotOpen(k)) return null;
     const r = this.roll(), loot: Bag = {}, lotus = this.set === 'lotus';
     for (const [i, n] of SPOTS[k].loot) { const m = i === 'shard' ? (stars >= 2 ? n : 0) : i === 'pearl' ? (stars >= 2 || r() < 0.4 ? n : 0) : n + stars - 1 + (lotus ? 1 : 0); if (m) loot[i] = m; }
     if (stars === 3) loot.shard = (loot.shard ?? 0) + 1;
     this.add(loot);
-    const meet = r() < (lotus ? 0.65 : 0.45) || this.s.missed >= 2; this.s.missed = meet ? 0 : this.s.missed + 1; // never three quiet trips in a row
-    const x = r(), c = SPOTS[k].critters, critter = meet ? (this.s.critters[c[0]] ? c[x < 0.45 ? 0 : x < 0.8 ? 1 : 2] : c[0]) : null;
+    const rare = SPOTS[k].rare.find(([w]) => w === weather)?.[1], fresh = !!rare && !this.s.critters[rare]; // a new weather visitor is likelier, and comes first
+    const meet = r() < (fresh ? 0.75 : lotus ? 0.65 : 0.45) || this.s.missed >= 2; this.s.missed = meet ? 0 : this.s.missed + 1; // never three quiet trips in a row
+    const x = r(), c = SPOTS[k].critters, critter = !meet ? null : rare && (fresh || r() < 0.35) ? rare : (this.s.critters[c[0]] ? c[x < 0.45 ? 0 : x < 0.8 ? 1 : 2] : c[0]);
     this.changed(null); return { loot, critter };
   }
   double(loot: Bag) { this.add(loot); this.changed(null); }

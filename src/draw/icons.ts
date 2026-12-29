@@ -8,6 +8,7 @@ const leaf = (g: Ctx, x: number, y: number, r: number, k = 1, c = '#6fae45') => 
 const bowl = (g: Ctx, c: string, top: string) => { shape(g, c, () => { g.moveTo(12, 48); g.lineTo(88, 48); g.bezierCurveTo(86, 80, 68, 88, 50, 88); g.bezierCurveTo(32, 88, 14, 80, 12, 48); }, { box: [12, 48, 76, 40] }); oval(g, top, 50, 48, 38, 13); };
 const steam = (g: Ctx) => line(g, '#ffffffc0', 5, () => { for (const x of [36, 52, 66]) { g.moveTo(x, 28); g.bezierCurveTo(x - 9, 20, x + 9, 14, x, 5); } });
 
+const cloud = (g: Ctx, c: string, y: number) => shape(g, c, () => { g.moveTo(24, y + 20); g.bezierCurveTo(0, y + 18, 6, y - 10, 26, y - 6); g.bezierCurveTo(30, y - 32, 66, y - 32, 70, y - 8); g.bezierCurveTo(98, y - 12, 100, y + 20, 76, y + 20); g.closePath(); }, { box: [8, y - 28, 84, 48] });
 const DRAW: Record<string, (g: Ctx) => void> = {
   petal: (g) => { for (const [x, y, r, c] of [[34, 60, -0.6, '#ffb3c8'], [64, 64, 0.7, '#ff9dba'], [50, 36, 0, '#ffc9d8']] as const) at(g, x, y, r, () => shape(g, c, () => { g.moveTo(0, 26); g.bezierCurveTo(-28, 6, -18, -26, 0, -20); g.bezierCurveTo(18, -26, 28, 6, 0, 26); }, { box: [-22, -24, 44, 50] })); },
   wood: (g) => { for (const [x, y] of [[8, 54], [24, 26]]) { box(g, '#a9713f', x, y, 66, 26, 12); line(g, '#7a4a26', 2, () => { g.moveTo(x + 12, y + 9); g.lineTo(x + 40, y + 9); g.moveTo(x + 20, y + 17); g.lineTo(x + 46, y + 17); }); oval(g, '#e8c48e', x + 62, y + 13, 9, 13); g.lineWidth = 1.8; g.strokeStyle = '#a9713f'; g.beginPath(); g.ellipse(x + 62, y + 13, 4.5, 7, 0, 0, 7); g.stroke(); } },
@@ -35,6 +36,17 @@ const DRAW: Record<string, (g: Ctx) => void> = {
   smile: (g) => { oval(g, '#ffd24a', 50, 50, 40, 40); for (const x of [36, 64]) oval(g, '#5a3318', x, 42, 5, 8, 0, 0); shape(g, '#c23a2a', () => { g.moveTo(28, 56); g.quadraticCurveTo(50, 90, 72, 56); g.closePath(); }, { flat: true }); },
   play: (g) => { box(g, '#5a7ad0', 8, 18, 84, 64, 12); poly(g, '#ffffff', [40, 34, 66, 50, 40, 66], 2); },
   plus: (g) => { oval(g, '#6fae45', 50, 50, 40, 40); line(g, '#ffffff', 12, () => { g.moveTo(50, 30); g.lineTo(50, 70); g.moveTo(30, 50); g.lineTo(70, 50); }); },
+  w_sun: (g) => { for (let i = 0; i < 8; i++) at(g, 50, 50, (i / 8) * 6.283, () => poly(g, '#ffb03a', [-8, -32, 0, -48, 8, -32], 2)); oval(g, '#ffd24a', 50, 50, 27, 27); },
+  w_rain: (g) => { cloud(g, '#a8b8d0', 38); for (const [x, y] of [[30, 74], [50, 82], [70, 74]]) shape(g, '#5ab0e8', () => { g.moveTo(x, y - 12); g.quadraticCurveTo(x + 9, y + 4, x, y + 8); g.quadraticCurveTo(x - 9, y + 4, x, y - 12); }, { box: [x - 6, y - 12, 12, 20], line: 2 }); },
+  w_wind: (g) => { for (const [c, w] of [['#3f8a8a', 13], ['#a8e8dc', 7]] as const) line(g, c, w, () => { g.moveTo(10, 38); g.lineTo(62, 38); g.bezierCurveTo(84, 38, 80, 12, 62, 18); g.moveTo(18, 56); g.lineTo(80, 56); g.moveTo(10, 73); g.lineTo(56, 73); g.bezierCurveTo(78, 74, 72, 96, 56, 89); }); },
+  w_mist: (g) => { cloud(g, '#d8dfe8', 32); for (const [y, x] of [[70, 14], [86, 26]]) { line(g, '#7f8fa4', 11, () => { g.moveTo(x, y); g.lineTo(x + 60, y); }); line(g, '#eef3f8', 6, () => { g.moveTo(x, y); g.lineTo(x + 60, y); }); } },
+  fist: (g) => { box(g, '#ffd9b8', 20, 38, 60, 44, 18, 4); for (const x of [22, 36, 50, 64]) box(g, '#ffe3cc', x, 28, 15, 30, 7, 3.4); box(g, '#ffd9b8', 14, 56, 34, 17, 8, 3.4); box(g, '#f59a2c', 28, 80, 44, 14, 5, 3.4); },
+  palm: (g) => { for (const [x, y, r] of [[27, 40, -0.25], [42, 28, -0.08], [57, 28, 0.08], [71, 38, 0.25]]) at(g, x, y, r, () => box(g, '#ffe3cc', -7, -18, 14, 44, 7, 3.4)); at(g, 20, 64, -0.9, () => box(g, '#ffe3cc', -7, -16, 14, 34, 7, 3.4)); box(g, '#ffd9b8', 24, 48, 52, 38, 17, 3.4); box(g, '#f59a2c', 31, 82, 38, 13, 5, 3.4); },
+  check: (g) => { oval(g, '#6fae45', 50, 50, 42, 42); line(g, '#ffffff', 13, () => { g.moveTo(29, 52); g.lineTo(45, 67); g.lineTo(72, 35); }); },
+  no: (g) => { oval(g, '#e8482a', 50, 50, 42, 42); line(g, '#ffffff', 13, () => { g.moveTo(34, 34); g.lineTo(66, 66); g.moveTo(66, 34); g.lineTo(34, 66); }); },
+  turn: (g) => { line(g, '#5a3318', 12, () => g.arc(50, 52, 29, -0.6, 4.2)); poly(g, '#5a3318', [58, 18, 92, 22, 74, 50], 0); },
+  crate: (g) => { box(g, '#d9a05c', 14, 34, 72, 54, 6); box(g, '#b9783c', 8, 24, 84, 18, 6); box(g, '#fff4dc', 38, 54, 24, 14, 4, 2.4); },
+  guide: (g) => { oval(g, '#fff4dc', 50, 50, 42, 42); poly(g, '#e8482a', [50, 14, 62, 50, 38, 50]); poly(g, '#5a7ad0', [50, 86, 62, 50, 38, 50]); dot(g, '#fff', 50, 50, 5); },
   lock: (g) => { line(g, '#7a5a3a', 10, () => { g.moveTo(32, 48); g.lineTo(32, 34); g.arc(50, 34, 18, Math.PI, 0); g.lineTo(68, 48); }); box(g, '#e8b04a', 18, 44, 64, 46, 10); dot(g, '#7a4a18', 50, 64, 7); g.fillStyle = '#7a4a18'; g.fillRect(47, 66, 6, 13); },
 };
 export const DRAWN = Object.keys(DRAW);

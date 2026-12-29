@@ -1,12 +1,14 @@
 import { BED_DYES, DYES, SET_IDS, SETS, SLOTS, SLOT_NAME, pieceName, setOf, slotOf, type BedDye, type Dye, type PieceId, type SetId, type Slot } from '../data/costume';
-import { FLOORS, FURN, FURN_IDS, WALLS } from '../data/furniture';
+import { FLOORS, FURN, FURN_IDS, WALLS, type FurnId } from '../data/furniture';
 import { CROPS, ITEM_IDS, ITEMS, type Bag, type CropId, type ItemId } from '../data/items';
 import { getLang, setLang, t as tr, type L } from '../data/lang';
 import { PET_IDS, PETS, type PetId } from '../data/pets';
-import { CRITTERS, SPOT_IDS, SPOTS, ZONES, type CritterId, type SpotId, type Zone } from '../data/places';
+import { hms } from '../data/time';
+import { WEATHER, weatherLeft, type Weather } from '../data/weather';
+import { CRITTERS, habitat, SPOT_IDS, SPOTS, ZONES, type CritterId, type SpotId, type Zone } from '../data/places';
 import { RECIPE, RECIPES, type Recipe, type Tab } from '../data/recipes';
 import { cozy } from '../systems/room';
-import { COZY_STEPS, fresh, type Game, type News, type Offer } from '../systems/game';
+import { COZY_STEPS, fresh, type Game, type News, type Offer, type Way } from '../systems/game';
 import { mock, type Platform } from '../systems/platform';
 import { cloud, fromCode, pref, store, toCode } from '../systems/save';
 import type { Stars } from '../systems/mini';
@@ -30,7 +32,8 @@ const T = {
   sewIt: ['เย็บเลย', 'Sew it'], fireIt: ['จุดไฟเลย', 'Fire it up'], woodIt: ['ตอกเลย', 'Build it'], lack: ['ของยังไม่พอ', 'Need more materials'], again: ['เล่นเก็บดาวอีกครั้ง', 'Play again for stars'], owned: ['มีแล้ว', 'Owned'], keep: ['เก็บดาว', 'Keep the stars'], take: ['รับของ', 'Take it'], place: ['เอาไปวาง', 'Go place it'], wearIt: ['ใส่เลย', 'Wear it'],
   story: ['ของในแคมป์', 'Camp'], cook: ['อาหารและผ้า', 'Food and cloth'], home: ['ของแต่งบ้าน', 'Furniture'], wear: ['ชุด', 'Costume'], none: ['ยังไม่มีอะไรตรงนี้', 'Nothing here yet'], wearLocked: ['ทำให้ Pet วิวัฒนาการก่อน แล้วชุดของเขาจะเย็บได้', 'Evolve a pet and its costume can be sewn'],
   sets: ['ครบเซ็ต', 'Sets'], off: ['ถอดชิ้นนี้', 'Take off'], wearSet: ['ใส่ทั้งเซ็ต', 'Wear all'], fullNow: ['ครบเซ็ตแล้ว', 'Full set'], mixed: ['ผสมเซ็ตอยู่ ใส่ครบ 7 ชิ้นจากเซ็ตเดียวจะได้พลังพิเศษ', 'Mixed look. Seven pieces from one set give a perk'],
-  deliver: ['ส่งของ', 'Deliver'], swap: ['ขอเปลี่ยน', 'Another wish'], evolve: ['วิวัฒนาการ!', 'Evolve!'], pal: ['พาไปด้วย', 'Bring along'], palNow: ['ไปด้วยกันอยู่', 'With you'], bond: ['ความผูกพัน', 'Bond'], evolved: ['วิวัฒนาการแล้ว', 'Evolved'],
+  allOrders: ['ดูออเดอร์ของทุกตัว', 'See every order'], stay: ['ให้รอตรงนี้', 'Wait here'], palHint: ['"ให้เดินตามฉัน" คือเลือก Pet ที่จะเดินไปทุกโซนกับคุณ เลือกได้ทีละตัว ลาก Pet ไปวางที่อื่นได้ด้วย', '"Follow me" picks the pet that walks with you everywhere, one at a time. You can also drag a pet and set it down'], houseIn: ['เข้าบ้าน', 'Home'], houseOut: ['ออกบ้าน', 'Go out'], weather: ['สภาพอากาศ', 'Weather'],
+  swap: ['ขอเปลี่ยน', 'Another wish'], evolve: ['วิวัฒนาการ!', 'Evolve!'], pal: ['ให้เดินตามฉัน', 'Follow me'], bond: ['ความผูกพัน', 'Bond'], evolved: ['วิวัฒนาการแล้ว', 'Evolved'],
   sell: ['ขายของ', 'Sell'], buy: ['ซื้อของ', 'Shop'], sellAll: ['ขายหมด', 'Sell all'], packets: ['เมล็ดพันธุ์ใหม่ ซื้อครั้งเดียวปลูกได้ตลอด', 'New seeds. Buy once, plant forever'], today: ['ของเข้าใหม่รอบนี้', 'In stock now'], sold: ['ซื้อแล้ว', 'Sold'], restock: ['ดูโฆษณาเพื่อเปลี่ยนของใหม่', 'Watch an ad for new stock'],
   go: ['ไปเลย', 'Go'], here: ['อยู่ที่นี่', 'You are here'], explore: ['ออกสำรวจ', 'Explore'], back: ['กลับ', 'Back'], nice: ['เยี่ยมเลย', 'Lovely'], double: ['ดูโฆษณา รับของสองเท่า', 'Watch an ad for double loot'], meet: ['เข้าไปทักทาย', 'Say hello'], rustle: ['มีเสียงกุกกักในพุ่มไม้...', 'Something rustles in the bushes...'], letgo: ['ปล่อยไปก่อน', 'Leave it be'],
   edit: ['แต่งบ้าน', 'Decorate'], done: ['เสร็จแล้ว', 'Done'], turn: ['หมุน', 'Rotate'], put: ['วาง', 'Place'], store: ['เก็บ', 'Store'], wall: ['ผนัง', 'Walls'], floor: ['พื้น', 'Floor'], emptyStock: ['คราฟต์หรือซื้อเฟอร์นิเจอร์ แล้วของจะมาอยู่ตรงนี้', 'Craft or buy furniture and it will appear here'], tapMove: ['แตะของในห้องเพื่อย้าย', 'Tap something in the room to move it'], cozy: ['ความน่าอยู่', 'Cozy'], full: ['ไม่มีที่ว่างแล้ว', 'No room left'],
@@ -45,14 +48,15 @@ export class Hud {
   world!: World; speaker: PetId | null = null; platform: Platform = mock((why) => this.showAd(why));
   private muted = pref('mute') === '1'; private mini = new MiniGame((k) => this.img(k)); private page: (() => Kid[]) | null = null; private title: L = T.bag;
   private back: HTMLElement | null = null; private lineTimer = 0; private toastTimer = 0; private bannerTimer = 0;
-  private pick = 'bed'; private tab: Tab = 'story'; private dye: BedDye = 'rose'; private slot: Slot | 'sets' = 'hat'; private bookTab: 'items' | 'critters' | 'progress' = 'progress'; private onClose: (() => void) | null = null;
+  private pick = 'bed'; private tab: Tab = 'story'; private dye: BedDye = 'rose'; private slot: Slot | 'sets' = 'hat'; private bookTab: 'critters' | 'progress' | 'furn' = 'progress'; private seen: CritterId | PetId | FurnId | null = null; private trackItem: ItemId | null = null; /** The pet whose order the guide is following. */ track: PetId | null = null; private onClose: (() => void) | null = null;
 
   constructor(private g: Game) {
     setLang(pref('lang') === 'en' ? 'en' : 'th'); setMuted(this.muted);
     const on = (id: string, f: () => void) => { $(id).onclick = () => { sfx.tap(); f(); }; };
     document.querySelectorAll<HTMLImageElement>('[data-i]').forEach((m) => (m.src = iconUrl(m.dataset.i!)));
     on('bCraft', () => this.openCraft()); on('bBag', () => this.openBag()); on('bWear', () => this.openCostume()); on('bOrders', () => this.openOrders()); on('bMap', () => this.openMap()); on('bGear', () => this.openSettings()); on('bBook', () => this.openBook());
-    on('bSound', () => this.mute()); on('goal', () => { if (this.g.free) this.openOrders(); }); on('bEmoji', () => { $('emojis').hidden = !$('emojis').hidden; });
+    on('bSound', () => this.mute()); on('goal', () => { if (!this.g.free || this.blocked()) return; const { who, evo } = this.focus(); if (evo) this.world.run({ do: 'evolve', pet: who }); else if (this.s.ask[who]) this.lead(who, this.track === who ? this.trackItem : null); });
+    on('bWeather', () => this.openWeather()); on('bHome', () => { if (this.blocked()) return; const z: Zone = this.world.zone === 'home' ? 'camp' : 'home'; if (this.g.zoneOpen(z)) this.world.travel(z); else this.toast(['ส่งออเดอร์แรกก่อน แล้วบ้านจะเปิดให้เข้า', 'Deliver your first order to open the house']); }); on('bEmoji', () => { $('emojis').hidden = !$('emojis').hidden; });
     $('emojis').append(...EMOJI.map((e) => btn('', e, () => { $('emojis').hidden = true; this.world.emote(e); })));
     $('sClose').onclick = () => this.close(); $('mClose').onclick = () => { this.mini.stop(); $('mini').hidden = true; this.unfocus(); this.draw(); };
     addEventListener('keydown', (e) => {
@@ -66,28 +70,34 @@ export class Hud {
   get modal(): HTMLElement | null { return ['ad', 'mini', 'sheet'].map((i) => $(i)).find((m) => !m.hidden) ?? null; }
   loading(p: number) { const i = document.querySelector<HTMLElement>('#load i'); if (i) i.style.width = p * 100 + '%'; }
   ready() { document.getElementById('load')?.remove(); $('ui').hidden = false; this.draw(); }
-  time(ms: number) { const s = Math.max(1, Math.ceil(ms / 1000)); return s < 60 ? `${s} ${tr(T.sec)}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} ${tr(['นาที', 'min'])}`; }
+  time(ms: number) { return hms(ms); }
   private mute() { this.muted = !this.muted; pref('mute', this.muted ? '1' : '0'); setMuted(this.muted); this.draw(); }
 
   // ---- always on screen
   draw() {
     if (!this.world?.naru) return; const s = this.s, free = this.g.free, w = this.world, edit = w.editing; document.documentElement.lang = getLang();
-    for (const [id, l] of [['bCraft', T.craft], ['bBag', T.bag], ['bWear', T.costume], ['bOrders', T.orders], ['bMap', T.map], ['bEmoji', T.emoji]] as const) $(id).lastElementChild!.textContent = tr(l);
+    for (const [id, l] of [['bCraft', T.craft], ['bBag', T.bag], ['bWear', T.costume], ['bOrders', T.orders], ['bMap', T.map], ['bEmoji', T.emoji], ['bHome', w.zone === 'home' ? T.houseOut : T.houseIn]] as const) $(id).lastElementChild!.textContent = tr(l);
     for (const [id, l] of [['bBook', T.book], ['bGear', T.settings], ['bSound', T.sound], ['sClose', T.close], ['mClose', T.close]] as const) $(id).title = $(id).ariaLabel = tr(l);
     $('bSound').classList.toggle('off', this.muted); $('bSound').setAttribute('aria-pressed', String(!this.muted));
-    $('dock').classList.toggle('early', !free); $('dock').hidden = edit; $('top').hidden = edit; $('goal').hidden = edit; $('purse').hidden = !free; $('bBook').hidden = !free; $('coins').textContent = String(s.coins); $('shards').textContent = String(s.inv.shard); if (!free || edit) $('emojis').hidden = true;
+    $('dock').classList.toggle('early', !free); $('dock').hidden = edit; $('top').hidden = edit; $('goal').hidden = edit; $('purse').hidden = !free; $('bBook').hidden = $('bWeather').hidden = !free; $('bHome').classList.toggle('shut', !this.g.zoneOpen('home')); $('coins').textContent = String(s.coins); $('shards').textContent = String(s.inv.shard); if (!free || edit) $('emojis').hidden = true;
     const ready = PET_IDS.filter((p) => s.ask[p] && this.g.petHere(p) && this.g.has(s.ask[p]!.needs)).length; $('bOrders').dataset.n = ready ? String(ready) : '';
     $('early').hidden = free; if (!free) $('early').replaceChildren(...(['cotton', 'feather', 'fiber'] as ItemId[]).map((k) => { const d = h('div', 'slot' + (s.inv[k] ? '' : ' empty'), icon(k), h('b', '', String(s.inv[k])), h('small', '', tr(ITEMS[k].name))); d.id = 'slot-' + k; return d; }));
-    const can = this.g.recipes().length; $('bCraft').hidden = !can; $('bCraft').classList.toggle('hot', !!can && !free && !this.modal && ['craftBed', 'craftHood', 'flame'].includes(s.step));
-    this.drawGoal(); this.drawFarm(); this.drawEdit(); if (this.page && !$('sheet').hidden) this.drawSheet();
+    const can = this.g.recipes().length; $('bCraft').hidden = !can; $('bCraft').classList.toggle('hot', !!can && !free && !this.modal && (['craftBed', 'craftHood', 'flame'].includes(s.step))); const way = this.way(); if (way?.do === 'craft' && !this.modal && !edit) $('bCraft').classList.add('hot'); $('bMap').classList.toggle('hot', way?.do === 'trip' && !this.modal);
+    this.drawGoal(); this.drawWeather(); this.drawFarm(); this.drawEdit(); if (this.page && !$('sheet').hidden) this.drawSheet();
   }
+  /** Whose wish the card in the corner shows: the one being followed, else whoever is ready, else the pet that walks along. */
+  private focus(): { who: PetId; evo: boolean } {
+    const s = this.s, g = this.g, evo = PET_IDS.find((p) => g.canEvolve(p)); if (evo && !this.track) return { who: evo, evo: true }; if (this.track && s.ask[this.track]) return { who: this.track, evo: false };
+    const asks = PET_IDS.filter((p) => s.ask[p] && g.petHere(p)); return { who: asks.find((p) => g.has(s.ask[p]!.needs)) ?? (s.ask[s.pal] ? s.pal : asks[0]) ?? 'slime', evo: false };
+  }
+  private drawWeather() { const w = this.g.weather, b = $('bWeather'), im = b.firstElementChild as HTMLImageElement, src = iconUrl('w_' + w); if (im.getAttribute('src') !== src) im.src = src; b.title = b.ariaLabel = `${tr(T.weather)}: ${tr(WEATHER[w])}`; }
   private drawGoal() {
     const s = this.s, g = this.g; let who: PetId = 'slime', text = '', sub = '';
     if (!g.free) text = tr(WISH[s.step]);
     else {
-      const evo = PET_IDS.find((p) => g.canEvolve(p)), asks = PET_IDS.filter((p) => s.ask[p] && g.petHere(p)), ok = asks.find((p) => g.has(s.ask[p]!.needs)); who = evo ?? ok ?? (s.ask[s.pal] ? s.pal : asks[0]) ?? 'slime';
-      if (evo) text = tr(['พร้อมวิวัฒนาการแล้ว แตะตรงนี้', 'Ready to evolve. Tap here']); else if (ok) text = tr(['ของครบแล้ว แตะเพื่อส่ง', 'You have everything. Tap to deliver']); else if (s.ask[who]) text = tr(['อยากได้ ', 'Wants ']) + (Object.entries(s.ask[who]!.needs) as [ItemId, number][]).map(([k, n]) => `${tr(ITEMS[k].name)} ${Math.min(s.inv[k], n)}/${n}`).join(', ');
-      const n = g.next(); if (n) sub = tr([`อีก ${n.at - s.orders} ออเดอร์ เปิด: `, `${n.at - s.orders} more orders open: `]) + n.what.map(tr).join(', ');
+      const f = this.focus(), o = s.ask[f.who]; who = f.who; const ok = !!o && g.has(o.needs);
+      if (f.evo) text = tr(['พร้อมวิวัฒนาการแล้ว แตะตรงนี้', 'Ready to evolve. Tap here']); else if (ok) text = tr(['ของครบแล้ว แตะเพื่อส่ง', 'You have everything. Tap to deliver']); else if (s.ask[who]) text = tr(['อยากได้ ', 'Wants ']) + (Object.entries(s.ask[who]!.needs) as [ItemId, number][]).map(([k, n]) => `${tr(ITEMS[k].name)} ${Math.min(s.inv[k], n)}/${n}`).join(', ');
+      if (!f.evo && !ok && o) { const w = (this.track === who ? this.way() : null) ?? g.way(o.needs); sub = tr(['แตะเพื่อไป: ', 'Tap to go: ']) + tr(this.stepText(w)) + (w.do === 'wait' ? ` (${this.time(w.ripe - g.now())})` : ''); }
     }
     const p = PETS[who], q = s.pets[who], max = p.bond, src = petUrl(who, q.evo); const im = $<HTMLImageElement>('gPic'); if (im.getAttribute('src') !== src) im.src = src;
     $('gName').textContent = tr(q.evo ? p.evoName : p.name); $('gText').textContent = text; $('gSub').textContent = sub; $('gSub').hidden = !sub;
@@ -95,13 +105,13 @@ export class Hud {
   }
   private drawFarm() {
     const w = this.world, on = w.zone === 'farm' && this.g.free; $('farm').hidden = !on; if (!on) return;
-    $('farm').replaceChildren(...this.s.packets.map((c) => { const b = btn('seed' + (c === w.seed ? ' on' : ''), [icon(CROPS[c].item), h('small', '', CROPS[c].price ? `${CROPS[c].price}` : tr(T.free))], () => { w.seed = c; this.draw(); }); b.title = b.ariaLabel = `${tr(ITEMS[CROPS[c].item].name)} ${this.time(CROPS[c].secs * 1000)}`; b.ariaPressed = String(c === w.seed); return b; }), btn('go small', tr(T.chore), () => w.chore()));
+    $('farm').replaceChildren(...this.s.packets.map((c) => { const b = btn('seed' + (c === w.seed ? ' on' : ''), [icon(CROPS[c].item), h('small', '', CROPS[c].price ? h('span', 'cost', icon('coin'), String(CROPS[c].price)) : tr(T.free)), h('small', 'secs', this.time(CROPS[c].secs * 1000))], () => { w.seed = c; this.draw(); }); b.title = b.ariaLabel = `${tr(ITEMS[CROPS[c].item].name)} ${this.time(CROPS[c].secs * 1000)}`; b.ariaPressed = String(c === w.seed); return b; }), btn('go small', tr(T.chore), () => w.chore()));
   }
   private drawEdit() {
     const w = this.world, home = w.zone === 'home'; $('bEdit').hidden = !home || w.editing; $('bEdit').textContent = tr(T.edit); $('bEdit').onclick = () => { sfx.tap(); w.startEdit(); };
     $('editor').hidden = !w.editing; if (!w.editing) return; const e = w.edit, s = this.s, score = cozy(s.room.items), next = COZY_STEPS[s.cozyPaid];
     const strip = h('div', 'strip'), old = $('editor').querySelector('.strip')?.scrollLeft ?? 0;
-    if (e) strip.append(h('b', '', tr(FURN[e.p.id].name)), btn('alt', tr(T.turn), () => w.editTurn()), btn('go', tr(T.put), () => w.editPlace(), !w.editFits()), btn('alt', tr(T.store), () => w.editStore()));
+    if (e) strip.append(h('b', '', tr(FURN[e.p.id].name), h('small', '', tr(w.editFits() ? ['ยังไม่ได้วาง ลากแล้วปล่อย หรือกดวาง', 'Not placed yet. Drag and let go, or press Place'] : ['ตรงนี้ไม่ว่าง ลองที่อื่น', 'No room here. Try elsewhere']))), btn('alt', [icon('turn'), tr(T.turn)], () => w.editTurn()), btn('go', [icon('check'), tr(T.put)], () => w.editPlace(), !w.editFits()), btn('alt', [icon('crate'), tr(T.store)], () => w.editStore()));
     else {
       const stock = FURN_IDS.filter((f) => this.g.stock(f) > 0);
       strip.append(...stock.map((f) => { const b = btn('tile', [pic(furnUrl(f)), h('small', '', tr(FURN[f].name)), h('em', '', `×${this.g.stock(f)}`)], () => { const p = this.g.freeSpot(f); if (p) w.hold(p); else this.toast(T.full); }); return b; }));
@@ -111,6 +121,13 @@ export class Hud {
     $('editor').replaceChildren(h('div', 'bar', h('span', '', `${tr(T.cozy)} ${score}${next ? `/${next}` : ''}`), h('p', '', e ? '' : tr(T.tapMove)), btn('go small', tr(T.done), () => { w.stopEdit(); this.draw(); })), strip); strip.scrollLeft = old;
   }
   cozyCheck() { const n = this.g.cozyGift(cozy(this.s.room.items)); if (n) { sfx.coin(); this.banner([`บ้านน่าอยู่ขึ้น! +${n} เหรียญ`, `Cozier home! +${n} coins`], ['แต่งด้วยของหลายแบบจะได้คะแนนเพิ่ม', 'Different things count, copies do not']); } }
+
+  /** The label over furniture: is it in the hand, loose, blocked or down? */
+  tag(state: 'held' | 'loose' | 'blocked' | 'placed' | null, x = 0, y = 0) {
+    const e = $('tag'); e.hidden = !state; if (!state) return;
+    if (e.dataset.k !== state + getLang()) { e.dataset.k = state + getLang(); e.className = state; (e.firstElementChild as HTMLImageElement).src = iconUrl({ held: 'fist', loose: 'palm', blocked: 'no', placed: 'check' }[state]); e.lastElementChild!.textContent = tr(({ held: ['ปล่อยเพื่อวาง', 'Let go to place'], loose: ['ยังไม่ได้วาง', 'Not placed yet'], blocked: ['วางไม่ได้', 'No room'], placed: ['วางแล้ว', 'Placed'] } as Record<string, L>)[state]); }
+    e.style.transform = `translate(${Math.max(70, Math.min(innerWidth - 70, x))}px,${Math.max(50, y)}px) translate(-50%,-100%)`;
+  }
 
   // ---- speech and notes
   say(l: L, pet: PetId, stay = false) { this.speaker = pet; const b = $('bubble'); b.textContent = tr(l); b.hidden = false; b.classList.remove('in'); void b.offsetWidth; b.classList.add('in'); clearTimeout(this.lineTimer); if (!stay) this.lineTimer = window.setTimeout(() => this.hush(), 3200); }
@@ -145,10 +162,30 @@ export class Hud {
     this.open(T.bag, () => { const s = this.s, have = ITEM_IDS.filter((i) => s.inv[i] > 0); return [h('div', 'grid', ...have.map((i) => { const b = btn('tile' + (sel === i ? ' on' : ''), [icon(i), h('small', '', tr(ITEMS[i].name)), h('em', '', String(s.inv[i]))], () => { sel = i; this.drawSheet(); }); return b; })), !have.length && h('p', 'hint', tr(['ยังว่างอยู่ ออกไปเก็บของที่แคมป์หรือฟาร์มกัน', 'Empty for now. Gather at camp or on the farm'])), sel && h('p', 'hint', `${tr(ITEMS[sel].name)}: ${tr(ITEMS[sel].from)}${ITEMS[sel].sell ? tr([` (ขายได้ชิ้นละ ${ITEMS[sel].sell})`, ` (sells for ${ITEMS[sel].sell})`]) : ''}`)]; });
   }
   openBook() {
-    if (this.blocked()) return; const NAME: Record<string, L> = { pets: ['Pet ที่วิวัฒนาการ', 'Pets evolved'], pieces: ['ชิ้นส่วนชุด', 'Costume pieces'], critters: ['สัตว์ที่เป็นเพื่อน', 'Animal friends'], furn: ['เฟอร์นิเจอร์', 'Furniture'], stars: ['ดาวฝีมือ', 'Craft stars'] };
-    this.open(T.book, () => [this.tabs([['progress', ['ภาพรวม', 'Overview']], ['critters', ['เพื่อนสัตว์', 'Animals']]], this.bookTab === 'critters' ? 'critters' : 'progress', (k) => { this.bookTab = k; }),
-      this.bookTab === 'critters' ? h('div', '', ...SPOT_IDS.map((k) => h('section', '', h('h3', '', tr(SPOTS[k].name)), h('div', 'grid', ...SPOTS[k].critters.map((c) => { const n = this.s.critters[c]; return h('div', 'tile' + (n ? '' : ' dim'), pic(critterUrl(c)), h('small', '', n ? tr(CRITTERS[c]) : '???'), n ? h('em', '', `×${n}`) : null); })))))
-        : h('div', 'bars', ...this.g.progress().map(({ k, have, all }) => { const f = h('i'); f.style.width = (have / all) * 100 + '%'; return h('div', '', h('span', '', tr(NAME[k])), h('div', 'meter', f), h('b', '', `${have}/${all}`)); }), h('p', 'hint', tr([`ส่งออเดอร์แล้ว ${this.s.orders} ครั้ง`, `${this.s.orders} orders delivered`])))]);
+    if (this.blocked()) return; const NAME: Record<string, L> = { pets: ['Pet ที่วิวัฒนาการ', 'Pets evolved'], pieces: ['ชิ้นส่วนชุด', 'Costume pieces'], critters: ['Monster ที่เจอแล้ว', 'Monsters met'], furn: ['เฟอร์นิเจอร์', 'Furniture'], stars: ['ดาวฝีมือ', 'Craft stars'] };
+    this.seen = null; this.open(T.book, () => [this.tabs([['progress', ['ภาพรวม', 'Overview']], ['critters', ['Monster', 'Monsters']], ['furn', ['ของแต่งบ้าน', 'Furniture']]], this.bookTab, (k) => { this.bookTab = k; this.seen = null; }),
+      this.bookTab === 'critters' ? this.monsterPage() : this.bookTab === 'furn' ? this.furnPage()
+        : h('div', 'bars', ...this.g.progress().map(({ k, have, all }) => { const f = h('i'); f.style.width = (have / all) * 100 + '%'; return h('div', '', h('span', '', tr(NAME[k])), h('div', 'meter', f), h('b', '', `${have}/${all}`)); }), h('p', 'hint', tr([`ส่งออเดอร์แล้ว ${this.s.orders} ครั้ง`, `${this.s.orders} orders delivered`])))], 'wide');
+  }
+  /** Every monster. The ones not met yet are black shapes; tapping one tells where and when to look. */
+  private monsterPage() {
+    const s = this.s, tell = (a: Node, b: string, c: string) => h('div', 'about', a, h('div', '', h('b', '', b), h('p', '', c))), tile = (id: CritterId | PetId, src: string, name: string | null, tag: Kid) => btn('tile' + (this.seen === id ? ' on' : '') + (name ? '' : ' shade'), [pic(src), h('small', '', name ?? '???'), tag], () => { this.seen = id; this.drawSheet(); });
+    const x = this.seen; let top: Kid = h('p', 'hint', tr(['แตะเงาดำเพื่อดูว่าต้องไปหาที่ไหน', 'Tap a black shape to learn where to look']));
+    if (x && x in PETS) { const p = x as PetId, here = this.g.petHere(p); const m = pic(petUrl(p, s.pets[p].evo), here ? '' : 'black'); top = tell(m, here ? tr(PETS[p].name) : '???', here ? `${tr(PETS[p].about)} · ${tr(PETS[p].helps)}` : tr([`จะมาเมื่อส่งออเดอร์ครบ ${PETS[p].at} ครั้ง`, `Arrives after ${PETS[p].at} orders`])); }
+    else if (x) { const c = x as CritterId, { spot, weather } = habitat(c), n = s.critters[c] ?? 0, when = weather ? tr(WEATHER[weather]) : tr(['ทุกสภาพอากาศ', 'Any weather']); top = tell(pic(critterUrl(c), n ? '' : 'black'), n ? tr(CRITTERS[c]) : '???', `${tr(SPOTS[spot].name)} · ${when}${n ? tr([` · เจอแล้ว ${n} ครั้ง`, ` · met ${n} times`]) : ''}`); }
+    return h('div', '', top, h('section', '', h('h3', '', 'Pet'), h('div', 'grid', ...PET_IDS.map((p) => tile(p, petUrl(p, s.pets[p].evo), this.g.petHere(p) ? tr(PETS[p].name) : null, null)))),
+      ...SPOT_IDS.map((k) => h('section', '', h('h3', '', tr(SPOTS[k].name)), h('div', 'grid', ...[...SPOTS[k].critters.map((c) => [null, c] as [Weather | null, CritterId]), ...SPOTS[k].rare].map(([w, c]) => tile(c, critterUrl(c), s.critters[c] ? tr(CRITTERS[c]) : null, w ? icon('w_' + w, 'tag') : null))))));
+  }
+  /** Every piece of furniture and what goes into it. The amounts are left for the workbench to tell. */
+  private furnPage() {
+    const f = this.seen as FurnId | null, r = f && RECIPE['f_' + f]; const need = r ? r.evo && !this.s.pets[r.evo].evo ? tr([`ได้สูตรเมื่อ ${tr(PETS[r.evo].name)} วิวัฒนาการ`, `Known once ${tr(PETS[r.evo].name)} evolves`]) : this.g.known(r) ? tr(['คราฟต์ได้แล้ว', 'You can craft this']) : tr([`ได้สูตรเมื่อส่งออเดอร์ครบ ${r.at} ครั้ง`, `Known after ${r.at} orders`]) : '';
+    return h('div', '', f && r ? h('div', 'about', pic(furnUrl(f)), h('div', '', h('b', '', tr(FURN[f].name)), h('p', '', tr(['ใช้: ', 'Made from: '])), h('div', 'need', ...(Object.keys(r.cost) as ItemId[]).map((k) => h('div', '', icon(k), tr(ITEMS[k].name)))), h('p', 'hint', need + (FURN[f].price ? tr([' · มีขายที่ตลาดเป็นบางรอบ', ' · sometimes sold at the market']) : '')))) : h('p', 'hint', tr(['แตะเพื่อดูว่าใช้อะไรประกอบ', 'Tap one to see what it is made from'])),
+      h('div', 'grid', ...FURN_IDS.map((k) => btn('tile' + (f === k ? ' on' : ''), [pic(furnUrl(k)), h('small', '', tr(FURN[k].name)), this.s.furn[k] ? icon('check', 'tag') : null], () => { this.seen = k; this.drawSheet(); }))));
+  }
+  /** What the sky is doing, and who comes out because of it. */
+  openWeather() {
+    if (this.blocked() || !this.g.free) return; this.open(T.weather, () => { const w = this.g.weather; return [h('div', 'about', icon('w_' + w, ''), h('div', '', h('b', '', tr(WEATHER[w])), h('p', '', tr([`เปลี่ยนในอีก ${this.time(weatherLeft(this.g.now()))}`, `Changes in ${this.time(weatherLeft(this.g.now()))}`])))), h('h3', '', tr(['Monster ที่ออกมาเฉพาะตอนนี้', 'Only out right now'])),
+      h('div', 'grid', ...SPOT_IDS.flatMap((k) => SPOTS[k].rare.filter(([q]) => q === w).map(([, c]) => h('div', 'tile' + (this.s.critters[c] ? '' : ' shade'), pic(critterUrl(c)), h('b', '', this.s.critters[c] ? tr(CRITTERS[c]) : '???'), h('small', '', tr(SPOTS[k].name) + (this.g.spotOpen(k) ? '' : tr([' (ยังไม่เปิด)', ' (not open yet)']))))))), h('div', 'center', btn('go', tr(T.map), () => { this.close(); this.openMap(); }))]; });
   }
 
   // ---- crafting
@@ -211,23 +248,60 @@ export class Hud {
   openBed() { if (this.blocked()) return; this.open(['เบาะนอนนุ่ม', 'Soft bed'], () => [h('div', 'side center', this.canvas((c, w, hh) => this.paint(c, RECIPE.bed_fire, w, hh, !this.s.bed!.fire)), h('div', 'dyes', ...BED_DYES.map((d) => { const b = btn('dot' + (d === this.s.bed!.dye ? ' on' : ''), '', () => this.g.recolorBed(d)); b.style.setProperty('--c', DYES[d].c); b.ariaLabel = tr(DYES[d].name); return b; })), this.s.lamp ? btn('alt', tr(this.s.night ? ['ตื่นรับแดดเช้า', 'Wake to morning light'] : ['พักจนถึงกลางคืน', 'Rest until night']), () => { this.g.toggleNight(); this.close(); }) : null)]); }
 
   // ---- pets and orders
-  openOrders(first?: PetId) { if (this.blocked() || !this.g.free) return; const order = [...PET_IDS].sort((a, b) => +(b === first) - +(a === first) || +this.g.petHere(b) - +this.g.petHere(a)); this.open(T.orders, () => order.map((p) => this.petCard(p)), 'wide'); }
-  private petCard(p: PetId): Kid {
+  openOrders() { if (this.blocked() || !this.g.free) return; this.open(T.orders, () => { const n = this.g.next(); return [n ? h('p', 'hint next', tr([`อีก ${n.at - this.s.orders} ออเดอร์ เปิด: `, `${n.at - this.s.orders} more orders open: `]) + n.what.map(tr).join(', ')) : null, ...PET_IDS.map((p) => this.petCard(p))]; }, 'wide'); }
+  /** One pet, opened by tapping it. Only its own order is here. */
+  openPet(p: PetId) { if (this.blocked() || !this.g.free) return; this.open(this.s.pets[p].evo ? PETS[p].evoName : PETS[p].name, () => [this.petCard(p, true), btn('alt', tr(T.allOrders), () => { this.close(); this.openOrders(); })]); }
+  private petCard(p: PetId, alone = false): Kid {
     const g = this.g, s = this.s, P = PETS[p], q = s.pets[p], o = s.ask[p]; if (!g.petHere(p)) return h('article', 'pet dim', pic(petUrl(p, false), 'face'), h('div', '', h('h3', '', '???'), h('p', '', tr([`จะมาเมื่อส่งออเดอร์ครบ ${P.at} ครั้ง (ตอนนี้ ${s.orders})`, `Arrives after ${P.at} orders (now ${s.orders})`]))));
-    const can = g.canEvolve(p), have = !!o && g.has(o.needs);
-    return h('article', 'pet', pic(petUrl(p, q.evo), 'face'), h('div', '', h('h3', '', tr(q.evo ? P.evoName : P.name)), h('p', '', `${tr(P.about)} · ${tr(P.helps)}`),
+    const can = g.canEvolve(p), have = !!o && g.has(o.needs), on = this.world.follows(p), step = o && this.stepText(g.way(o.needs));
+    return h('article', 'pet', pic(petUrl(p, q.evo), 'face'), h('div', '', alone ? null : h('h3', '', tr(q.evo ? P.evoName : P.name)), h('p', '', `${tr(P.about)} · ${tr(P.helps)}`),
       q.evo ? h('p', 'good', `${tr(T.evolved)}`) : h('p', '', `${tr(T.bond)} ${Math.min(q.bond, P.bond)}/${P.bond}${P.shards ? ` · Shard ${Math.min(s.inv.shard, P.shards)}/${P.shards}` : ''}`),
-      o ? h('div', 'order', need(o.needs, s.inv), h('div', 'pay', icon('coin'), `+${g.set === 'post' ? Math.round(o.coins * 1.25) : o.coins}`, o.shards ? icon('shard') : null, o.shards ? `+${o.shards}` : null)) : null, o && !have ? h('p', 'hint', (Object.entries(o.needs) as [ItemId, number][]).filter(([k, n]) => s.inv[k] < n).map(([k]) => `${tr(ITEMS[k].name)}: ${tr(ITEMS[k].from)}`).join(' · ')) : null,
-      h('div', 'acts', can ? btn('go fire', tr(T.evolve), () => { this.close(); this.world.evolveScene(p); }) : null, btn('go', tr(T.deliver), () => this.deliver(p), !have), s.orders ? btn('alt', tr(T.swap), () => g.swapOrder(p)) : null, btn('alt', tr(s.pal === p ? T.palNow : T.pal), () => { g.choosePal(p); }, s.pal === p))));
+      o ? h('div', 'order', this.wants(p), h('div', 'pay', icon('coin'), `+${g.set === 'post' ? Math.round(o.coins * 1.25) : o.coins}`, o.shards ? icon('shard') : null, o.shards ? `+${o.shards}` : null)) : null,
+      h('div', 'acts', can ? btn('go fire', tr(T.evolve), () => this.errand('evolve', p)) : null, !o ? null : have ? btn('go', tr([`ส่งให้ ${tr(P.name)}`, `Give to ${tr(P.name)}`]), () => this.errand('give', p)) : btn('go', [icon('guide'), tr(['พาไป: ', 'Guide me: ']) + tr(step!)], () => this.lead(p)), s.orders ? btn('alt', tr(T.swap), () => { this.trackItem = null; g.swapOrder(p); }) : null, btn('alt', tr(on ? T.stay : T.pal), () => this.world.setFollow(p, !on))),
+      alone || p !== PET_IDS[0] ? null : h('p', 'hint', tr(T.palHint))));
   }
-  private deliver(p: PetId) { const r = this.g.deliver(p); if (!r) { sfx.nope(); return; } sfx.coin(); sfx.love(); this.toast([`${tr(PETS[p].name)} ดีใจมาก! +${r.coins} เหรียญ${r.shards ? ` +${r.shards} Shard` : ''}`, `${tr(PETS[p].name)} is delighted! +${r.coins} coins${r.shards ? ` +${r.shards} Shard` : ''}`]); if (this.g.news.length) this.close(); }
+  /** The wishes of one pet. What is still missing is a button that leads to it. */
+  private wants(p: PetId) { return h('div', 'need', ...(Object.entries(this.s.ask[p]!.needs) as [ItemId, number][]).map(([k, n]) => { const have = this.s.inv[k], kids = [icon(k), h('span', '', tr(ITEMS[k].name)), h('b', '', `${Math.min(have, 99)}/${n}`)]; if (have >= n) return h('div', 'ok', ...kids); const b = btn('no', [...kids, icon('guide')], () => this.lead(p, k)); b.title = tr(ITEMS[k].from); return b; })); }
+  private errand(what: 'give' | 'evolve', p: PetId) { this.close(); if (!this.modal) this.world.run({ do: what, pet: p }); }
+  /** Hands the order over. Called when Naru stands next to the pet. */
+  hand(p: PetId): boolean {
+    const r = this.g.deliver(p); if (!r) { sfx.nope(); return false; } if (this.track === p) this.track = this.trackItem = null; sfx.coin();
+    this.toast([`${tr(PETS[p].name)} ดีใจมาก! +${r.coins} เหรียญ${r.shards ? ` +${r.shards} Shard` : ''}`, `${tr(PETS[p].name)} is delighted! +${r.coins} coins${r.shards ? ` +${r.shards} Shard` : ''}`]); this.say(['ขอบคุณนะ!', 'Thank you!'], p); this.draw();
+    setTimeout(() => { if (!this.modal) this.showNews(); }, 1300); return true;
+  }
+
+  // ---- the guide
+  /** The next step for the order being followed, or null when none is. */
+  way(): Way | null { const p = this.track, o = p && this.s.ask[p]; if (!o || !this.g.free) return null; const i = this.trackItem, n = i ? o.needs[i] : 0; if (i && !(n && this.s.inv[i] < n)) this.trackItem = null; return this.g.way(this.trackItem ? { [this.trackItem]: n } : o.needs); }
+  stepText(w: Way): L {
+    if (w.do === 'deliver') return ['เอาของไปส่ง', 'Deliver it']; const [th, en] = ITEMS[w.item].name;
+    switch (w.do) {
+      case 'craft': return [`คราฟต์${th}`, `Craft ${en}`]; case 'plant': return [`ปลูก${th}ที่ฟาร์ม`, `Plant ${en} on the farm`]; case 'harvest': return [`เก็บเกี่ยว${th}ที่ฟาร์ม`, `Harvest ${en} on the farm`]; case 'wait': return [`รอ${th}โตที่ฟาร์ม`, `Wait for ${en} to grow`];
+      case 'pick': { const z = ZONES[w.zone].name; return [`เก็บ${th}ที่${z[0]}`, `Pick up ${en}: ${z[1]}`]; } case 'gift': return [`รอรับ${th}จาก ${PETS[w.pet].name[0]}`, `Wait for ${PETS[w.pet].name[1]} to give ${en}`]; case 'trip': { const k = SPOTS[w.spot].name; return [`หา${th}ที่${k[0]}`, `Find ${en}: ${k[1]}`]; }
+    }
+  }
+  /** Follows one order: shows the arrow and takes the next step right away. */
+  lead(p: PetId, item: ItemId | null = null) {
+    this.track = p; this.trackItem = item; if (!$('sheet').hidden) { this.onClose = null; this.close(); } const w = this.way(), W = this.world; if (!w || this.modal) return; this.draw();
+    const zone: Zone | null = w.do === 'pick' ? w.zone : w.do === 'plant' || w.do === 'harvest' || w.do === 'wait' ? 'farm' : w.do === 'gift' && !W.pets.has(w.pet) ? 'camp' : null; if ('crop' in w) W.seed = w.crop;
+    if (zone && zone !== W.zone) { W.travel(zone); return; }
+    if (w.do === 'deliver') W.run({ do: 'give', pet: p }); else if (w.do === 'craft') this.openCraft(w.id); else if (w.do === 'trip') this.openMap(); else { const q = W.guide(); if (q) q.go(); this.explain(w); }
+  }
+  private explain(w: Way) {
+    if (w.do === 'wait') this.toast([`${tr(ITEMS[w.item].name)}จะโตในอีก ${this.time(w.ripe - this.g.now())}`, `${tr(ITEMS[w.item].name)} ready in ${this.time(w.ripe - this.g.now())}`]);
+    else if (w.do === 'gift') this.toast([`${tr(PETS[w.pet].name)} จะวาง${tr(ITEMS[w.item].name)}ไว้ข้างตัวเป็นระยะ รอสักครู่`, `${tr(PETS[w.pet].name)} leaves ${tr(ITEMS[w.item].name)} nearby from time to time`]);
+    else if (w.do === 'plant' && !this.world.guide()) this.toast(['แปลงเต็มอยู่ รอเก็บเกี่ยวก่อน', 'Every plot is busy. Harvest first']); else this.toast(this.stepText(w));
+  }
+  /** Called when a zone has opened, so the guide can say what to do here. */
+  arrived() { const w = this.way(); if (w && w.do !== 'deliver') setTimeout(() => { if (!this.modal) this.explain(w); }, 500); }
+  tick() { if (this.g.free) { this.drawGoal(); this.drawWeather(); } }
   evolved(p: PetId) { const set = SET_IDS.find((i) => SETS[i].pet === p)!; const list = RECIPES.filter((r) => r.evo === p && r.tab !== 'wear'); this.open(PETS[p].evoName, () => [h('div', 'center', pic(petUrl(p, true), 'big'), h('p', '', tr([`เย็บเซ็ต "${tr(SETS[set].name)}" ได้แล้ว ครบ 7 ชิ้น: ${tr(SETS[set].perk)}`, `You can now sew the ${tr(SETS[set].name)} set. All seven: ${tr(SETS[set].perk)}`])), h('div', 'grid', ...SLOTS.map((k) => h('div', 'tile', pic(pieceUrl(`${set}_${k}`)), h('small', '', tr(pieceName(`${set}_${k}`))))), ...list.map((r) => h('div', 'tile', pic(this.recipeUrl(r)), h('small', '', tr(r.name))))), btn('go', tr(T.nice), () => this.close()))]); }
   /** What the last deliveries opened, all on one card. */
   private showNews() {
     const n = this.g.news.splice(0); if (!n.length || this.world.locked) { this.g.news.unshift(...n); return; }
     sfx.reveal(); const row = (x: News): [string, string, string] => {
       if ('zone' in x) return [iconUrl('map'), tr(ZONES[x.zone].name), tr(['ไปได้จากแผนที่', 'Find it on the map'])]; if ('spot' in x) return [iconUrl('paw'), tr(SPOTS[x.spot].name), tr(SPOTS[x.spot].about)];
-      if ('pet' in x) return [petUrl(x.pet, false), tr(PETS[x.pet].name), tr(PETS[x.pet].hello)]; if ('recipe' in x) return [this.recipeUrl(RECIPE[x.recipe]), tr(RECIPE[x.recipe].name), tr(['สูตรคราฟต์ใหม่', 'New recipe'])];
+      if ('pet' in x) return [petUrl(x.pet, false), tr(PETS[x.pet].name), `${tr(PETS[x.pet].hello)} ${tr(['รออยู่ที่แคมป์', 'Waiting at camp'])}`]; if ('recipe' in x) return [this.recipeUrl(RECIPE[x.recipe]), tr(RECIPE[x.recipe].name), tr(['สูตรคราฟต์ใหม่', 'New recipe'])];
       if ('plots' in x) return [iconUrl('sprout'), tr([`แปลงปลูก ${x.plots} ช่อง`, `${x.plots} farm plots`]), tr(ZONES.farm.name)]; if ('room' in x) return [iconUrl('hammer'), tr(['ห้องกว้างขึ้น', 'A bigger room']), `${x.room}×${x.room}`];
       const id = x.set as SetId; return [pieceUrl(`${id}_hat`), tr([`ครบเซ็ต ${tr(SETS[id].name)}!`, `${tr(SETS[id].name)} set complete!`]), tr(SETS[id].perk)];
     };
@@ -242,15 +316,17 @@ export class Hud {
   openMap() {
     if (this.blocked() || !this.g.free) return;
     this.open(T.map, () => {
-      const g = this.g, s = this.s, box = h('div', 'world'); box.style.backgroundImage = `url(${mapUrl()})`; const pin = (at: [number, number], name: L, ic: Node, ok: boolean, n: number, cls: string, go: () => void) => { const b = btn(`pin ${cls}${ok ? '' : ' shut'}`, [ok ? ic : icon('lock'), h('span', '', tr(name)), ok ? null : h('small', '', tr([`อีก ${n - s.orders} ออเดอร์`, `${n - s.orders} more orders`]))], () => (ok ? go() : this.toast([`ส่งออเดอร์อีก ${n - s.orders} ครั้งเพื่อเปิด`, `Deliver ${n - s.orders} more orders to open this`]))); b.style.left = at[0] + '%'; b.style.top = at[1] + '%'; box.append(b); };
+      const g = this.g, s = this.s, way = this.way(), box = h('div', 'world'); box.style.backgroundImage = `url(${mapUrl()})`; const pin = (at: [number, number], name: L, ic: Node, ok: boolean, n: number, cls: string, go: () => void) => { const b = btn(`pin ${cls}${ok ? '' : ' shut'}`, [ok ? ic : icon('lock'), h('span', '', tr(name)), ok ? null : h('small', '', tr([`อีก ${n - s.orders} ออเดอร์`, `${n - s.orders} more orders`]))], () => (ok ? go() : this.toast([`ส่งออเดอร์อีก ${n - s.orders} ครั้งเพื่อเปิด`, `Deliver ${n - s.orders} more orders to open this`]))); b.style.left = at[0] + '%'; b.style.top = at[1] + '%'; box.append(b); };
       for (const [z, q] of Object.entries(ZONES) as [Zone, (typeof ZONES)[Zone]][]) pin(q.map, q.name, icon({ camp: 'paw', farm: 'sprout', home: 'hammer', market: 'coin' }[z]), g.zoneOpen(z), q.at, z === this.world.zone ? 'zone now' : 'zone', () => { if (z === this.world.zone) this.toast(T.here); else { this.close(); this.world.travel(z); } });
-      for (const k of SPOT_IDS) pin(SPOTS[k].map, SPOTS[k].name, icon(SPOTS[k].loot[0][0]), g.spotOpen(k), SPOTS[k].at, 'spot', () => this.openSpot(k)); return [box];
+      for (const k of SPOT_IDS) pin(SPOTS[k].map, SPOTS[k].name, icon(SPOTS[k].loot[0][0]), g.spotOpen(k), SPOTS[k].at, 'spot' + (way?.do === 'trip' && way.spot === k ? ' aim' : ''), () => this.openSpot(k));
+      for (const k of SPOT_IDS) { const r = SPOTS[k].rare.find(([w]) => w === g.weather); if (r && g.spotOpen(k) && !s.critters[r[1]]) { const e = icon('w_' + r[0], 'here'); e.title = tr(['มี Monster เฉพาะอากาศนี้', 'A weather visitor is here']); e.style.left = SPOTS[k].map[0] + '%'; e.style.top = SPOTS[k].map[1] + '%'; box.append(e); } }
+      box.append(h('div', 'chip', icon('w_' + g.weather), tr(WEATHER[g.weather]))); return [way?.do === 'trip' ? h('p', 'hint next', tr(['แตะจุดที่กะพริบ: ', 'Tap the glowing place: ']) + tr(this.stepText(way))) : null, box];
     }, 'full');
   }
-  private openSpot(k: SpotId) { const S = SPOTS[k]; this.open(S.name, () => [h('div', 'center', h('p', '', tr(S.about)), h('div', 'need', ...S.loot.map(([i]) => h('div', '', icon(i), tr(ITEMS[i].name)))), h('div', 'grid three', ...S.critters.map((c) => h('div', 'tile' + (this.s.critters[c] ? '' : ' dim'), pic(critterUrl(c)), h('small', '', this.s.critters[c] ? tr(CRITTERS[c]) : '???')))), h('div', 'row', btn('go', tr(T.explore), () => this.trip(k)), btn('alt', tr(T.back), () => { this.close(); this.openMap(); })))]); }
+  private openSpot(k: SpotId) { const S = SPOTS[k]; this.open(S.name, () => [h('div', 'center', h('p', '', tr(S.about)), h('div', 'need', ...S.loot.map(([i]) => h('div', '', icon(i), tr(ITEMS[i].name)))), h('div', 'grid', ...[...S.critters.map((c) => [null, c] as [Weather | null, CritterId]), ...S.rare].map(([w, c]) => h('div', 'tile' + (this.s.critters[c] ? '' : ' shade') + (w && w === this.g.weather ? ' can' : ''), pic(critterUrl(c)), h('small', '', this.s.critters[c] ? tr(CRITTERS[c]) : '???'), w ? icon('w_' + w, 'tag') : null))), h('p', 'hint', tr([`ตอนนี้: ${tr(WEATHER[this.g.weather])} ตัวที่มีไอคอนอากาศจะออกมาเฉพาะอากาศนั้น`, `Now: ${tr(WEATHER[this.g.weather])}. Those with a weather icon only come out in that weather`])), h('div', 'row', btn('go', tr(T.explore), () => this.trip(k)), btn('alt', tr(T.back), () => { this.close(); this.openMap(); })))]); }
   private miniOn() { this.onClose = null; this.page = null; $('sheet').hidden = true; $('mini').hidden = false; this.draw(); }
   private miniOff() { this.mini.stop(); $('mini').hidden = true; this.unfocus(); }
-  private trip(k: SpotId) { this.miniOn(); this.mini.explore(k, tr(T.take), (st) => { this.miniOff(); const r = this.g.explore(k, st); if (r) this.tripEnd(k, r.loot, r.critter); }); $('mView').focus({ preventScroll: true }); }
+  private trip(k: SpotId) { const sky = this.g.weather; this.miniOn(); this.mini.explore(k, tr(T.take), (st) => { this.miniOff(); const r = this.g.explore(k, st, sky); if (r) this.tripEnd(k, r.loot, r.critter); }); $('mView').focus({ preventScroll: true }); }
   private tripEnd(k: SpotId, loot: Bag, c: CritterId | null) {
     let doubled = false; sfx.pick(); this.open(SPOTS[k].name, () => [h('div', 'center', h('p', '', tr(['ได้ของกลับมา', 'You brought home'])), need(doubled ? (Object.fromEntries(Object.entries(loot).map(([i, n]) => [i, n! * 2])) as Bag) : loot), c ? h('div', 'rustle', pic(critterUrl(c), this.s.critters[c] ? 'big' : 'big dark'), h('p', '', tr(T.rustle))) : null,
       h('div', 'row', c ? btn('go', tr(T.meet), () => this.critter(k, c)) : btn('go', tr(['สำรวจอีกครั้ง', 'Explore again']), () => this.trip(k)), doubled ? null : btn('alt ad', tr(T.double), async () => { if (await this.platform.rewardedAd(tr(T.double))) { doubled = true; this.g.double(loot); sfx.coin(); } }), btn('alt', tr(c ? T.letgo : T.back), () => { this.close(); if (!this.modal) this.openMap(); })))]);
