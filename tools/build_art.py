@@ -54,6 +54,8 @@ def icons():
     it = {}
     for s in ('items_1', 'items_2', 'icons_1', 'icons_2'):
         for name, im in named(s): it['ic_' + name.replace('ui_', '')] = fit(im, 192, 192, 7)
+    for n, im in zip(('cotton', 'feather', 'fiber', 'stone'), cells('items_3', 2, 2)): it['ic_' + n] = fit(im, 192, 192, 7)
+    for n, im in zip(('sound', 'mute', 'close', 'reset'), cells('icons_3', 3, 2)): it['ic_' + n] = fit(im, 192, 192, 7)
     it['ic_soup'] = fit(Image.open(ROOT / 'Raw-Assets/items/soup.png').convert('RGBA'), 192, 192, 7); pack('icons', it, 1552)
 
 
@@ -70,7 +72,7 @@ def critters():
 
 
 def pets():
-    for p in ('mandro', 'purr', 'loto'):
+    for p in ('mandro', 'purr', 'loto', 'slime'):
         for evo in ('', '_evo'):
             im = load(f'pet_{p}{evo}'); fr = [cut(im, 4, 3, i) for i in range(12)]; b = [solid(f) for f in fr]; x0, y0, x1, y1 = min(q[0] for q in b), min(q[1] for q in b), max(q[2] for q in b), max(q[3] for q in b); k = 230 / (b[0][3] - b[0][1]); w, h = round((x1 - x0) * k), round((y1 - y0) * k); o = Image.new('RGBA', (w * 6, h * 2))
             for i, f in enumerate(fr): o.paste(size(f.crop((x0, y0, x1, y1)), w, h), (i % 6 * w, i // 6 * h))
@@ -135,6 +137,46 @@ def pieces():
     pack('pieces', small, 1168); pack('wear', wear, 1200)
 
 
+# ---- second round: small things, effects, mini-game parts, emotions and interface frames (Design/prototype-art-v0.5)
+def cells(name, c, r): im = load(name); return [cut(im, c, r, i) for i in range(c * r)]
+
+
+def clean(im, cut_at=110): # drops the grey haze that was left around a few pictures
+    a = np.array(im); a[..., 3] = np.clip((a[..., 3].astype(float) - cut_at) * 255 / (255 - cut_at), 0, 255).astype(np.uint8); return Image.fromarray(a)
+
+
+def longest(im, n): im = trim(im); k = n / max(im.size); return size(im, im.width * k, im.height * k)
+
+
+BED_LIP = [(0, 260), (20, 243), (55, 235), (90, 250), (112, 272), (135, 310), (180, 340), (250, 367), (330, 381), (405, 386), (480, 381), (560, 367), (630, 340), (675, 310), (700, 272), (720, 250), (755, 235), (790, 243), (810, 260), (810, 556), (0, 556)]
+
+
+def extras():
+    it = {}
+    # the bed: whole, and the front rim on its own so that a pet can lie inside
+    for n, im in zip(('bed', 'bed_fire'), cells('bed_nest', 1, 2)):
+        b = im.crop((222, 36, 1032, 591)); m = Image.new('L', (2430, 1665)); ImageDraw.Draw(m).polygon([(x * 3, y * 3) for x, y in BED_LIP], fill=255); a = np.array(b); a[..., 3] = (a[..., 3] * (np.array(m.resize(b.size, Image.LANCZOS)) / 255)).astype(np.uint8)
+        if n == 'bed': it['bed_back'] = size(b, 800, 548)
+        it[n + '_front'] = size(Image.fromarray(a), 800, 548)
+    for n, im in zip(('cotton', 'picked', 'feather', 'stone', 'wood', 'petal'), cells('ground_1', 3, 2)): it['gr_' + n] = fit(im, 240, 240, 6, True)
+    for n, im in zip(('spark', 'star', 'heart', 'z', 'flame', 'leaf', 'petal', 'drop', 'splash', 'dust', 'mist', 'confetti'), cells('fx_1', 4, 3)): it['fx_' + n] = longest(im, 300 if n == 'mist' else 128)
+    for n, im in zip(('star_on', 'star_off', 'ring', 'gem_0', 'gem_1', 'gem_2', 'gem_3', 'gem_4', 'gem_5'), cells('mini_1', 3, 3)): it['mi_' + n] = longest(im, 240)
+    for n, im in zip(('hole_0', 'hole_1', 'hole_2', 'lane', 'catch', 'gauge', 'heat', 'pointer', 'knob'), cells('props_3', 3, 3)): it['mi_' + n] = longest(clean(im) if n.startswith('hole') else im, 90 if n.startswith('hole') else 376 if n in ('lane', 'gauge') else 200)
+    f = cells('fire_1', 4, 1); b = [solid(i) for i in f]; x0, y0, x1, y1 = min(q[0] for q in b), min(q[1] for q in b), max(q[2] for q in b), max(q[3] for q in b)
+    for i, im in enumerate(f): it[f'mi_fire_{i}'] = size(im.crop((x0, y0, x1, y1)), (x1 - x0) * .8, (y1 - y0) * .8)
+    for n, im in zip(('smile', 'grin', 'laugh', 'joy', 'loving', 'eyes', 'wow', 'wave', 'thumb', 'clap', 'hands', 'heart'), cells('emotes_1', 4, 3)): it['em_' + n] = fit(im, 128, 128, 3)
+    for n, im in zip(('sparkles', 'star', 'party', 'blossom', 'berry', 'carrot', 'music'), cells('emotes_2', 4, 2)): it['em_' + n] = fit(im, 128, 128, 3)
+    kit = cells('icons_3', 3, 2); b = trim(kit[4]); it['ui_bubble'] = b.crop((0, 0, 200, 141)); it['ui_bubble'].paste(b.crop((b.width - 100, 0, b.width, 141)), (100, 0)); it['ui_tail'] = b.crop((214, 130, 248, b.height)); it['fx_stage'] = longest(kit[5], 300)
+    pack('extra', it, 1640)
+    # frames used by the style sheet are files of their own
+    kit = cells('ui_kit', 3, 2)
+    for n, im, w in (('green', kit[0], 160), ('gold', kit[1], 220), ('slot', kit[2], 300), ('ring', kit[5], 200), ('bar', kit[4], 300)): longest(im, w).save(OUT / f'ui_{n}.webp', quality=88, method=6)
+    it['ui_bubble'].save(OUT / 'ui_bubble.webp', quality=90, method=6); it['ui_tail'].save(OUT / 'ui_tail.webp', quality=90, method=6)
+    load('sew_cloth').convert('RGB').resize((768, 256), Image.LANCZOS).save(OUT / 'cloth.webp', quality=80, method=6)
+    for s in ('sew', 'cook', 'wood'): load(f'scene_{s}').convert('RGB').resize((1200, 800), Image.LANCZOS).save(OUT / f'scene_{s}.webp', quality=80, method=6)
+    load('home_backdrop').convert('RGB').resize((1200, 800), Image.LANCZOS).save(OUT / 'home.webp', quality=80, method=6)
+
+
 def scenes():
     for s in ('meadow', 'forest', 'river', 'cave', 'hill'): load(f'scene_{s}').convert('RGB').resize((1200, 800), Image.LANCZOS).save(OUT / f'scene_{s}.webp', quality=80, method=6)
     load('world_map').convert('RGB').crop((0, 51, 1536, 972)).resize((1400, 840), Image.LANCZOS).save(OUT / 'map.webp', quality=80, method=6)
@@ -144,5 +186,5 @@ def scenes():
 
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    for f in (icons, critters, pets, furniture, crops, props, pieces, scenes): f()
+    for f in (icons, critters, pets, furniture, crops, props, pieces, extras, scenes): f()
     (APP / 'src/data/atlas.json').write_text(json.dumps({'at': ATLAS, 'meta': META}, separators=(',', ':')) + '\n')

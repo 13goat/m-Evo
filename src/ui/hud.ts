@@ -12,11 +12,13 @@ import { COZY_STEPS, fresh, type Game, type News, type Offer, type Way } from '.
 import { mock, type Platform } from '../systems/platform';
 import { cloud, fromCode, pref, store, toCode } from '../systems/save';
 import type { Stars } from '../systems/mini';
-import { PAINTED, drawIcon } from '../draw/icons';
+import { drawIcon, oldFile } from '../draw/icons';
 import { setMuted, sfx } from '../audio';
 import { EMOJI, type World } from '../world/World';
+import { EMOTE } from '../world/actors';
+import { has, PET_SHEET, sheet } from '../draw/art';
 import { MiniGame } from './minigame';
-import { critterUrl, dollInto, furnInto, furnUrl, iconUrl, mapUrl, petUrl, pieceUrl } from './art';
+import { bedUrl, critterUrl, cutUrl, dollInto, furnInto, furnUrl, iconUrl, mapUrl, petUrl, pieceUrl } from './art';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 type Kid = Node | string | null | false | undefined;
@@ -25,6 +27,8 @@ const pic = (src: string, cls = '') => { const m = h('img', cls); m.src = src; m
 const icon = (id: string, cls = 'ic') => pic(iconUrl(id), cls);
 const btn = (cls: string, label: Kid | Kid[], go: () => void, off = false) => { const b = h('button', cls, ...(Array.isArray(label) ? label : [label])); b.disabled = off; b.onclick = () => { sfx.tap(); go(); }; return b; };
 const need = (bag: Bag, have?: Record<ItemId, number>) => h('div', 'need', ...(Object.entries(bag) as [ItemId, number][]).map(([k, n]) => { const d = h('div', have ? (have[k] >= n ? 'ok' : 'no') : '', icon(k), h('span', '', tr(ITEMS[k].name)), h('b', '', have ? `${Math.min(have[k], 99)}/${n}` : `+${n}`)); d.title = tr(ITEMS[k].from); return d; }));
+/** One to three stars as small pictures, or as letters without them. */
+const starRow = (n: number) => { const on = cutUrl('mi_star_on', 48), i = h('i', 'st'); if (on) { i.append(...[1, 2, 3].map((k) => pic(k <= n ? on : cutUrl('mi_star_off', 48), 'one' + (k <= n ? '' : ' no')))); i.ariaLabel = `${n}/3`; } else i.textContent = starsOf(n); return i; };
 const starsOf = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
 
 const T = {
@@ -52,12 +56,13 @@ export class Hud {
 
   constructor(private g: Game) {
     setLang(pref('lang') === 'en' ? 'en' : 'th'); setMuted(this.muted);
+    if (has('ic_close')) for (const id of ['sClose', 'mClose']) $(id).replaceChildren(icon('close'));
     const on = (id: string, f: () => void) => { $(id).onclick = () => { sfx.tap(); f(); }; };
     document.querySelectorAll<HTMLImageElement>('[data-i]').forEach((m) => (m.src = iconUrl(m.dataset.i!)));
     on('bCraft', () => this.openCraft()); on('bBag', () => this.openBag()); on('bWear', () => this.openCostume()); on('bOrders', () => this.openOrders()); on('bMap', () => this.openMap()); on('bGear', () => this.openSettings()); on('bBook', () => this.openBook());
     on('bSound', () => this.mute()); on('goal', () => { if (!this.g.free || this.blocked()) return; const { who, evo } = this.focus(); if (evo) this.world.run({ do: 'evolve', pet: who }); else if (this.s.ask[who]) this.lead(who, this.track === who ? this.trackItem : null); });
     on('bWeather', () => this.openWeather()); on('bHome', () => { if (this.blocked()) return; const z: Zone = this.world.zone === 'home' ? 'camp' : 'home'; if (this.g.zoneOpen(z)) this.world.travel(z); else this.toast(['ส่งออเดอร์แรกก่อน แล้วบ้านจะเปิดให้เข้า', 'Deliver your first order to open the house']); }); on('bEmoji', () => { $('emojis').hidden = !$('emojis').hidden; });
-    $('emojis').append(...EMOJI.map((e) => btn('', e, () => { $('emojis').hidden = true; this.world.emote(e); })));
+    $('emojis').append(...EMOJI.map((e) => btn('', has('em_' + EMOTE[e]) ? (() => { const m = pic(cutUrl('em_' + EMOTE[e])); m.alt = e; return m; })() : e, () => { $('emojis').hidden = true; this.world.emote(e); })));
     $('sClose').onclick = () => this.close(); $('mClose').onclick = () => { this.mini.stop(); $('mini').hidden = true; this.unfocus(); this.draw(); };
     addEventListener('keydown', (e) => {
       const m = this.modal; if (!m) return;
@@ -66,7 +71,7 @@ export class Hud {
     });
   }
   private get s() { return this.g.s; }
-  private img(k: string): CanvasImageSource { const id = PAINTED[k] ?? k, t = this.world.textures; return (t.exists(id) ? t.get(id).getSourceImage() : null) as unknown as CanvasImageSource; }
+  private img(k: string): CanvasImageSource { const id = oldFile(k) ?? k, t = this.world.textures; return (t.exists(id) ? t.get(id).getSourceImage() : null) as unknown as CanvasImageSource; }
   get modal(): HTMLElement | null { return ['ad', 'mini', 'sheet'].map((i) => $(i)).find((m) => !m.hidden) ?? null; }
   loading(p: number) { const i = document.querySelector<HTMLElement>('#load i'); if (i) i.style.width = 66 + p * 34 + '%'; }
   ready() { document.getElementById('load')?.remove(); $('ui').hidden = false; this.draw(); }
@@ -78,7 +83,7 @@ export class Hud {
     if (!this.world?.naru) return; const s = this.s, free = this.g.free, w = this.world, edit = w.editing; document.documentElement.lang = getLang();
     for (const [id, l] of [['bCraft', T.craft], ['bBag', T.bag], ['bWear', T.costume], ['bOrders', T.orders], ['bMap', T.map], ['bEmoji', T.emoji], ['bHome', w.zone === 'home' ? T.houseOut : T.houseIn]] as const) $(id).lastElementChild!.textContent = tr(l);
     for (const [id, l] of [['bBook', T.book], ['bGear', T.settings], ['bSound', T.sound], ['sClose', T.close], ['mClose', T.close]] as const) $(id).title = $(id).ariaLabel = tr(l);
-    $('bSound').classList.toggle('off', this.muted); $('bSound').setAttribute('aria-pressed', String(!this.muted));
+    { const im = $('bSound').firstElementChild as HTMLImageElement | null, u = has('ic_sound'); $('bSound').classList.toggle('off', this.muted && !u); if (u) { const src = iconUrl(this.muted ? 'mute' : 'sound'); if (!im) $('bSound').replaceChildren(pic(src)); else if (im.getAttribute('src') !== src) im.src = src; } } $('bSound').setAttribute('aria-pressed', String(!this.muted));
     $('dock').classList.toggle('early', !free); $('dock').hidden = edit; $('top').hidden = edit; $('goal').hidden = edit; $('purse').hidden = !free; $('bBook').hidden = $('bWeather').hidden = !free; $('bHome').classList.toggle('shut', !this.g.zoneOpen('home')); $('coins').textContent = String(s.coins); $('shards').textContent = String(s.inv.shard); if (!free || edit) $('emojis').hidden = true;
     const ready = PET_IDS.filter((p) => s.ask[p] && this.g.petHere(p) && this.g.has(s.ask[p]!.needs)).length; $('bOrders').dataset.n = ready ? String(ready) : '';
     $('early').hidden = free; if (!free) $('early').replaceChildren(...(['cotton', 'feather', 'fiber'] as ItemId[]).map((k) => { const d = h('div', 'slot' + (s.inv[k] ? '' : ' empty'), icon(k), h('b', '', String(s.inv[k])), h('small', '', tr(ITEMS[k].name))); d.id = 'slot-' + k; return d; }));
@@ -99,7 +104,7 @@ export class Hud {
       if (f.evo) text = tr(['พร้อมวิวัฒนาการแล้ว แตะตรงนี้', 'Ready to evolve. Tap here']); else if (ok) text = tr(['ของครบแล้ว แตะเพื่อส่ง', 'You have everything. Tap to deliver']); else if (s.ask[who]) text = tr(['อยากได้ ', 'Wants ']) + (Object.entries(s.ask[who]!.needs) as [ItemId, number][]).map(([k, n]) => `${tr(ITEMS[k].name)} ${Math.min(s.inv[k], n)}/${n}`).join(', ');
       if (!f.evo && !ok && o) { const w = (this.track === who ? this.way() : null) ?? g.way(o.needs); sub = tr(['แตะเพื่อไป: ', 'Tap to go: ']) + tr(this.stepText(w)) + (w.do === 'wait' ? ` (${this.time(w.ripe - g.now())})` : ''); }
     }
-    const p = PETS[who], q = s.pets[who], max = p.bond, src = petUrl(who, q.evo); const im = $<HTMLImageElement>('gPic'); if (im.getAttribute('src') !== src) im.src = src;
+    const p = PETS[who], q = s.pets[who], max = p.bond, src = petUrl(who, q.evo, true); const im = $<HTMLImageElement>('gPic'); if (im.getAttribute('src') !== src) im.src = src;
     $('gName').textContent = tr(q.evo ? p.evoName : p.name); $('gText').textContent = text; $('gSub').textContent = sub; $('gSub').hidden = !sub;
     $('gBond').hidden = q.evo; $('gBond').replaceChildren(...Array.from({ length: max }, (_, i) => h('i', i < q.bond ? 'on' : ''))); $('gBond').ariaLabel = `${tr(T.bond)} ${Math.min(q.bond, max)}/${max}`;
   }
@@ -198,18 +203,18 @@ export class Hud {
   private craftPage(): Kid[] {
     const g = this.g, s = this.s, can = g.recipes(), list = g.free ? can.filter((r) => r.tab === this.tab) : can; if (g.free && !list.some((r) => r.id === this.pick) && list.length) this.pick = list[0].id;
     const r = RECIPE[this.pick], own = g.owned(r), ok = g.canCraft(r.id), help = g.helper(r.kind), st = s.stars[r.id];
-    const tiles = h('div', 'grid mini', ...list.map((q) => { const b = btn('tile' + (q.id === r.id ? ' on' : '') + (g.canCraft(q.id) ? ' can' : ''), [pic(this.recipeUrl(q)), h('small', '', tr(q.name)), s.stars[q.id] ? h('i', 'st', starsOf(s.stars[q.id])) : null], () => { this.pick = q.id; this.drawSheet(); }); return b; }));
-    const side = list.length ? h('div', 'side', this.canvas((c, w, hh) => this.paint(c, r, w, hh)), h('h3', '', tr(r.name), st ? h('i', 'st', ' ' + starsOf(st)) : null), own ? h('p', 'hint', tr(T.owned)) : need(g.cost(r), s.inv),
+    const tiles = h('div', 'grid mini', ...list.map((q) => { const b = btn('tile' + (q.id === r.id ? ' on' : '') + (g.canCraft(q.id) ? ' can' : ''), [pic(this.recipeUrl(q)), h('small', '', tr(q.name)), s.stars[q.id] ? starRow(s.stars[q.id]) : null], () => { this.pick = q.id; this.drawSheet(); }); return b; }));
+    const side = list.length ? h('div', 'side', this.canvas((c, w, hh) => this.paint(c, r, w, hh)), h('h3', '', tr(r.name), st ? starRow(st) : null), own ? h('p', 'hint', tr(T.owned)) : need(g.cost(r), s.inv),
       r.id === 'bed' && !own ? h('div', 'dyes', ...BED_DYES.map((d) => { const b = btn('dot' + (d === this.dye ? ' on' : ''), '', () => { this.dye = d; this.drawSheet(); }); b.style.setProperty('--c', DYES[d].c); b.ariaLabel = tr(DYES[d].name); return b; })) : null,
       !own && !ok ? h('p', 'hint', (Object.entries(g.cost(r)) as [ItemId, number][]).filter(([k, n]) => s.inv[k] < n).map(([k]) => `${tr(ITEMS[k].name)}: ${tr(ITEMS[k].from)}`).join(' · ')) : null,
       btn('go' + (r.kind === 'fire' ? ' fire' : ''), tr(own ? T.again : !ok ? T.lack : { sew: T.sewIt, fire: T.fireIt, wood: T.woodIt }[r.kind]), () => this.play(r), !own && !ok),
       ok && g.free && !g.firstTime(r.id) ? btn('alt', tr([`ให้ ${tr(PETS[help.pet].name)} ทำให้ (${starsOf(help.stars)})`, `Let ${tr(PETS[help.pet].name)} do it (${starsOf(help.stars)})`]), () => this.finishCraft(r, help.stars, true)) : null) : h('p', 'hint', tr(this.tab === 'wear' ? T.wearLocked : T.none));
     return [g.free ? this.tabs((['cook', 'home', 'wear', 'story'] as Tab[]).map((k) => [k, T[k], String(can.filter((q) => q.tab === k && g.canCraft(q.id)).length || '')] as [Tab, L, string]), this.tab, (k) => { this.tab = k; }) : null, h('div', 'cols', side, list.length > 1 ? tiles : null)];
   }
-  private recipeUrl(r: Recipe) { const o = r.out; return 'item' in o ? iconUrl(o.item) : 'furn' in o ? furnUrl(o.furn) : 'piece' in o ? pieceUrl(o.piece) : o.story === 'lamp' ? './art/lamp.webp' : `./art/bed_${this.s.bed?.dye ?? this.dye}_${o.story === 'bed_fire' ? 'fire_' : ''}front.webp`; }
+  private recipeUrl(r: Recipe) { const o = r.out; return 'item' in o ? iconUrl(o.item) : 'furn' in o ? furnUrl(o.furn) : 'piece' in o ? pieceUrl(o.piece) : o.story === 'lamp' ? './art/lamp.webp' : bedUrl(this.s.bed?.dye ?? this.dye, o.story === 'bed_fire'); }
   /** The finished thing in use, shown before any material is spent. `bare` is the same picture without it. */
   private paint(g: CanvasRenderingContext2D, r: Recipe, w: number, hh: number, bare = false) {
-    const o = r.out, s = this.s, bed = (d: string, fire: boolean) => { const im = (k: string) => g.drawImage(this.img(k), 34, 118); im(`bed_${d}_back`); const m = s.pets.slime.evo ? 'slime2_happy' : 'slime1_sleep', q = s.pets.slime.evo ? 1.2 : 0.98; g.drawImage(this.img(m), 234 - 145 * q, 306 - 179 * q, 300 * q, 179 * q); im(`bed_${d}${fire ? '_fire' : ''}_front`); };
+    const o = r.out, s = this.s, bed = (d: string, fire: boolean) => { const im = (k: string) => { const t = this.img(k) as HTMLCanvasElement; if (t.width > 400) g.drawImage(t, 34, 78, 452, 310); else g.drawImage(t, 34, 118); }; im(`bed_${d}_back`); const m = s.pets.slime.evo ? 'slime2_happy' : 'slime1_sleep', q = s.pets.slime.evo ? 1.2 : 0.98; const ps = 'pet_slime' + (s.pets.slime.evo ? '_evo' : ''), sh = sheet(ps); if (sh) { const [W, H] = PET_SHEET[ps], z = s.pets.slime.evo ? 0.92 : 0.78; g.drawImage(sh, s.pets.slime.evo ? W * 3 : W * 2, s.pets.slime.evo ? 0 : H, W, H, 260 - (W * z) / 2, 300 - H * z, W * z, H * z); } else g.drawImage(this.img(m), 234 - 145 * q, 306 - 179 * q, 300 * q, 179 * q); im(`bed_${d}${fire ? '_fire' : ''}_front`); };
     if ('item' in o) { const m = this.img(o.item) as HTMLImageElement | null, k = 300; if (m) { const q = k / Math.max(m.width, m.height); g.drawImage(m, w / 2 - (m.width * q) / 2, hh / 2 - (m.height * q) / 2, m.width * q, m.height * q); } else { g.save(); g.translate(w / 2 - k / 2, hh / 2 - k / 2); drawIcon(g, o.item, k); g.restore(); } }
     else if ('furn' in o) furnInto(g, o.furn, 0, w, hh);
     else if ('piece' in o) { const worn = { ...s.worn }; if (bare) delete worn[slotOf(o.piece)]; else worn[slotOf(o.piece)] = o.piece; dollInto(g, { worn, dyes: s.dyes }, w, hh); }
@@ -241,7 +246,7 @@ export class Hud {
     else {
       const ids = SET_IDS.map((id): PieceId => `${id}_${k}`);
       right = [h('div', 'grid', ...ids.map((p) => { const own = s.pieces.includes(p), r = RECIPE[p], can = !own && r && g.known(r); return btn('tile' + (now === p ? ' on' : '') + (own ? '' : ' dim'), [pic(pieceUrl(p, s.dyes[p])), h('small', '', tr(pieceName(p))), own ? null : icon(can ? 'plus' : 'lock', 'tag')], () => { if (own) { if (now === p) g.takeOff(k); else g.wear(p); this.world.naru.pop(); } else if (can) { this.close(); this.openCraft(p); } else this.toast(SETS[setOf(p)].pet ? [`ทำให้ ${tr(PETS[SETS[setOf(p)].pet!].name)} วิวัฒนาการก่อน หรือหาซื้อที่ตลาด`, `Evolve ${tr(PETS[SETS[setOf(p)].pet!].name)} first, or look at the market`] : T.none); }); })),
-        now ? h('div', 'dyes', ...(Object.keys(DYES) as Dye[]).map((d) => { const off = d === 'flame' && !s.pets.slime.evo, b = btn('dot' + ((s.dyes[now] ?? 'own') === d ? ' on' : ''), d === 'own' ? '↺' : '', () => g.dye(now, d), off); b.style.setProperty('--c', d === 'own' ? SETS[setOf(now)].main : DYES[d].c); b.title = b.ariaLabel = tr(DYES[d].name); return b; })) : null, now ? btn('alt', tr(T.off), () => g.takeOff(k)) : null];
+        now ? h('div', 'dyes', ...(Object.keys(DYES) as Dye[]).map((d) => { const off = d === 'flame' && !s.pets.slime.evo, b = btn('dot' + ((s.dyes[now] ?? 'own') === d ? ' on' : ''), d === 'own' ? (has('ic_reset') ? icon('reset') : '↺') : '', () => g.dye(now, d), off); b.style.setProperty('--c', d === 'own' ? SETS[setOf(now)].main : DYES[d].c); b.title = b.ariaLabel = tr(DYES[d].name); return b; })) : null, now ? btn('alt', tr(T.off), () => g.takeOff(k)) : null];
     }
     return [h('div', 'cols', left, h('div', '', this.tabs<Slot | 'sets'>([...SLOTS.map((q) => [q, SLOT_NAME[q]] as [Slot, L]), ['sets', T.sets]], k, (q) => { this.slot = q; }), ...right))];
   }

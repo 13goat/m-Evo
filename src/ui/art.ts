@@ -1,9 +1,9 @@
 /** Small pictures for the interface: painted files where they exist, drawn by code otherwise. */
-import { PAINTED, drawIcon } from '../draw/icons';
+import { oldFile, drawIcon } from '../draw/icons';
 import { drawCritter } from '../draw/critter';
 import { drawDoll, FH, FW, FY, type Look } from '../draw/doll';
 import { drawFurn } from '../draw/iso';
-import { PET_SHEET, putPiece, sheet } from '../draw/art';
+import { bedArt, BED_ART, has, PET_SHEET, putMid, putPiece, sheet } from '../draw/art';
 import { box, canvas, dot, line, oval, poly, type Ctx } from '../draw/pen';
 import type { FurnId } from '../data/furniture';
 import { DYES, SETS, setOf, slotOf, type Dye, type PieceId, type Slot } from '../data/costume';
@@ -12,9 +12,13 @@ import type { PetId } from '../data/pets';
 
 const cache = new Map<string, string>();
 const made = (k: string, w: number, h: number, f: (g: Ctx) => void) => { let u = cache.get(k); if (!u) { const c = canvas(w, h); f(c.getContext('2d')!); cache.set(k, (u = c.toDataURL())); } return u; };
-export const iconUrl = (id: string) => (PAINTED[id] ? `./art/${PAINTED[id]}.webp` : made('i' + id, 128, 128, (g) => drawIcon(g, id, 128)));
+export const iconUrl = (id: string) => (oldFile(id) ? `./art/${oldFile(id)}.webp` : made('i' + id, 128, 128, (g) => drawIcon(g, id, 128)));
+/** Any picture from the atlas, in a square. Empty when it is missing. */
+export const cutUrl = (id: string, s = 96) => (has(id) ? made('x' + id, s, s, (g) => putMid(g, id, s / 2, s / 2, s)) : '');
+/** The bed with its rim; `fire` adds the flame pattern. */
+export const bedUrl = (d: Dye, fire: boolean) => { const b = bedArt(d, 'back'), f = bedArt(d, 'fire_front'); return b && f ? made(`bed${d}${fire}`, 200, 137, (g) => { g.imageSmoothingQuality = 'high'; g.drawImage(b, 0, 0, 200, (200 * BED_ART.h) / BED_ART.w); if (fire) g.drawImage(f, 0, 0, 200, 137); }) : `./art/bed_${d}_${fire ? 'fire_' : ''}front.webp`; };
 export const critterUrl = (id: CritterId) => made('c' + id, 144, 144, (g) => drawCritter(g, id, 144, true));
-export const petUrl = (p: PetId, evo: boolean) => (sheet(`pet_${p}`) ? made(`pet${p}${evo}`, 200, 200, (g) => { const k = `pet_${p}${evo ? '_evo' : ''}`, [w, h] = PET_SHEET[k], q = 196 / Math.max(w, h); g.drawImage(sheet(k)!, w * 3, 0, w, h, 100 - (w * q) / 2, 198 - h * q, w * q, h * q); }) : p === 'slime' ? `./art/slime${evo ? 2 : 1}_happy.webp` : `./art/m_${{ mandro: 'mandro', purr: 'purrpost', loto: 'lotopus' }[p]}.webp`);
+export const petUrl = (p: PetId, evo: boolean, face = false) => (sheet(`pet_${p}`) ? made(`pet${p}${evo}${face}`, 200, 200, (g) => { const k = `pet_${p}${evo ? '_evo' : ''}`, [w, h] = PET_SHEET[k], q = 196 / (face ? h : Math.max(w, h)); g.drawImage(sheet(k)!, w * 3, 0, w, h, 100 - (w * q) / 2, 198 - h * q, w * q, h * q); }) : p === 'slime' ? `./art/slime${evo ? 2 : 1}_happy.webp` : `./art/m_${{ mandro: 'mandro', purr: 'purrpost', loto: 'lotopus' }[p]}.webp`);
 /** Which part of the character frame shows each slot. */
 const CROP: Record<Slot, [x: number, y: number, s: number]> = { hat: [35, 0, 185], body: [55, 165, 130], hands: [55, 165, 130], legs: [70, 225, 100], feet: [70, 235, 95], wings: [0, 90, 215], tail: [0, 150, 180] };
 export const pieceUrl = (p: PieceId, dye?: Dye) => made(`p${p}${dye ?? ''}`, 144, 144, (g) => { if (putPiece(g, p, dye && dye !== 'own' ? DYES[dye].c : undefined)) return; const [x, y, s] = CROP[slotOf(p)]; g.scale(144 / s, 144 / s); g.translate(-x, -y); drawDoll(g, { worn: { [slotOf(p)]: p }, dyes: dye ? { [p]: dye } : {} }, 0); });

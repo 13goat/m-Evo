@@ -1,7 +1,7 @@
 /** The painted pictures, cut into atlases by tools/build_art.py and tools/build_naru.py. Everything loads before the game starts; if a sheet is missing, the code-drawn picture is used instead. */
 import atlas from '../data/atlas.json';
 import naru from '../data/naru.json';
-import { DYES, setOf, type SetId, type Slot } from '../data/costume';
+import { DYES, setOf, type Dye, type SetId, type Slot } from '../data/costume';
 import type { FurnId } from '../data/furniture';
 import type { Look } from './doll';
 import { canvas, type Ctx } from './pen';
@@ -9,8 +9,8 @@ import { canvas, type Ctx } from './pen';
 const AT = atlas.at as unknown as Record<string, [string, number, number, number, number]>;
 const FURN_AT = atlas.meta.furn as unknown as Record<string, [number, number, number, number]>;
 export const PET_SHEET = atlas.meta as unknown as Record<string, [w: number, h: number, ox: number, oy: number, tall: number]>;
-const SHEETS = ['icons', 'critters', 'furniture', 'crops', 'props', 'pieces', 'wear', 'room_wall', 'room_floor', 'naru_head', 'naru_hair', 'naru_big', 'naru_plain', 'naru_fox', 'naru_slime', 'naru_garden', 'naru_post', 'naru_lotus', 'pet_mandro', 'pet_mandro_evo', 'pet_purr', 'pet_purr_evo', 'pet_loto', 'pet_loto_evo'];
-const LATER = ['scene_meadow', 'scene_forest', 'scene_river', 'scene_cave', 'scene_hill'];
+const SHEETS = ['icons', 'critters', 'furniture', 'crops', 'props', 'pieces', 'wear', 'room_wall', 'room_floor', 'naru_head', 'naru_hair', 'naru_big', 'naru_plain', 'naru_fox', 'naru_slime', 'naru_garden', 'naru_post', 'naru_lotus', 'pet_mandro', 'pet_mandro_evo', 'pet_purr', 'pet_purr_evo', 'pet_loto', 'pet_loto_evo', 'pet_slime', 'pet_slime_evo', 'extra', 'cloth', 'home'];
+const LATER = ['scene_meadow', 'scene_forest', 'scene_river', 'scene_cave', 'scene_hill', 'scene_sew', 'scene_cook', 'scene_wood'];
 const img = new Map<string, HTMLImageElement>();
 const fetchOne = async (k: string) => { const m = new Image(); m.src = `./art/v4/${k}.webp`; try { await m.decode(); img.set(k, m); } catch { console.warn('picture missing', k); } };
 export async function loadArt(progress: (p: number) => void) { let n = 0; await Promise.all(SHEETS.map((k) => fetchOne(k).then(() => progress(++n / SHEETS.length)))); }
@@ -23,6 +23,22 @@ export function put(g: Ctx, id: string, x: number, y: number, w: number, h: numb
 /** Same, keeping its shape: as large as fits, centred on (x, y). */
 export function putMid(g: Ctx, id: string, x: number, y: number, s: number) { const a = AT[id]; if (!a) return false; const k = s / Math.max(a[3], a[4]); return put(g, id, x - (a[3] * k) / 2, y - (a[4] * k) / 2, a[3] * k, a[4] * k); }
 export const ratio = (id: string) => (AT[id] ? AT[id][3] / AT[id][4] : 1);
+
+/** Stretches a framed picture without stretching its corners. `c` is the corner on the picture, `to` its size when drawn. */
+export function putFrame(g: Ctx, id: string, x: number, y: number, w: number, h: number, c: number, to: number) {
+  const a = AT[id], m = a && img.get(a[0]); if (!m) return false; const [, X, Y, W, H] = a, k = Math.min(to, w / 2, h / 2), sx = [0, c, W - c], sw = [c, W - c * 2, c], sy = [0, c, H - c], sh = [c, H - c * 2, c], dx = [0, k, w - k], dw = [k, w - k * 2, k], dy = [0, k, h - k], dh = [k, h - k * 2, k];
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) if (dw[i] > 0 && dh[j] > 0) g.drawImage(m, X + sx[i], Y + sy[j], sw[i], sh[j], x + dx[i], y + dy[j], dw[i] + (i < 2 ? 0.4 : 0), dh[j] + (j < 2 ? 0.4 : 0)); return true;
+}
+/** A speech balloon whose tail points down at (w / 2, h + 8). `ok` turns the paper green. */
+export function putBalloon(g: Ctx, x: number, y: number, w: number, h: number, ok = false) {
+  if (!putFrame(g, 'ui_bubble', x, y, w, h, 30, 15)) return false; put(g, 'ui_tail', x + w / 2 - 8.5, y + h - 5, 17, 13.5);
+  if (ok) { g.save(); g.globalCompositeOperation = 'multiply'; g.fillStyle = '#c9f59a'; g.beginPath(); g.roundRect(x + 4, y + 4, w - 8, h - 8, 10); g.fill(); g.restore(); } return true;
+}
+/** The soft bed in one of its colours: all of it, or only the front rim that goes over whoever lies in it. */
+export function bedArt(dye: Dye, part: 'back' | 'front' | 'fire_front') { const id = part === 'fire_front' ? 'bed_fire_front' : 'bed_' + part; return has(id) ? tinted(id, 800, 548, (q) => put(q, id, 0, 0, 800, 548), DYES[dye].c, 'linen') : null; }
+export const BED_ART = { w: 800, h: 548 };
+/** The strip of cloth that runs under the needle. */
+export const clothArt = (colour: string) => { const m = img.get('cloth'); return m ? tinted('cloth', m.width, m.height, (q) => q.drawImage(m, 0, 0), colour, 'linen') : null; };
 
 /** Furniture was painted from the front (r0) and, where it matters, from behind (r1). The other two directions are mirror pictures. */
 export function putFurn(g: Ctx, id: FurnId, r: number) {
@@ -42,12 +58,13 @@ export const painted = () => img.has('naru_head') && img.has('naru_plain');
 const HOW: Record<string, 'pale' | 'all'> = { fox_legs: 'pale', post_legs: 'all', slime_legs: 'all' };
 /** Is this colour away from the peach and gold of skin, cream and trim? */
 const far = (r: number, g: number, b: number, hi: number, lo: number) => hi > lo && !(r === hi && g >= b && (g - b) / (hi - lo) > 0.12 && (g - b) / (hi - lo) < 0.9);
+type Take = 'cloth' | 'pale' | 'all' | 'linen';
 /** Recolours cloth but not skin or trim, keeping light and shade. */
-function tint(c: HTMLCanvasElement, colour: string, what: 'cloth' | 'pale' | 'all') {
+function tint(c: HTMLCanvasElement, colour: string, what: Take) {
   const g = c.getContext('2d', { willReadFrequently: true })!, d = g.getImageData(0, 0, c.width, c.height), p = d.data, n = parseInt(colour.slice(1), 16), C = [n >> 16, (n >> 8) & 255, n & 255], hit = new Float32Array(p.length / 4); let sum = 0, count = 0;
   for (let i = 0; i < p.length; i += 4) {
     if (p[i + 3] < 20) continue; const hi = Math.max(p[i], p[i + 1], p[i + 2]), lo = Math.min(p[i], p[i + 1], p[i + 2]), s = hi ? (hi - lo) / hi : 0;
-    const k = what === 'all' ? 1 : what === 'pale' ? Math.min(1, Math.max(0, (0.31 - s) * 22)) : hi < 150 ? 1 : Math.min(1, Math.max(0, (s - 0.4) * 9, far(p[i], p[i + 1], p[i + 2], hi, lo) ? (s - 0.13) * 9 : 0)); if (!k) continue;
+    const k = what === 'all' ? 1 : what === 'linen' ? Math.min(1, Math.max(0, (0.56 - s) * 12)) : what === 'pale' ? Math.min(1, Math.max(0, (0.31 - s) * 22)) : hi < 150 ? 1 : Math.min(1, Math.max(0, (s - 0.4) * 9, far(p[i], p[i + 1], p[i + 2], hi, lo) ? (s - 0.13) * 9 : 0)); if (!k) continue;
     hit[i / 4] = k; sum += (p[i] * 0.3 + p[i + 1] * 0.59 + p[i + 2] * 0.11) * k; count += k;
   }
   if (!count) return; const mid = sum / count;
@@ -55,7 +72,7 @@ function tint(c: HTMLCanvasElement, colour: string, what: 'cloth' | 'pale' | 'al
   g.putImageData(d, 0, 0);
 }
 const scratch = new Map<string, HTMLCanvasElement>();
-function tinted(key: string, w: number, h: number, draw: (g: Ctx) => void, colour: string, what: 'cloth' | 'pale' | 'all') {
+function tinted(key: string, w: number, h: number, draw: (g: Ctx) => void, colour: string, what: Take) {
   key += colour; let c = scratch.get(key); if (!c) { c = canvas(w, h); draw(c.getContext('2d', { willReadFrequently: true })!); tint(c, colour, what); if (scratch.size > 90) scratch.delete(scratch.keys().next().value!); scratch.set(key, c); } return c;
 }
 /** Naru or a visitor, dressed. Same units as the code-drawn doll: feet at (fx, fy). */

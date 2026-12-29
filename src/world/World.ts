@@ -12,17 +12,21 @@ import { Ground, type Pt } from '../systems/walk';
 import { clampTo, fits, size, turn, type Placed } from '../systems/room';
 import type { Game, Step } from '../systems/game';
 import type { Hud } from '../ui/hud';
-import { drawCrop, drawIcon, DRAWN, PAINTED } from '../draw/icons';
+import { drawCrop, drawIcon, DRAWN, oldFile, PAINTED } from '../draw/icons';
 import { drawCritter } from '../draw/critter';
 import { drawFurn, drawRoom, HH, HW, HZ, iso, unIso } from '../draw/iso';
 import { canvas, dark, flower, oval, type Ctx } from '../draw/pen';
-import { Person, PetActor, petTextures } from './actors';
-import { has, put, sheet } from '../draw/art';
+import { EMOTE, Person, PetActor, petTextures } from './actors';
+import { bedArt, has, put, putBalloon, putMid, sheet } from '../draw/art';
 import type { Look } from '../draw/doll';
 import { sfx } from '../audio';
 
 type Img = Phaser.GameObjects.Image; type Emit = Phaser.GameObjects.Particles.ParticleEmitter;
-const DYE = ['cream', 'olive', 'rose', 'navy'], BED = 0.43;
+const DYE = ['cream', 'olive', 'rose', 'navy'] as const;
+/** The painted bed is twice as large as the first one and a little taller, so it hangs from the same ground line. */
+const BED = () => (has('bed_back') ? 0.215 : 0.43), BED_Y = () => (has('bed_back') ? 0.57 : 0.5);
+/** Pictures that now come from the atlas: name in the game, name in the atlas, size. */
+const REDONE: [string, string, number, number][] = [['plant_cotton', 'gr_cotton', 240, 240], ['plant_picked', 'gr_picked', 240, 240], ['p_star', 'fx_spark', 64, 64], ['p_heart', 'fx_heart', 64, 64], ['p_z', 'fx_z', 64, 64], ['p_flame', 'fx_flame', 64, 96]];
 export const IMAGES = ['bg', 'farm', 'plaza', 'lamp', 'arrow', 'plant_cotton', 'plant_picked', 'stall', 'sign', 'bench', 'house', 'm_mandro', 'm_purrpost', 'm_lotopus', 'p_flame', 'p_heart', 'p_star', 'p_glow', 'p_z', ...new Set(Object.values(PAINTED) as string[]), ...['open', 'sleep', 'happy'].flatMap((m) => [`slime1_${m}`, `slime2_${m}`]), ...DYE.flatMap((d) => [`bed_${d}_back`, `bed_${d}_front`, `bed_${d}_fire_front`])];
 export const EMOJI = ['😊', '👋', '❤️', '✨', '😂', '🎉', '👍', '🌸'], REPLIES = ['😊', '😄', '🥰', '👋', '❤️', '✨', '🎉', '😆', '🌸', '🍓', '🎵', '😮', '🥕', '⭐', '🫶'];
 const HAIR = ['#f3dcc0', '#6b4630', '#3f3244', '#e58aa0', '#d98a4a', '#8fb7d8', '#b89ae0', '#f2c86a'], SKIN = ['#ffe3cc', '#fbd3b0', '#e8b48c', '#c68a5e', '#8f5c3c'];
@@ -44,6 +48,7 @@ export class World extends Phaser.Scene {
   private arrow!: Img; private ring!: Phaser.GameObjects.Ellipse; private stars!: Emit; private hearts!: Emit; private zz!: Emit; private trail!: Emit; private trailAt = new Phaser.Math.Vector2();
   private keys!: Record<string, Phaser.Input.Keyboard.Key>; private zoomed = 1; private dragging = false; private heartWait = 0; private shine = 0; private asks = new Map<PetId, Phaser.GameObjects.Container>();
   private furn: Img[] = []; private room: Img | null = null; private cursor: Img | null = null; private cells: Phaser.GameObjects.Graphics | null = null; private roomKey = ''; private chores: { i: number; do: 'harvest' | 'plant' | 'water' }[] = []; private animals: { c: CritterId; img: Img; tx: number; ty: number; t: number }[] = []; private look = ''; private built = false; private leaving = false;
+  /** The garden behind the room, always filling the screen. */ private view: Img | null = null;
   frames = { n: 0, t: 0, worst: 0 };
   /** Something to do for a pet once Naru stands next to it. Kept while changing zones. */
   private errand: { do: 'give' | 'evolve'; pet: PetId } | null = null;
@@ -57,27 +62,36 @@ export class World extends Phaser.Scene {
   }
   preload() {
     if (this.textures.exists('bg')) return;
-    this.load.setPath('./art/'); for (const k of IMAGES) if (!(k.startsWith('m_') && has('ic_wood') && sheet({ m_mandro: 'pet_mandro', m_purrpost: 'pet_purr', m_lotopus: 'pet_loto' }[k]!))) this.load.image(k, (k === 'farm' && has('soil0') ? 'v4/' : '') + k + '.webp');
+    this.load.setPath('./art/'); for (const k of IMAGES) if (!this.replaced(k) && !(k.startsWith('m_') && has('ic_wood') && sheet({ m_mandro: 'pet_mandro', m_purrpost: 'pet_purr', m_lotopus: 'pet_loto' }[k]!))) this.load.image(k, (k === 'farm' && has('soil0') ? 'v4/' : '') + k + '.webp');
     this.load.on('progress', (p: number) => this.hud.loading(p));
   }
+  /** Is there a newer painted picture for this file? */
+  private replaced(k: string) { const r = REDONE.find(([n]) => n === k), s = /^slime([12])_/.exec(k); return r ? has(r[1]) : s ? !!sheet(s[1] === '1' ? 'pet_slime' : 'pet_slime_evo') : k.startsWith('bed_') ? has('bed_back') : /^i_(cotton|feather|fiber)$/.test(k) && has('ic_cotton'); }
   /** Pictures made by code, drawn once. */
   private bakeOnce() {
     if (this.textures.exists('ic_wood')) return;
     const bake = (k: string, w: number, h: number, f: (g: Ctx) => void) => { const c = canvas(w, h); f(c.getContext('2d')!); this.textures.addCanvas(k, c); };
     for (const d of DRAWN) bake('ic_' + d, 128, 128, (g) => drawIcon(g, d, 128));
     petTextures(this);
+    for (const [k, id, w, h] of REDONE) if (has(id)) bake(k, w, h, (g) => putMid(g, id, w / 2, h / 2, Math.max(w, h)));
+    for (const id of ['feather', 'stone', 'wood', 'petal']) if (has('gr_' + id)) bake('gr_' + id, 240, 240, (g) => put(g, 'gr_' + id, 0, 0, 240, 240));
+    for (const e of Object.values(EMOTE)) if (has('em_' + e)) bake('em_' + e, 128, 128, (g) => put(g, 'em_' + e, 0, 0, 128, 128));
+    if (has('ui_bubble')) bake('balloon', 180, 189, (g) => { g.scale(3, 3); putBalloon(g, 2, 0, 56, 54); });
+    if (has('bed_back')) for (const d of DYE) for (const f of ['back', 'front', 'fire_front'] as const) bake(`bed_${d}_${f}`, 800, 548, (g) => g.drawImage(bedArt(d, f)!, 0, 0));
+    if (has('fx_mist')) bake('mist', 300, 196, (g) => put(g, 'fx_mist', 0, 0, 300, 196)); if (has('fx_stage')) bake('stage', 299, 300, (g) => put(g, 'fx_stage', 0, 0, 299, 300));
+    const home = sheet('home'); if (home) this.textures.addImage('home', home);
     for (const c of CRITTER_IDS) for (let f = 0; f < 4; f++) bake(`cr_${c}_${f}`, 164, 164, (g) => drawCritter(g, c, 164, f === 1, f));
     const carrot = this.textures.get('i_carrot').getSourceImage() as CanvasImageSource;
     for (const c of Object.keys(CROPS)) [0.1, 0.6, 1].forEach((k, i) => bake(`crop_${c}_${i}`, 200, 200, (g) => { g.translate(100, 180); g.scale(1.7, 1.7); drawCrop(g, c, k, PAINTED_CROP[c] ? carrot : undefined); }));
     for (const wet of [0, 1]) bake('soil' + wet, 260, 160, (g) => { if (put(g, 'soil' + wet, 0, 0, 260, 160)) return; const c = wet ? '#6b4630' : '#9a6a42'; oval(g, dark('#8fae4a', 0.2), 130, 88, 124, 62, 0, 0); g.save(); g.beginPath(); g.ellipse(130, 82, 116, 54, 0, 0, 7); g.fillStyle = c; g.fill(); g.lineWidth = 5; g.strokeStyle = dark(c, 0.4); g.stroke(); g.clip(); g.strokeStyle = dark(c, 0.25); g.lineWidth = 7; for (let y = 48; y < 140; y += 24) { g.beginPath(); g.moveTo(10, y); g.quadraticCurveTo(130, y + 13, 250, y); g.stroke(); } g.restore(); });
     const W: Record<string, [string, string]> = { mandro: ['#ffd24a', '#ffffff'], purr: ['#ffe9a0', '#e3b04b'], loto: ['#ffffff', '#ffd6e2'] };
     for (const [p, [a, b]] of Object.entries(W)) bake('wreath_' + p, 180, 70, (g) => { g.strokeStyle = '#5a8a3a'; g.lineWidth = 9; g.beginPath(); g.ellipse(90, 34, 66, 18, 0, 0, 7); g.stroke(); for (let i = 0; i < 6; i++) { const t = (i / 5) * Math.PI; flower(g, 90 - Math.cos(t) * 66, 36 + Math.sin(t) * 17, 14, i % 2 ? a : b); } });
-    bake('drop', 6, 44, (g) => { const q = g.createLinearGradient(0, 0, 0, 44); q.addColorStop(0, '#d8f0ff00'); q.addColorStop(1, '#d8f0ff'); g.fillStyle = q; g.fillRect(1, 0, 4, 44); });
-    bake('leaf', 36, 24, (g) => oval(g, '#8fc45a', 18, 12, 13, 6, 0.2, 2.5));
+    if (has('fx_drop')) bake('drop', 12, 32, (g) => put(g, 'fx_drop', 0, 0, 12, 32)); else bake('drop', 6, 44, (g) => { const q = g.createLinearGradient(0, 0, 0, 44); q.addColorStop(0, '#d8f0ff00'); q.addColorStop(1, '#d8f0ff'); g.fillStyle = q; g.fillRect(1, 0, 4, 44); });
+    if (has('fx_leaf')) bake('leaf', 34, 34, (g) => { putMid(g, 'fx_leaf', 17, 17, 34); }); else bake('leaf', 36, 24, (g) => oval(g, '#8fc45a', 18, 12, 13, 6, 0.2, 2.5));
     bake('post', 40, 90, (g) => { if (put(g, 'post', 0, 0, 40, 90)) return; g.strokeStyle = '#7a4a26'; g.lineWidth = 3; g.beginPath(); g.roundRect(12, 14, 17, 70, [8, 8, 3, 3]); g.fillStyle = '#d9a05c'; g.fill(); g.stroke(); });
     bake('fence', 80, 90, (g) => { if (put(g, 'fence', 0, 0, 80, 90)) return; for (const y of [32, 56]) { g.fillStyle = '#c98f56'; g.strokeStyle = '#7a4a26'; g.lineWidth = 3; g.beginPath(); g.roundRect(-6, y, 92, 12, 4); g.fill(); g.stroke(); } g.beginPath(); g.roundRect(32, 14, 17, 70, [8, 8, 3, 3]); g.fillStyle = '#d9a05c'; g.fill(); g.stroke(); });
   }
-  private tex(id: string) { return PAINTED[id] ?? 'ic_' + id; }
+  private tex(id: string) { return oldFile(id) ?? 'ic_' + id; }
   private icon(id: string, x: number, y: number, s: number) { const m = this.add.image(x, y, this.tex(id)); return m.setScale(s / Math.max(m.width, m.height)); }
 
   create() {
@@ -101,7 +115,7 @@ export class World extends Phaser.Scene {
     if (m && this.g.free) { this.add.image(m.sign[0], m.sign[1], 'sign').setOrigin(0.5, 0.95).setScale(0.32).setDepth(m.sign[1]); this.thing({ x: m.sign[0], y: m.sign[1], w: 90, h: 120, go: () => this.hud.openMap() }); }
     if (this.g.free) this.invite(m ? Phaser.Math.Between(...m.folk) : Math.random() < 0.35 ? 1 : 0);
 
-    const cam = this.cameras.main; cam.setBackgroundColor(home ? '#5d4660' : '#7fae4a');
+    const cam = this.cameras.main; cam.setBackgroundColor(home ? '#5d4660' : '#7fae4a'); this.view = home && this.textures.exists('home') ? this.add.image(0, 0, 'home').setDepth(-9000) : null;
     if (m) cam.setBounds(0, 0, m.w, m.h).startFollow(this.naru.sprite, false, 0.09, 0.09, 0, this.eye);
     this.fit(); const fit = () => this.fit(); this.scale.on('resize', fit); cam.fadeIn(260, 60, 40, 30);
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT', false) as typeof this.keys;
@@ -139,16 +153,16 @@ export class World extends Phaser.Scene {
   private thing(t: Thing) { this.things.push(t); return t; }
   private nodesFor(m: ZoneMap) {
     this.nodes = m.nodes.map(({ item, n, at: [x, y] }) => {
-      const plant = item === 'cotton', shade = this.add.ellipse(x, y, plant ? 64 : 44, 18, 0x3c4614, 0.28).setDepth(y - 1), glow = this.add.image(x, y - 26, 'p_glow').setTint(0xfff2a0).setBlendMode('ADD').setScale(1.1).setDepth(y - 0.5);
-      const img = plant ? this.add.image(x, y, 'plant_cotton').setOrigin(0.5, 0.94).setScale(0.46) : this.icon(item, x, y, 52).setOrigin(0.5, 0.88);
+      const plant = item === 'cotton', big = this.textures.exists('gr_' + item), shade = this.add.ellipse(x, y, plant ? 64 : 44, 18, 0x3c4614, 0.28).setDepth(y - 1), glow = this.add.image(x, y - 26, 'p_glow').setTint(0xfff2a0).setBlendMode('ADD').setScale(1.1).setDepth(y - 0.5);
+      const img = plant ? this.add.image(x, y, 'plant_cotton').setOrigin(0.5, 0.95).setScale(0.46) : big ? this.add.image(x, y, 'gr_' + item).setOrigin(0.5, 0.93).setScale(item === 'feather' ? 0.34 : 0.42) : this.icon(item, x, y, 52).setOrigin(0.5, 0.88);
       return { item, n, x, y, img: img.setDepth(y), glow, shade, grow: 0, gone: false };
     });
   }
   private buildCamp(bed: Pt | null) {
     const s = this.g.s;
-    this.bedBack = this.add.image(0, 0, 'bed_rose_back').setScale(BED).setVisible(false); this.bedFront = this.add.image(0, 0, 'bed_rose_front').setScale(BED).setVisible(false);
+    this.bedBack = this.add.image(0, 0, 'bed_rose_back').setOrigin(0.5, BED_Y()).setScale(BED()).setVisible(false); this.bedFront = this.add.image(0, 0, 'bed_rose_front').setOrigin(0.5, BED_Y()).setScale(BED()).setVisible(false);
     this.lamp = this.add.image(0, 0, 'lamp').setOrigin(0.4, 0.95).setScale(0.32).setVisible(false); this.lampGlow = this.add.image(0, 0, 'p_glow').setTint(0xffc060).setBlendMode('ADD').setVisible(false);
-    this.ghost = this.add.container(BED_AT[0], BED_AT[1], [this.add.ellipse(0, 6, 190, 104).setStrokeStyle(5, 0xffffff, 0.95).setFillStyle(0xffffff, 0.22), this.add.image(0, 0, 'bed_rose_back').setScale(BED), this.add.image(0, 0, 'bed_rose_front').setScale(BED)]).setVisible(false).setDepth(5000).setAlpha(0.85);
+    this.ghost = this.add.container(BED_AT[0], BED_AT[1], [this.add.ellipse(0, 6, 190, 104).setStrokeStyle(5, 0xffffff, 0.95).setFillStyle(0xffffff, 0.22), this.add.image(0, 0, 'bed_rose_back').setOrigin(0.5, BED_Y()).setScale(BED()), this.add.image(0, 0, 'bed_rose_front').setOrigin(0.5, BED_Y()).setScale(BED())]).setVisible(false).setDepth(5000).setAlpha(0.85);
     this.dusk = this.add.rectangle(0, 0, this.map!.w, this.map!.h, 0x6a68b4).setOrigin(0).setBlendMode('MULTIPLY').setDepth(9000).setAlpha(s.night ? 1 : 0);
     this.glows = [0, 1, 2].map(() => this.add.image(0, 0, 'p_glow').setTint(0xff9a40).setBlendMode('ADD').setDepth(9001).setAlpha(0));
     if (bed) { const m = this.pets.get('slime'); if (m) [m.x, m.y] = this.ground.near(bed[0] + 120, bed[1] + 60); [this.naru.x, this.naru.y] = this.ground.near(bed[0] - 60, bed[1] + 110); }
@@ -167,7 +181,7 @@ export class World extends Phaser.Scene {
   private buildMarket() {
     for (const [[x, y], flip, icon] of [[SELL, false, 'coin'], [BUY, true, 'bag']] as const) { this.add.ellipse(x, y - 4, 190, 40, 0x3c2a4a, 0.25).setDepth(y - 2); this.add.image(x, y, 'stall').setOrigin(0.5, 0.95).setScale(0.5).setFlipX(flip).setDepth(y); const b = this.icon(icon, x, y - 200, 44).setDepth(9300); this.tweens.add({ targets: b, y: y - 210, yoyo: true, repeat: -1, duration: 700, ease: 'Sine.easeInOut' }); }
     this.thing({ x: SELL[0], y: SELL[1] + 10, w: 220, h: 200, stand: [SELL[0] + 40, SELL[1] + 34], go: () => this.hud.openSell() }); this.thing({ x: BUY[0], y: BUY[1] + 10, w: 220, h: 200, stand: [BUY[0] - 40, BUY[1] + 34], go: () => this.hud.openBuy() });
-    const g = this.add.image(STAGE[0], STAGE[1], 'p_glow').setTint(0xffe9a0).setBlendMode('ADD').setScale(2.6, 1.1).setAlpha(0.5).setDepth(-5); this.tweens.add({ targets: g, alpha: 0.9, yoyo: true, repeat: -1, duration: 900 });
+    const lit = this.textures.exists('stage'), g = this.add.image(STAGE[0], STAGE[1], lit ? 'stage' : 'p_glow').setTint(lit ? 0xffffff : 0xffe9a0).setBlendMode(lit ? 'NORMAL' : 'ADD').setScale(lit ? 1.05 : 2.6, lit ? 0.46 : 1.1).setAlpha(0.5).setDepth(-5); this.tweens.add({ targets: g, alpha: 0.9, yoyo: true, repeat: -1, duration: 900 });
     const h = this.icon('hanger', STAGE[0], STAGE[1] - 20, 50).setDepth(1); this.tweens.add({ targets: h, y: STAGE[1] - 30, yoyo: true, repeat: -1, duration: 800, ease: 'Sine.easeInOut' });
     this.thing({ x: STAGE[0], y: STAGE[1] + 50, w: 230, h: 110, stand: STAGE, reach: 6, go: () => this.showOff() });
   }
@@ -247,10 +261,14 @@ export class World extends Phaser.Scene {
     if (this.g.free && !this.locked && !this.leaving) this.arrivals();
     this.drawAsks(); this.hud.draw();
   }
+  private balloon(w: number, ok: boolean) {
+    if (has('ui_bubble')) { const k = `balloon${w}${ok}`; if (!this.textures.exists(k)) { const c = canvas((w + 4) * 3, 156), g = c.getContext('2d')!; g.scale(3, 3); putBalloon(g, 2, 0, w, 42, ok); this.textures.addCanvas(k, c); } return this.add.image(0, 5, k).setOrigin(0.5, 1).setScale(1 / 3); }
+    const b = this.add.graphics(); return b.fillStyle(ok ? 0xe4ffc8 : 0xfffdf6, 1).lineStyle(3, ok ? 0x4c8a2c : 0x5a3318, 1).fillRoundedRect(-w / 2, -44, w, 40, 14).strokeRoundedRect(-w / 2, -44, w, 40, 14).fillTriangle(-6, -5, 6, -5, 0, 4);
+  }
   /** What each pet is wishing for, floating over its head. */
   private drawAsks() {
     for (const c of this.asks.values()) c.destroy(); this.asks.clear(); if (!this.g.free || this.editing) return;
-    for (const [p] of this.pets) { const o = this.g.s.ask[p]; if (!o) continue; const ids = Object.keys(o.needs) as ItemId[], ok = this.g.has(o.needs), w = ids.length * 34 + 14, b = this.add.graphics(); b.fillStyle(ok ? 0xe4ffc8 : 0xfffdf6, 1).lineStyle(3, ok ? 0x4c8a2c : 0x5a3318, 1).fillRoundedRect(-w / 2, -44, w, 40, 14).strokeRoundedRect(-w / 2, -44, w, 40, 14).fillTriangle(-6, -5, 6, -5, 0, 4); const c = this.add.container(0, 0, [b, ...ids.map((k, i) => this.icon(k, (i - (ids.length - 1) / 2) * 34, -24, 30))]).setDepth(9200); this.asks.set(p, c); }
+    for (const [p] of this.pets) { const o = this.g.s.ask[p]; if (!o) continue; const ids = Object.keys(o.needs) as ItemId[], ok = this.g.has(o.needs), w = ids.length * 34 + 14, b = this.balloon(w, ok); const c = this.add.container(0, 0, [b, ...ids.map((k, i) => this.icon(k, (i - (ids.length - 1) / 2) * 34, -24, 30))]).setDepth(9200); this.asks.set(p, c); }
   }
 
   // ---- the first minute, told in small scenes
@@ -266,11 +284,11 @@ export class World extends Phaser.Scene {
     if (step === 'free' && !resumed) this.time.delayedCall(1500, () => this.hud.welcome());
   }
   private sleepScene(m: PetActor) {
-    const [x, y] = this.g.s.bed!.at!, beds = [this.bedBack!, this.bedFront!]; this.locked = true; for (const b of beds) b.setScale(BED * 0.3);
-    this.tweens.add({ targets: beds, scale: BED, duration: 380, ease: 'Back.easeOut' }); this.stars.explode(16, x, y); sfx.made(); this.close(x, y - 20);
+    const [x, y] = this.g.s.bed!.at!, beds = [this.bedBack!, this.bedFront!]; this.locked = true; for (const b of beds) b.setScale(BED() * 0.3);
+    this.tweens.add({ targets: beds, scale: BED(), duration: 380, ease: 'Back.easeOut' }); this.stars.explode(16, x, y); sfx.made(); this.close(x, y - 20);
     const [nx, ny] = this.ground.near(x - 105, y + 85); this.naru.walkTo(nx, ny, 6, () => this.naru.lookAt(x));
     m.goTo(x, y + 30, () => {
-      m.inBed = true; m.mood = 'happy'; this.hud.say(['นุ่มมาก!', 'So soft!'], 'slime'); sfx.squish(); this.tweens.add({ targets: beds, scaleY: BED * 0.88, yoyo: true, duration: 120 }); this.love(m, 4);
+      m.inBed = true; m.mood = 'happy'; this.hud.say(['นุ่มมาก!', 'So soft!'], 'slime'); sfx.squish(); this.tweens.add({ targets: beds, scaleY: BED() * 0.88, yoyo: true, duration: 120 }); this.love(m, 4);
       this.time.delayedCall(950, () => { m.mood = 'sleep'; this.zz.setPosition(x + 30, y - 40); this.zz.emitting = true; });
       this.time.delayedCall(2500, () => { this.hud.say(['ใยไฟนี้ให้นะ', 'Ember fiber, for you'], 'slime'); m.mood = 'happy'; this.zz.emitting = false; this.dropGift('slime'); this.locked = false; this.open(); });
     }, 40);
@@ -355,7 +373,7 @@ export class World extends Phaser.Scene {
     const first = !this.weather, m = this.map!; this.weather = w; for (const o of this.sky) o.destroy(); this.sky = []; const keep = <T extends Phaser.GameObjects.GameObject>(o: T) => { this.sky.push(o); return o; }, area = (x: number, y: number, W: number, H: number) => ({ type: 'random' as const, source: new Phaser.Geom.Rectangle(x, y, W, H) as unknown as Phaser.Types.GameObjects.Particles.RandomZoneSource });
     if (w === 'rain') { keep(this.add.rectangle(0, 0, m.w, m.h, 0x2f4f86, 0.17).setOrigin(0).setDepth(8950)); keep(this.add.particles(0, 0, 'drop', { lifespan: 620, frequency: 16, quantity: 4, speedY: 760, speedX: -90, angle: 0, rotate: 7, alpha: { start: 0.85, end: 0.2 }, scale: 0.8, emitZone: area(0, -260, m.w + 120, m.h) }).setDepth(8960)); }
     if (w === 'wind') keep(this.add.particles(0, 0, 'leaf', { lifespan: 4200, frequency: 150, speedX: { min: 260, max: 430 }, speedY: { min: -20, max: 60 }, rotate: { start: 0, end: 720 }, scale: { min: 0.5, max: 0.95 }, alpha: { start: 1, end: 0.6 }, emitZone: area(-200, 0, m.w * 0.8, m.h) }).setDepth(8960));
-    if (w === 'mist') { keep(this.add.rectangle(0, 0, m.w, m.h, 0xe6eef6, 0.2).setOrigin(0).setDepth(8950)); for (let i = 0; i < 9; i++) { const f = keep(this.add.image((i / 8) * m.w, Phaser.Math.Between(60, m.h - 40), 'p_glow').setTint(0xf4f8ff).setScale(7, 2.6).setAlpha(0.5).setDepth(8960)); this.tweens.add({ targets: f, x: f.x + 190, alpha: 0.25, yoyo: true, repeat: -1, duration: 5200 + i * 500, ease: 'Sine.easeInOut' }); } }
+    if (w === 'mist') { keep(this.add.rectangle(0, 0, m.w, m.h, 0xe6eef6, 0.2).setOrigin(0).setDepth(8950)); const cloud = this.textures.exists('mist'); for (let i = 0; i < 9; i++) { const f = keep(cloud ? this.add.image((i / 8) * m.w, Phaser.Math.Between(60, m.h - 40), 'mist').setScale(1.9, 1.5).setAlpha(0.6).setFlipX(i % 2 > 0).setDepth(8960) : this.add.image((i / 8) * m.w, Phaser.Math.Between(60, m.h - 40), 'p_glow').setTint(0xf4f8ff).setScale(7, 2.6).setAlpha(0.5).setDepth(8960)); this.tweens.add({ targets: f, x: f.x + 190, alpha: 0.25, yoyo: true, repeat: -1, duration: 5200 + i * 500, ease: 'Sine.easeInOut' }); } }
     if (!first) this.hud.toast([`อากาศเปลี่ยน: ${tr(WEATHER[w])}`, `The weather turns: ${tr(WEATHER[w])}`]); this.hud.draw();
   }
 
@@ -419,6 +437,7 @@ export class World extends Phaser.Scene {
 
   update(time: number, ms: number) {
     if (!this.built) return; const dt = Math.min(0.05, ms / 1000), g = this.g, s = g.s, k = this.keys, play = !this.locked && !this.hud.modal && !this.editing; s.clock += Math.min(1, ms / 1000);
+    if (this.view) { const c = this.cameras.main; this.view.setPosition(c.scrollX + c.width / 2, c.scrollY + c.height / 2).setScale(Math.max(c.width / 1200, c.height / 800) / c.zoom); }
     this.frames.n++; this.frames.t += ms; if (this.frames.n > 60) this.frames.worst = Math.max(this.frames.worst, ms);
     const kx = play ? +(k.D.isDown || k.RIGHT.isDown) - +(k.A.isDown || k.LEFT.isDown) : 0, ky = play ? +(k.S.isDown || k.DOWN.isDown) - +(k.W.isDown || k.UP.isDown) : 0; if (kx || ky) this.chores = [];
     if (!this.hud.modal) this.naru.update(dt, kx, ky); this.trailAt.set(this.naru.x + Phaser.Math.Between(-28, 28), this.naru.y - Phaser.Math.Between(0, 90)); this.trail.setDepth(this.naru.y - 0.5);

@@ -1,9 +1,11 @@
 import type { ItemId } from '../data/items';
 import { at, box, dark, dot, flower, light, line, oval, poly, shape, type Ctx } from './pen';
-import { put } from './art';
+import { has, put } from './art';
 
 /** Items that already have a painted picture in public/art. The rest are drawn below, in a 100x100 square. */
 export const PAINTED: Partial<Record<ItemId | string, string>> = { cotton: 'i_cotton', feather: 'i_feather', fiber: 'i_fiber', carrot: 'i_carrot', shard: 'crystal', coin: 'i_coin', heart: 'i_heart', star: 'star', bag: 'i_bag', map: 'map', orders: 'mail', gear: 'gear', can: 'i_can', sprout: 'i_sprout', hand: 'i_hand', paw: 'i_paw' };
+/** The old single picture, unless a newer painted one is in the atlas. */
+export const oldFile = (id: string) => (has('ic_' + id) ? undefined : PAINTED[id]);
 
 const leaf = (g: Ctx, x: number, y: number, r: number, k = 1, c = '#6fae45') => at(g, x, y, r, () => shape(g, c, () => { g.moveTo(0, 0); g.quadraticCurveTo(12, -14, 28, 0); g.quadraticCurveTo(12, 12, 0, 0); }, { box: [0, -10, 28, 20] }), k);
 const bowl = (g: Ctx, c: string, top: string) => { shape(g, c, () => { g.moveTo(12, 48); g.lineTo(88, 48); g.bezierCurveTo(86, 80, 68, 88, 50, 88); g.bezierCurveTo(32, 88, 14, 80, 12, 48); }, { box: [12, 48, 76, 40] }); oval(g, top, 50, 48, 38, 13); };
@@ -50,7 +52,7 @@ const DRAW: Record<string, (g: Ctx) => void> = {
   guide: (g) => { oval(g, '#fff4dc', 50, 50, 42, 42); poly(g, '#e8482a', [50, 14, 62, 50, 38, 50]); poly(g, '#5a7ad0', [50, 86, 62, 50, 38, 50]); dot(g, '#fff', 50, 50, 5); },
   lock: (g) => { line(g, '#7a5a3a', 10, () => { g.moveTo(32, 48); g.lineTo(32, 34); g.arc(50, 34, 18, Math.PI, 0); g.lineTo(68, 48); }); box(g, '#e8b04a', 18, 44, 64, 46, 10); dot(g, '#7a4a18', 50, 64, 7); g.fillStyle = '#7a4a18'; g.fillRect(47, 66, 6, 13); },
 };
-export const DRAWN = Object.keys(DRAW);
+export const DRAWN = [...Object.keys(DRAW), 'cotton', 'feather', 'fiber'];
 /** Draws a code-made icon into a square of side `s` at the origin. */
 export function drawIcon(g: Ctx, id: string, s: number) { if (put(g, 'ic_' + id, 0, 0, s, s)) return; g.save(); g.scale(s / 100, s / 100); DRAW[id]?.(g); g.restore(); }
 
