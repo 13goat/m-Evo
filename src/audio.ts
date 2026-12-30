@@ -1,9 +1,11 @@
 /** All sound is synthesised, so it adds nothing to the download. */
-let ac: AudioContext | null = null, out: GainNode, muted = false, timer = 0, beat = 0;
+let ac: AudioContext | null = null, out: GainNode, muted = false, still = false, timer = 0, beat = 0;
+/** No sound at all while a mini-game only shows how it is played. */
+export const hushAll = (q: boolean) => { still = q; };
 const hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
 function note(n: number, at = 0, len = 0.25, vol = 0.2, type: OscillatorType = 'triangle', slide = 0) {
-  if (!ac) return;
+  if (!ac || still) return;
   const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
   o.type = type; o.frequency.setValueAtTime(hz(n), t);
   if (slide) o.frequency.exponentialRampToValueAtTime(hz(n + slide), t + len);

@@ -20,6 +20,7 @@ import { EMOTE, Fairy, Person, PetActor, petTextures } from './actors';
 import { bedArt, FAIRY_CELL, has, put, putBalloon, putMid, sheet } from '../draw/art';
 import type { Look } from '../draw/doll';
 import { sfx } from '../audio';
+import { pref } from '../systems/save';
 
 type Img = Phaser.GameObjects.Image; type Emit = Phaser.GameObjects.Particles.ParticleEmitter;
 const DYE = ['cream', 'olive', 'rose', 'navy'] as const;
@@ -27,14 +28,26 @@ const DYE = ['cream', 'olive', 'rose', 'navy'] as const;
 const BED = () => (has('bed_back') ? 0.215 : 0.43), BED_Y = () => (has('bed_back') ? 0.57 : 0.5);
 /** Pictures that now come from the atlas: name in the game, name in the atlas, size. */
 const REDONE: [string, string, number, number][] = [['plant_cotton', 'gr_cotton', 240, 240], ['plant_picked', 'gr_picked', 240, 240], ['p_star', 'fx_spark', 64, 64], ['p_heart', 'fx_heart', 64, 64], ['p_z', 'fx_z', 64, 64], ['p_flame', 'fx_flame', 64, 96]];
-export const IMAGES = ['bg', 'farm', 'plaza', 'lamp', 'arrow', 'plant_cotton', 'plant_picked', 'stall', 'sign', 'bench', 'house', 'm_mandro', 'm_purrpost', 'm_lotopus', 'p_flame', 'p_heart', 'p_star', 'p_glow', 'p_z', ...new Set(Object.values(PAINTED) as string[]), ...['open', 'sleep', 'happy'].flatMap((m) => [`slime1_${m}`, `slime2_${m}`]), ...DYE.flatMap((d) => [`bed_${d}_back`, `bed_${d}_front`, `bed_${d}_fire_front`])];
+export const IMAGES = ['bg', 'farm', 'plaza', 'lamp', 'plant_cotton', 'plant_picked', 'stall', 'sign', 'bench', 'house', 'm_mandro', 'm_purrpost', 'm_lotopus', 'p_flame', 'p_heart', 'p_star', 'p_glow', 'p_z', ...new Set(Object.values(PAINTED) as string[]), ...['open', 'sleep', 'happy'].flatMap((m) => [`slime1_${m}`, `slime2_${m}`]), ...DYE.flatMap((d) => [`bed_${d}_back`, `bed_${d}_front`, `bed_${d}_fire_front`])];
 export const EMOJI = ['😊', '👋', '❤️', '✨', '😂', '🎉', '👍', '🌸'], REPLIES = ['😊', '😄', '🥰', '👋', '❤️', '✨', '🎉', '😆', '🌸', '🍓', '🎵', '😮', '🥕', '⭐', '🫶'];
 const HAIR = ['#f3dcc0', '#6b4630', '#3f3244', '#e58aa0', '#d98a4a', '#8fb7d8', '#b89ae0', '#f2c86a'], SKIN = ['#ffe3cc', '#fbd3b0', '#e8b48c', '#c68a5e', '#8f5c3c'];
+/** How far past the top and bottom of a map the sky, dusk and rain still reach. */
+const PAST = 440;
 const pick = <T>(l: readonly T[]) => l[Math.floor(Math.random() * l.length)];
 
+/** The arrow that says "here". Hot coral with a white rim and a dark edge, so it stands out on grass, plaza, cave and night alike. Points right. */
+function drawPointer(g: Ctx) {
+  const path = () => { g.beginPath(); g.moveTo(148, 72); g.lineTo(86, 18); g.lineTo(86, 48); g.lineTo(24, 48); g.lineTo(24, 96); g.lineTo(86, 96); g.lineTo(86, 126); g.closePath(); }; g.lineJoin = 'round';
+  for (const [c, w] of [['#4a1420', 34], ['#ffffff', 24], ['#ff3b5c', 6]] as const) { path(); g.strokeStyle = c; g.lineWidth = w; g.stroke(); }
+  const q = g.createLinearGradient(0, 18, 0, 126); q.addColorStop(0, '#ff7a5c'); q.addColorStop(1, '#f01f4e'); path(); g.fillStyle = q; g.fill();
+}
 /** A thing on the ground the player can walk to and use. */
 interface Thing { x: number; y: number; w: number; h: number; go: () => void; on?: () => boolean; stand?: Pt; reach?: number }
 interface Node { item: ItemId; n: number; x: number; y: number; img: Img; glow: Img; shade: Phaser.GameObjects.Ellipse; grow: number; gone: boolean }
+/** How much closer than the old view each step looks: 1 is the old view, the last one is the farthest. */
+export const ZOOM = [1, 0.85, 0.72, 0.62, 0.52] as const;
+/** The step a new player starts with (0 is the closest). Change it here once Gotch has picked one. */
+export const ZOOM_START = 2;
 export interface Edit { p: Placed; index: number }
 
 /** Draws whichever zone Naru is in and turns taps into rules. Rebuilt from the saved state every time a zone is entered. */
@@ -50,6 +63,8 @@ export class World extends Phaser.Scene {
   private furn: Img[] = []; private room: Img | null = null; private cursor: Img | null = null; private cells: Phaser.GameObjects.Graphics | null = null; private roomKey = ''; private chores: { i: number; do: 'harvest' | 'plant' | 'water' }[] = []; private animals: { c: CritterId; img: Img; tx: number; ty: number; t: number }[] = []; private look = ''; private built = false; private leaving = false;
   /** The garden behind the room, always filling the screen. */ private view: Img | null = null;
   frames = { n: 0, t: 0, worst: 0 };
+  /** Which step of ZOOM the player chose. */
+  zoomStep = Math.max(0, Math.min(ZOOM.length - 1, Number(pref('zoom') ?? ZOOM_START) || 0));
   /** Something to do for a pet once Naru stands next to it. Kept while changing zones. */
   private fairy: Fairy | null = null;
   private errand: { do: 'give' | 'evolve'; pet: PetId } | null = null;
@@ -79,6 +94,7 @@ export class World extends Phaser.Scene {
     for (const [k, id, w, h] of REDONE) if (has(id)) bake(k, w, h, (g) => putMid(g, id, w / 2, h / 2, Math.max(w, h)));
     for (const id of ['feather', 'stone', 'wood', 'petal']) if (has('gr_' + id)) bake('gr_' + id, 240, 240, (g) => put(g, 'gr_' + id, 0, 0, 240, 240));
     for (const e of Object.values(EMOTE)) if (has('em_' + e)) bake('em_' + e, 128, 128, (g) => put(g, 'em_' + e, 0, 0, 128, 128));
+    bake('pointer', 168, 144, drawPointer);
     if (has('ui_bubble')) bake('balloon', 180, 189, (g) => { g.scale(3, 3); putBalloon(g, 2, 0, 56, 54); });
     if (has('bed_back')) for (const d of DYE) for (const f of ['back', 'front', 'fire_front'] as const) bake(`bed_${d}_${f}`, 800, 548, (g) => g.drawImage(bedArt(d, f)!, 0, 0));
     if (has('fx_mist')) bake('mist', 300, 196, (g) => put(g, 'fx_mist', 0, 0, 300, 196)); if (has('fx_stage')) bake('stage', 299, 300, (g) => put(g, 'fx_stage', 0, 0, 299, 300));
@@ -101,8 +117,8 @@ export class World extends Phaser.Scene {
   create() {
     if (isSpot(this.zone) && !this.textures.exists('map_' + this.zone)) { this.hud.toast(['โหลดแผนที่ไม่สำเร็จ ลองใหม่อีกครั้ง', 'The map did not load. Please try again']); this.scene.restart({ zone: 'camp' }); return; }
     this.bakeOnce(); const s = this.g.s, home = this.zone === 'home', m = (this.map = home ? null : MAPS[this.zone as 'camp']);
-    if (m) { this.add.image(0, 0, m.bg).setOrigin(0).setDepth(-10); this.ground = Ground.area(m.walk, m.rocks, m.fairy ? [m.w, m.h] : null); } else this.ground = this.homeGround();
-    this.arrow = this.add.image(0, 0, 'arrow').setAngle(90).setScale(0.36).setDepth(9500).setVisible(false);
+    if (m) { this.add.image(0, 0, m.bg).setOrigin(0).setDepth(-10); this.beyond(m); this.ground = Ground.area(m.walk, m.rocks, m.fairy ? [m.w, m.h] : null); } else this.ground = this.homeGround();
+    this.arrow = this.add.image(0, 0, 'pointer').setAngle(90).setDepth(9500).setVisible(false);
     this.ring = this.add.ellipse(0, 0, 40, 18).setStrokeStyle(4, 0xffffff, 0.9).setAlpha(0).setDepth(1);
     this.stars = this.add.particles(0, 0, 'p_star', { lifespan: 900, speed: { min: 60, max: 240 }, scale: { start: 0.7, end: 0 }, rotate: { min: 0, max: 180 }, gravityY: 90, emitting: false }).setDepth(9400);
     this.hearts = this.add.particles(0, 0, 'p_heart', { lifespan: 1100, speedY: { min: -95, max: -55 }, speedX: { min: -45, max: 45 }, scale: { start: 0.42, end: 0.12 }, alpha: { start: 1, end: 0 }, emitting: false }).setDepth(9400);
@@ -122,10 +138,10 @@ export class World extends Phaser.Scene {
     if (this.g.free) this.invite(m ? Phaser.Math.Between(...m.folk) : Math.random() < 0.35 ? 1 : 0);
 
     const cam = this.cameras.main; cam.setBackgroundColor(home ? '#5d4660' : this.zone === 'cave' ? '#4b3a66' : this.zone === 'hill' ? '#1f2a52' : '#7fae4a'); this.view = home && this.textures.exists('home') ? this.add.image(0, 0, 'home').setDepth(-9000) : null;
-    if (m) cam.setBounds(0, 0, m.w, m.h).startFollow(this.naru.sprite, false, 0.09, 0.09, 0, this.eye);
+    if (m) cam.startFollow(this.naru.sprite, false, 0.09, 0.09, 0, this.eye);
     this.fit(); const fit = () => this.fit(); this.scale.on('resize', fit); cam.fadeIn(260, 60, 40, 30);
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT', false) as typeof this.keys;
-    this.input.keyboard!.on('keydown', (e: KeyboardEvent) => { if (e.repeat || this.hud.modal) return; if (e.code === 'Space' || e.code === 'KeyE') { if ((document.activeElement as HTMLElement)?.tagName === 'BUTTON' && e.code === 'Space') return; e.preventDefault(); this.act(); } if (e.code === 'KeyR') this.editTurn(); });
+    this.input.keyboard!.on('keydown', (e: KeyboardEvent) => { if (e.repeat || this.hud.modal) return; if (e.code === 'Space' || e.code === 'KeyE') { if ((document.activeElement as HTMLElement)?.tagName === 'BUTTON' && e.code === 'Space') return; e.preventDefault(); this.act(); } if (e.code === 'KeyR') this.editTurn(); if (e.key === '+' || e.key === '=') this.zoomBy(-1); if (e.key === '-') this.zoomBy(1); });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.tap(p)); this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.drag(p)); for (const e of ['pointerup', 'pointerupoutside']) this.input.on(e, () => this.release());
     this.events.once('shutdown', () => { this.scale.off('resize', fit); this.built = false; });
     this.built = true; this.enter(s.step, true); this.hud.ready(); const e = this.errand; this.errand = null; if (e) this.time.delayedCall(350, () => this.run(e)); this.hud.arrived();
@@ -144,14 +160,32 @@ export class World extends Phaser.Scene {
   // ---- camera
   private fit() {
     const { width: w, height: h } = this.scale, cam = this.cameras.main, d = this.dpr(), m = this.map;
-    if (m) { this.zoomed = Math.max(h / (h / d < 460 ? 440 : h > w ? 780 : 610), w / 1500, h / m.h, w / m.w); cam.setZoom(this.zoomed); return; }
+    if (m) { this.zoomed = this.zoomAt(this.zoomStep); cam.zoomEffect.reset(); cam.setZoom(this.zoomed); this.edges(); return; }
     const n = this.g.roomSize, W = n * HW * 2 + 50, H = n * HH * 2 + 3.2 * HZ + 40; this.zoomed = Math.min(w / W, (h - (this.editing ? 200 : 170) * d) / H, 2.2 * d); cam.setZoom(this.zoomed); cam.centerOn(0, n * HH - 1.5 * HZ + ((this.editing ? 80 : 20) * d) / this.zoomed);
+  }
+  /** The camera zoom of one step on this screen. It may look past the top and bottom of a map, never past its sides. */
+  private zoomAt(step: number) { const { width: w, height: h } = this.scale, d = this.dpr(), m = this.map!; return Math.max(Math.max(h / (h / d < 460 ? 440 : h > w ? 780 : 610), w / 1500) * ZOOM[step], w / m.w); }
+  /** Lets the camera see equally far past the top and bottom when the whole map is lower than the screen. */
+  private edges() { const m = this.map, c = this.cameras.main; if (!m) return; const over = Math.max(0, (c.height / c.zoom - m.h) / 2); c.setBounds(0, -over, m.w, m.h + over * 2); }
+  /** Is there another step that way, and does it change anything on this screen? */
+  canZoom(by: number) { const n = this.zoomStep + by; return !!this.map && n >= 0 && n < ZOOM.length && Math.abs(this.zoomAt(n) - this.zoomAt(this.zoomStep)) > 0.001; }
+  zoomBy(by: number) { if (this.locked || !this.canZoom(by)) return; this.zoomStep += by; pref('zoom', String(this.zoomStep)); this.zoomed = this.zoomAt(this.zoomStep); this.cameras.main.zoomTo(this.zoomed, 220, 'Sine.easeOut', true); this.hud.draw(); }
+  /** What lies past the painted map: its own edge mirrored, very soft, fading into the distance. */
+  private beyond(m: ZoneMap) {
+    const src = this.textures.get(m.bg).getSourceImage() as HTMLImageElement, H = 440;
+    for (const top of [true, false]) {
+      const key = `beyond_${m.bg}_${top}`; if (!this.textures.exists(key)) {
+        const c = canvas(96, 24), g = c.getContext('2d')!, k = src.height / m.h, far = this.zone === 'hill' ? '16,22,52' : this.zone === 'cave' ? '44,30,70' : '58,92,44'; g.imageSmoothingQuality = 'high'; g.save(); g.translate(0, 24); g.scale(1, -1); g.drawImage(src, 0, top ? 0 : src.height - 220 * k, src.width, 220 * k, 0, 0, 96, 24); g.restore();
+        const q = g.createLinearGradient(0, top ? 24 : 0, 0, top ? 0 : 24); q.addColorStop(0, `rgba(${far},.12)`); q.addColorStop(0.6, `rgba(${far},.8)`); q.addColorStop(1, `rgb(${far})`); g.fillStyle = q; g.fillRect(0, 0, 96, 24); this.textures.addCanvas(key, c)!.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+      this.add.image(0, top ? 1 : m.h - 1, key).setOrigin(0, top ? 1 : 0).setDisplaySize(m.w, H).setDepth(-11);
+    }
   }
   /** How far above Naru the camera looks. The farm looks lower, so the last row clears the seed bar; a spot looks higher, to show the fairy and its balloon. */
   private get eye() { return this.zone === 'farm' ? -45 : this.zone === 'river' ? 160 : isSpot(this.zone) ? 95 : 50; }
   screen(x: number, y: number) { const c = this.cameras.main, d = this.dpr(); return { x: ((x - c.worldView.x) * c.zoom) / d, y: ((y - c.worldView.y) * c.zoom) / d }; }
-  private close(x: number, y: number, k = 1.45) { if (!this.map) return; const c = this.cameras.main; c.stopFollow(); c.pan(x, y, 650, 'Sine.easeInOut'); c.zoomTo(this.zoomed * k, 650, 'Sine.easeInOut'); }
-  private open() { if (!this.map) return; const c = this.cameras.main; c.zoomTo(this.zoomed, 600, 'Sine.easeInOut'); this.time.delayedCall(610, () => c.startFollow(this.naru.sprite, false, 0.09, 0.09, 0, this.eye)); }
+  private close(x: number, y: number, k = 1.45) { if (!this.map) return; const c = this.cameras.main; c.stopFollow(); c.pan(x, y, 650, 'Sine.easeInOut'); c.zoomTo(this.zoomed * k, 650, 'Sine.easeInOut', true); }
+  private open() { if (!this.map) return; const c = this.cameras.main; c.zoomTo(this.zoomed, 600, 'Sine.easeInOut', true); this.time.delayedCall(610, () => c.startFollow(this.naru.sprite, false, 0.09, 0.09, 0, this.eye)); }
   /** Leaves for another zone. */
   travel(z: Place) { if (z === this.zone || this.leaving || !this.g.placeOpen(z)) return; if (this.zone === 'hill') this.g.dawn(); this.leaving = this.locked = true; sfx.door(); this.hud.hush(); const c = this.cameras.main; c.fadeOut(220, 60, 40, 30); c.once('camerafadeoutcomplete', () => this.scene.restart({ zone: z })); }
 
@@ -169,7 +203,7 @@ export class World extends Phaser.Scene {
     this.bedBack = this.add.image(0, 0, 'bed_rose_back').setOrigin(0.5, BED_Y()).setScale(BED()).setVisible(false); this.bedFront = this.add.image(0, 0, 'bed_rose_front').setOrigin(0.5, BED_Y()).setScale(BED()).setVisible(false);
     this.lamp = this.add.image(0, 0, 'lamp').setOrigin(0.4, 0.95).setScale(0.32).setVisible(false); this.lampGlow = this.add.image(0, 0, 'p_glow').setTint(0xffc060).setBlendMode('ADD').setVisible(false);
     this.ghost = this.add.container(BED_AT[0], BED_AT[1], [this.add.ellipse(0, 6, 190, 104).setStrokeStyle(5, 0xffffff, 0.95).setFillStyle(0xffffff, 0.22), this.add.image(0, 0, 'bed_rose_back').setOrigin(0.5, BED_Y()).setScale(BED()), this.add.image(0, 0, 'bed_rose_front').setOrigin(0.5, BED_Y()).setScale(BED())]).setVisible(false).setDepth(5000).setAlpha(0.85);
-    this.dusk = this.add.rectangle(0, 0, this.map!.w, this.map!.h, 0x6a68b4).setOrigin(0).setBlendMode('MULTIPLY').setDepth(9000).setAlpha(s.night ? 1 : 0);
+    this.dusk = this.add.rectangle(0, -PAST, this.map!.w, this.map!.h + PAST * 2, 0x6a68b4).setOrigin(0).setBlendMode('MULTIPLY').setDepth(9000).setAlpha(s.night ? 1 : 0);
     this.glows = [0, 1, 2].map(() => this.add.image(0, 0, 'p_glow').setTint(0xff9a40).setBlendMode('ADD').setDepth(9001).setAlpha(0));
     if (bed) { const m = this.pets.get('slime'); if (m) [m.x, m.y] = this.ground.near(bed[0] + 120, bed[1] + 60); [this.naru.x, this.naru.y] = this.ground.near(bed[0] - 60, bed[1] + 110); }
     this.thing({ x: HOUSE[0] - 20, y: HOUSE[1] - 20, w: 170, h: 200, stand: [HOUSE[0], HOUSE[1] + 6], on: () => this.g.free, go: () => { if (this.g.zoneOpen('home')) this.travel('home'); else this.hud.toast(['ส่งออเดอร์แรกก่อน แล้วบ้านจะเปิดให้เข้า', 'Deliver your first order to open the house']); } });
@@ -380,9 +414,9 @@ export class World extends Phaser.Scene {
   private setWeather(w: Weather) {
     const first = !this.weather, m = this.map!; this.weather = w; for (const o of this.sky) o.destroy(); this.sky = []; const keep = <T extends Phaser.GameObjects.GameObject>(o: T) => { this.sky.push(o); return o; }, area = (x: number, y: number, W: number, H: number) => ({ type: 'random' as const, source: new Phaser.Geom.Rectangle(x, y, W, H) as unknown as Phaser.Types.GameObjects.Particles.RandomZoneSource });
     if (this.zone === 'cave') { this.hud.draw(); return; } // no weather under ground
-    if (w === 'rain') { keep(this.add.rectangle(0, 0, m.w, m.h, 0x2f4f86, 0.17).setOrigin(0).setDepth(8950)); keep(this.add.particles(0, 0, 'drop', { lifespan: 620, frequency: 16, quantity: 4, speedY: 760, speedX: -90, angle: 0, rotate: 7, alpha: { start: 0.85, end: 0.2 }, scale: 0.8, emitZone: area(0, -260, m.w + 120, m.h) }).setDepth(8960)); }
+    if (w === 'rain') { keep(this.add.rectangle(0, -PAST, m.w, m.h + PAST * 2, 0x2f4f86, 0.17).setOrigin(0).setDepth(8950)); keep(this.add.particles(0, 0, 'drop', { lifespan: 620, frequency: 16, quantity: 4, speedY: 760, speedX: -90, angle: 0, rotate: 7, alpha: { start: 0.85, end: 0.2 }, scale: 0.8, emitZone: area(0, -260, m.w + 120, m.h) }).setDepth(8960)); }
     if (w === 'wind') keep(this.add.particles(0, 0, 'leaf', { lifespan: 4200, frequency: 150, speedX: { min: 260, max: 430 }, speedY: { min: -20, max: 60 }, rotate: { start: 0, end: 720 }, scale: { min: 0.5, max: 0.95 }, alpha: { start: 1, end: 0.6 }, emitZone: area(-200, 0, m.w * 0.8, m.h) }).setDepth(8960));
-    if (w === 'mist') { keep(this.add.rectangle(0, 0, m.w, m.h, 0xe6eef6, 0.2).setOrigin(0).setDepth(8950)); const cloud = this.textures.exists('mist'); for (let i = 0; i < 9; i++) { const f = keep(cloud ? this.add.image((i / 8) * m.w, Phaser.Math.Between(60, m.h - 40), 'mist').setScale(1.9, 1.5).setAlpha(0.6).setFlipX(i % 2 > 0).setDepth(8960) : this.add.image((i / 8) * m.w, Phaser.Math.Between(60, m.h - 40), 'p_glow').setTint(0xf4f8ff).setScale(7, 2.6).setAlpha(0.5).setDepth(8960)); this.tweens.add({ targets: f, x: f.x + 190, alpha: 0.25, yoyo: true, repeat: -1, duration: 5200 + i * 500, ease: 'Sine.easeInOut' }); } }
+    if (w === 'mist') { keep(this.add.rectangle(0, -PAST, m.w, m.h + PAST * 2, 0xe6eef6, 0.2).setOrigin(0).setDepth(8950)); const cloud = this.textures.exists('mist'); for (let i = 0; i < 9; i++) { const f = keep(cloud ? this.add.image((i / 8) * m.w, Phaser.Math.Between(60, m.h - 40), 'mist').setScale(1.9, 1.5).setAlpha(0.6).setFlipX(i % 2 > 0).setDepth(8960) : this.add.image((i / 8) * m.w, Phaser.Math.Between(60, m.h - 40), 'p_glow').setTint(0xf4f8ff).setScale(7, 2.6).setAlpha(0.5).setDepth(8960)); this.tweens.add({ targets: f, x: f.x + 190, alpha: 0.25, yoyo: true, repeat: -1, duration: 5200 + i * 500, ease: 'Sine.easeInOut' }); } }
     if (!first) this.hud.toast([`อากาศเปลี่ยน: ${tr(WEATHER[w])}`, `The weather turns: ${tr(WEATHER[w])}`]); this.hud.draw();
   }
 
@@ -394,7 +428,7 @@ export class World extends Phaser.Scene {
     if (this.editing) { if (this.edit) { this.dragging = true; this.editTo(x, y); } else { const i = this.pickFurn(x, y); if (i >= 0) { this.hold(s.room.items[i], i); this.dragging = this.press.fresh = true; } } return; }
     if (s.step === 'placeBed') return this.placeBed(x, y);
     if (this.gift && Math.hypot(x - this.gift.img.x, y - this.gift.img.y) < 50) return this.goGift();
-    for (const [q, c] of this.asks) if (Math.abs(x - c.x) < 44 && y > c.y - 48 && y < c.y + 4) return this.goAsk(q);
+    for (const [q, c] of this.asks) if (Math.abs(x - c.x) < 44 * c.scale && y > c.y - 48 * c.scale && y < c.y + 4) return this.goAsk(q);
     const pet = [...this.pets.values()].sort((a, b) => b.y - a.y).find((m) => Math.abs(x - m.x) < Math.max(38, m.half * 0.85) && y < m.y + 14 && y > m.y - m.h - 10); if (pet) { if (this.g.free) this.grab = { m: pet, x: p.x, y: p.y }; else this.goPet(pet); return; }
     if (this.fairy?.hit(x, y)) return this.goFairy();
     const f = this.folk.find((q) => Math.abs(x - q.p.x) < 36 && y < q.p.y + 10 && y > q.p.y - q.p.h); if (f) return this.goFolk(f);
@@ -453,11 +487,12 @@ export class World extends Phaser.Scene {
     this.frames.n++; this.frames.t += ms; if (this.frames.n > 60) this.frames.worst = Math.max(this.frames.worst, ms);
     const kx = play ? +(k.D.isDown || k.RIGHT.isDown) - +(k.A.isDown || k.LEFT.isDown) : 0, ky = play ? +(k.S.isDown || k.DOWN.isDown) - +(k.W.isDown || k.UP.isDown) : 0; if (kx || ky) this.chores = [];
     if (!this.hud.modal) this.naru.update(dt, kx, ky); this.trailAt.set(this.naru.x + Phaser.Math.Between(-28, 28), this.naru.y - Phaser.Math.Between(0, 90)); this.trail.setDepth(this.naru.y - 0.5);
+    this.edges(); const px = this.dpr() / this.cameras.main.zoom; // one screen pixel in world units: the arrow keeps its size at every zoom
     // near a fairy the camera shows both, also on a phone
     if (this.fairy) { const f = this.fairy, far = Math.hypot(f.x - this.naru.x, f.y - this.naru.y), o = this.cameras.main.followOffset; f.update(dt, far); o.x += ((far < 340 ? (this.naru.x - f.x) / 2 : 0) - o.x) * Math.min(1, dt * 2.5); } this.heartWait -= dt; const now = Date.now(), tick = (this.second -= dt) <= 0; if (tick) { this.second = 1; this.hud.tick(); if (g.free && this.map && g.weather !== this.weather) this.setWeather(g.weather); }
     this.input.manager.canvas.style.cursor = this.grab?.m.held || (this.edit && this.dragging) ? 'grabbing' : this.editing ? 'grab' : '';
     for (const [p, m] of this.pets) { m.update(dt); if (!g.free || !play || m.busy || m.held || m.stay || m.rest > 0) continue; if (p === s.pal && Math.hypot(m.x - this.naru.x, m.y - this.naru.y) > 190) this.come(m); else if (p !== s.pal && Math.random() < dt * 0.12) { const [x, y] = this.ground.near(m.x + Phaser.Math.Between(-120, 120), m.y + Phaser.Math.Between(-60, 60)), [ox, oy] = this.offPlots(x, y); this.lead(m, ox, oy); } }
-    for (const [p, c] of this.asks) { const m = this.pets.get(p)!; c.setPosition(m.x, m.y - m.h - (m.held ? 46 : 12) + Math.sin(time / 380) * 3); }
+    for (const [p, c] of this.asks) { const m = this.pets.get(p)!; c.setScale(Math.max(1, Math.min(1.4, 0.9 * px))).setPosition(m.x, m.y - m.h - (m.held ? 46 : 12) + Math.sin(time / 380) * 3); }
     for (const f of this.folk) { f.p.update(dt); f.wait -= dt; f.talk -= dt; if (f.wait <= 0 && !f.p.moving && !this.editing) { f.wait = 2 + Math.random() * 5; f.p.walkTo(...this.wander(), 8); } if (f.talk <= 0) { f.talk = 6 + Math.random() * 9; f.p.emote(pick(REPLIES)); } }
     for (const a of this.animals) { a.t -= dt; const d = Math.hypot(a.tx - a.img.x, a.ty - a.img.y); if (a.t <= 0) { const [px, py, pw, ph] = PEN; a.t = 2 + Math.random() * 5; a.tx = Phaser.Math.Between(px + 30, px + pw - 30); a.ty = Phaser.Math.Between(py + 40, py + ph - 14); } if (d > 3) { a.img.x += ((a.tx - a.img.x) / d) * 60 * dt; a.img.y += ((a.ty - a.img.y) / d) * 60 * dt; a.img.setFlipX(a.tx < a.img.x); } a.img.setTexture(`cr_${a.c}_${d > 3 ? [0, 2, 0, 3][Math.floor(time / 130) % 4] : a.t % 3 < 0.7 ? 1 : 0}`).setDepth(a.img.y).setAngle(0); }
     if (g.free) {
@@ -471,14 +506,14 @@ export class World extends Phaser.Scene {
       const left = p && st < 2 ? hms(p.ripe - now) : ''; if (q.clock.text !== left) q.clock.setText(left);
       if (st === 2) q.crop.setAngle(Math.sin(time / 260 + i) * 4); else q.crop.setAngle(0);
     });
-    const t = this.target(), v = this.cameras.main.worldView, bob = Math.sin(time / 170) * 6; this.arrow.setVisible(!!t && !this.hud.modal);
-    if (t) { const x = Phaser.Math.Clamp(t.x, v.x + 46, v.right - 46), y = Phaser.Math.Clamp(t.y, v.y + (this.fairy ? 125 : 40), v.bottom - 110); this.arrow.setPosition(x, y + bob).setRotation(Math.abs(x - t.x) + Math.abs(y - t.y) > 30 ? Math.atan2(t.y - y, t.x - x) : Math.PI / 2); }
+    const t = this.target(), v = this.cameras.main.worldView, bob = Math.sin(time / 170) * 6 * px; this.arrow.setVisible(!!t && !this.hud.modal).setScale(px * (0.4 + Math.sin(time / 170) * 0.02));
+    if (t) { const x = Phaser.Math.Clamp(t.x, v.x + 46 * px, v.right - 88 * px), y = Phaser.Math.Clamp(t.y - 34 * px + 20, v.y + (this.fairy ? 125 : 40) * px, v.bottom - 110 * px); this.arrow.setPosition(x, y + bob).setRotation(Math.abs(x - t.x) + Math.abs(y - t.y) > 30 + 34 * px ? Math.atan2(t.y - y, t.x - x) : Math.PI / 2); }
     this.nodes.forEach((n) => n.glow.setAlpha(0.55 + Math.sin(time / 260) * 0.25)); this.gift?.img.setAngle(Math.sin(time / 240) * 8);
     if ((this.shine -= dt) <= 0) { this.shine = 0.45; if (Object.values(s.worn).some((p) => s.stars[p!] === 3)) this.stars.setParticleTint(0xffe27a).emitParticleAt(this.naru.x + Phaser.Math.Between(-30, 30), this.naru.y - Phaser.Math.Between(20, 110), 1); }
     if (this.zone === 'camp') { const night = this.dusk.alpha, fl = 1 + Math.sin(time / 90) * 0.05, m = this.pets.get('slime'); this.lampGlow!.setScale((1.3 + night * 2.6) * fl).setAlpha(0.6 - night * 0.18); const at: Pt[] = [m ? [m.x, m.y - 45] : [0, 0], [this.naru.x, this.naru.y - 60], s.bed?.at ?? [0, 0]], on = [!!m && s.pets.slime.evo, true, !!s.bed?.fire]; this.glows.forEach((q, i) => q.setPosition(...at[i]).setScale(1.9 * fl).setAlpha(on[i] ? night * 0.24 : 0)); }
     if (this.edit && this.cursor) this.cursor.y = this.cursor.getData('y') - (this.dragging ? 20 : 11 + Math.sin(time / 170) * 5);
     if (this.placed && (this.placed.t -= dt) <= 0) this.placed = null;
     const tag = this.edit ?? this.placed; if (tag) { const [x, y] = this.over(tag.p), q = this.screen(x, y); this.hud.tag(!this.edit ? 'placed' : !this.editFits() ? 'blocked' : this.dragging ? 'held' : 'loose', q.x, q.y); } else this.hud.tag(null);
-    const who = this.hud.speaker && this.pets.get(this.hud.speaker); if (who) { const p = this.screen(who.x, who.y - who.h - (this.asks.has(who.id) ? 62 : 8)); this.hud.follow(p.x, p.y); }
+    const who = this.hud.speaker && this.pets.get(this.hud.speaker); if (who) { const p = this.screen(who.x, who.y - who.h - (this.arrow.visible && Math.abs(this.arrow.x - who.x) < 60 * px ? 20 + 78 * px : this.asks.has(who.id) ? 62 : 8)); this.hud.follow(p.x, p.y); }
   }
 }

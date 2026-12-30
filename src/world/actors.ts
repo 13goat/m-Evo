@@ -67,9 +67,10 @@ export class Person {
 /** Painted faces for the emoji, by name in the atlas. */
 export const EMOTE: Record<string, string> = { '😊': 'smile', '😄': 'grin', '😆': 'laugh', '😂': 'joy', '🥰': 'loving', '😍': 'eyes', '😮': 'wow', '👋': 'wave', '👍': 'thumb', '👏': 'clap', '🫶': 'hands', '❤️': 'heart', '✨': 'sparkles', '⭐': 'star', '🎉': 'party', '🌸': 'blossom', '🍓': 'berry', '🥕': 'carrot', '🎵': 'music' };
 export type Mood = 'open' | 'sleep' | 'happy';
+/** `s` is the size before and after evolving. Every pet stays well below Naru, who is 124 tall, so it hides neither the player nor the ground. */
 const ART: Record<PetId, { key?: string; w: number; h: number; ox: number; s: [number, number] }> = {
-  slime: { w: 300, h: 179, ox: 0.483, s: [0.42, 0.5] }, mandro: { key: 'm_mandro', w: 232, h: 300, ox: 0.5, s: [0.25, 0.34] },
-  purr: { key: 'm_purrpost', w: 239, h: 300, ox: 0.47, s: [0.28, 0.37] }, loto: { key: 'm_lotopus', w: 283, h: 300, ox: 0.5, s: [0.24, 0.33] },
+  slime: { w: 300, h: 179, ox: 0.483, s: [0.31, 0.36] }, mandro: { key: 'm_mandro', w: 232, h: 300, ox: 0.5, s: [0.185, 0.24] },
+  purr: { key: 'm_purrpost', w: 239, h: 300, ox: 0.47, s: [0.2, 0.26] }, loto: { key: 'm_lotopus', w: 283, h: 300, ox: 0.5, s: [0.18, 0.235] },
 };
 /** Makes the painted sheets of a pet available to the scene: 4 standing, 4 walking, 2 asleep, 2 cheering. */
 export function petTextures(scene: Scene) { for (const p of ['mandro', 'purr', 'loto', 'slime'] as const) for (const k of [`pet_${p}`, `pet_${p}_evo`]) { const m = sheet(k); if (m && !scene.textures.exists(k)) scene.textures.addSpriteSheet(k, m, { frameWidth: PET_SHEET[k][0], frameHeight: PET_SHEET[k][1] }); } }
@@ -81,10 +82,10 @@ export class PetActor {
   /** Painted sheets face right and have their own evolved look; the older single pictures face left. */ private readonly rich: boolean;
   constructor(scene: Scene, readonly id: PetId, public x: number, public y: number, evo: boolean) {
     this.rich = scene.textures.exists('pet_' + id);
-    const a = ART[id]; this.shadow = scene.add.ellipse(x, y, 74, 24, 0x3c4614, 0.32);
+    const a = ART[id]; this.shadow = scene.add.ellipse(x, y, 55, 18, 0x3c4614, 0.32);
     this.sprite = scene.add.image(x, y, this.rich ? 'pet_' + id : a.key ?? 'slime1_open').setOrigin(a.ox, 0.97);
     this.wreath = a.key && !this.rich ? scene.add.image(x, y, 'wreath_' + id).setVisible(false) : null;
-    this.flames = scene.add.particles(0, 0, id === 'slime' ? 'p_flame' : 'p_star', { lifespan: 650, frequency: id === 'slime' ? 70 : 380, tint: id === 'slime' ? 0xffffff : Phaser.Display.Color.HexStringToColor(PETS[id].color).color, scale: { start: 0.34, end: 0.05 }, alpha: { start: 0.95, end: 0 }, speedY: { min: -70, max: -35 }, speedX: { min: -8, max: 8 }, emitting: false }).startFollow(this.tip);
+    this.flames = scene.add.particles(0, 0, id === 'slime' ? 'p_flame' : 'p_star', { lifespan: 650, frequency: id === 'slime' ? 70 : 380, tint: id === 'slime' ? 0xffffff : Phaser.Display.Color.HexStringToColor(PETS[id].color).color, scale: { start: 0.25, end: 0.04 }, alpha: { start: 0.95, end: 0 }, speedY: { min: -70, max: -35 }, speedX: { min: -8, max: 8 }, emitting: false }).startFollow(this.tip);
     if (evo) this.setStage(2);
   }
   setStage(s: 1 | 2) { this.stage = s; this.flames.emitting = s === 2; this.wreath?.setVisible(s === 2); }
