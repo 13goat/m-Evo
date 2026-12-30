@@ -5,7 +5,7 @@ import { getLang, setLang, t as tr, type L } from '../data/lang';
 import { PET_IDS, PETS, type PetId } from '../data/pets';
 import { hms } from '../data/time';
 import { WEATHER, weatherLeft, type Weather } from '../data/weather';
-import { CRITTERS, habitat, SPOT_IDS, SPOTS, ZONES, type CritterId, type SpotId, type Zone } from '../data/places';
+import { CRITTERS, FAIRIES, habitat, SPOT_IDS, SPOTS, ZONES, type CritterId, type SpotId, type Zone } from '../data/places';
 import { RECIPE, RECIPES, type Recipe, type Tab } from '../data/recipes';
 import { cozy } from '../systems/room';
 import { COZY_STEPS, fresh, type Game, type News, type Offer, type Way } from '../systems/game';
@@ -290,12 +290,12 @@ export class Hud {
     this.track = p; this.trackItem = item; if (!$('sheet').hidden) { this.onClose = null; this.close(); } const w = this.way(), W = this.world; if (!w || this.modal) return; this.draw();
     const zone: Zone | null = w.do === 'pick' ? w.zone : w.do === 'plant' || w.do === 'harvest' || w.do === 'wait' ? 'farm' : w.do === 'gift' && !W.pets.has(w.pet) ? 'camp' : null; if ('crop' in w) W.seed = w.crop;
     if (zone && zone !== W.zone) { W.travel(zone); return; }
-    if (w.do === 'deliver') W.run({ do: 'give', pet: p }); else if (w.do === 'craft') this.openCraft(w.id); else if (w.do === 'trip') this.openMap(); else { const q = W.guide(); if (q) q.go(); this.explain(w); }
+    if (w.do === 'deliver') W.run({ do: 'give', pet: p }); else if (w.do === 'craft') this.openCraft(w.id); else if (w.do === 'trip' && w.spot !== W.zone) this.goSpot(w.spot); else { const q = W.guide(); if (q) q.go(); this.explain(w); }
   }
   private explain(w: Way) {
     if (w.do === 'wait') this.toast([`${tr(ITEMS[w.item].name)}จะโตในอีก ${this.time(w.ripe - this.g.now())}`, `${tr(ITEMS[w.item].name)} ready in ${this.time(w.ripe - this.g.now())}`]);
     else if (w.do === 'gift') this.toast([`${tr(PETS[w.pet].name)} จะวาง${tr(ITEMS[w.item].name)}ไว้ข้างตัวเป็นระยะ รอสักครู่`, `${tr(PETS[w.pet].name)} leaves ${tr(ITEMS[w.item].name)} nearby from time to time`]);
-    else if (w.do === 'plant' && !this.world.guide()) this.toast(['แปลงเต็มอยู่ รอเก็บเกี่ยวก่อน', 'Every plot is busy. Harvest first']); else this.toast(this.stepText(w));
+    else if (w.do === 'trip' && w.spot === this.world.zone) this.toast([`แตะ${tr(FAIRIES[w.spot].name)}เพื่อเล่นเก็บ${tr(ITEMS[w.item].name)}`, `Tap the ${tr(FAIRIES[w.spot].name)} to play for ${tr(ITEMS[w.item].name)}`]); else if (w.do === 'plant' && !this.world.guide()) this.toast(['แปลงเต็มอยู่ รอเก็บเกี่ยวก่อน', 'Every plot is busy. Harvest first']); else this.toast(this.stepText(w));
   }
   /** Called when a zone has opened, so the guide can say what to do here. */
   arrived() { const w = this.way(); if (w && w.do !== 'deliver') setTimeout(() => { if (!this.modal) this.explain(w); }, 500); }
@@ -324,22 +324,29 @@ export class Hud {
     this.open(T.map, () => {
       const g = this.g, s = this.s, way = this.way(), box = h('div', 'world'); box.style.backgroundImage = `url(${mapUrl()})`; const pin = (at: [number, number], name: L, ic: Node, ok: boolean, n: number, cls: string, go: () => void) => { const b = btn(`pin ${cls}${ok ? '' : ' shut'}`, [ok ? ic : icon('lock'), h('span', '', tr(name)), ok ? null : h('small', '', tr([`อีก ${n - s.orders} ออเดอร์`, `${n - s.orders} more orders`]))], () => (ok ? go() : this.toast([`ส่งออเดอร์อีก ${n - s.orders} ครั้งเพื่อเปิด`, `Deliver ${n - s.orders} more orders to open this`]))); b.style.left = at[0] + '%'; b.style.top = at[1] + '%'; box.append(b); };
       for (const [z, q] of Object.entries(ZONES) as [Zone, (typeof ZONES)[Zone]][]) pin(q.map, q.name, icon({ camp: 'paw', farm: 'sprout', home: 'hammer', market: 'coin' }[z]), g.zoneOpen(z), q.at, z === this.world.zone ? 'zone now' : 'zone', () => { if (z === this.world.zone) this.toast(T.here); else { this.close(); this.world.travel(z); } });
-      for (const k of SPOT_IDS) pin(SPOTS[k].map, SPOTS[k].name, icon(SPOTS[k].loot[0][0]), g.spotOpen(k), SPOTS[k].at, 'spot' + (way?.do === 'trip' && way.spot === k ? ' aim' : ''), () => this.openSpot(k));
+      for (const k of SPOT_IDS) pin(SPOTS[k].map, SPOTS[k].name, icon(SPOTS[k].loot[0][0]), g.spotOpen(k), SPOTS[k].at, 'spot' + (k === this.world.zone ? ' now' : '') + (way?.do === 'trip' && way.spot === k ? ' aim' : ''), () => { if (k === this.world.zone) this.toast(T.here); else { this.close(); this.goSpot(k); } });
       for (const k of SPOT_IDS) { const r = SPOTS[k].rare.find(([w]) => w === g.weather); if (r && g.spotOpen(k) && !s.critters[r[1]]) { const e = icon('w_' + r[0], 'here'); e.title = tr(['มี Monster เฉพาะอากาศนี้', 'A weather visitor is here']); e.style.left = SPOTS[k].map[0] + '%'; e.style.top = SPOTS[k].map[1] + '%'; box.append(e); } }
       const pan = h('div', 'pan', box); pan.onscroll = () => { at = pan.scrollLeft; }; requestAnimationFrame(() => { const p = pan.querySelector<HTMLElement>('.pin.aim') ?? pan.querySelector<HTMLElement>('.pin.now'); pan.scrollLeft = at ?? (p ? p.offsetLeft - pan.clientWidth / 2 : 0); });
       return [way?.do === 'trip' ? h('p', 'hint next', tr(['แตะจุดที่กะพริบ: ', 'Tap the glowing place: ']) + tr(this.stepText(way))) : null, h('p', 'hint slide', tr(['เลื่อนแผนที่ไปทางซ้ายหรือขวาได้', 'Slide the map left or right'])), h('div', 'mapbox', pan, h('div', 'chip', icon('w_' + g.weather), tr(WEATHER[g.weather])))];
     }, 'full');
   }
-  private openSpot(k: SpotId) { const S = SPOTS[k]; this.open(S.name, () => [h('div', 'center', h('p', '', tr(S.about)), h('div', 'need', ...S.loot.map(([i]) => h('div', '', icon(i), tr(ITEMS[i].name)))), h('div', 'grid', ...[...S.critters.map((c) => [null, c] as [Weather | null, CritterId]), ...S.rare].map(([w, c]) => h('div', 'tile' + (this.s.critters[c] ? '' : ' shade') + (w && w === this.g.weather ? ' can' : ''), pic(critterUrl(c)), h('small', '', this.s.critters[c] ? tr(CRITTERS[c]) : '???'), w ? icon('w_' + w, 'tag') : null))), h('p', 'hint', tr([`ตอนนี้: ${tr(WEATHER[this.g.weather])} ตัวที่มีไอคอนอากาศจะออกมาเฉพาะอากาศนั้น`, `Now: ${tr(WEATHER[this.g.weather])}. Those with a weather icon only come out in that weather`])), h('div', 'row', btn('go', tr(T.explore), () => this.trip(k)), btn('alt', tr(T.back), () => { this.close(); this.openMap(); })))]); }
+  /** Off to a spot. The moonlit hill only opens at night, so by day the player may rest until dusk first. */
+  goSpot(k: SpotId) {
+    if (this.g.placeOpen(k)) { this.world.travel(k); return; } if (!this.g.spotOpen(k)) return;
+    this.open(SPOTS[k].name, () => [h('div', 'center', icon('moon', 'big'), h('p', '', tr(['ที่นี่มาได้เฉพาะกลางคืน พักรอจนค่ำแล้วไปเลยไหม', 'This place only opens at night. Rest until dusk and go?'])), h('div', 'row', btn('go', tr(['พักจนค่ำแล้วไป', 'Rest, then go']), () => { this.g.dusk(); this.close(); this.world.travel(k); }), btn('alt', tr(T.back), () => { this.close(); this.openMap(); })))]);
+  }
+  /** After a trip: stay with the fairy if Naru is standing there. */
+  private leaveSpot(k: SpotId) { this.close(); if (!this.modal && this.world.zone !== k) this.openMap(); }
+  openSpot(k: SpotId) { if (this.blocked()) return; const S = SPOTS[k]; this.open(FAIRIES[k].name, () => [h('div', 'center', h('p', '', tr(S.about)), h('div', 'need', ...S.loot.map(([i]) => h('div', '', icon(i), tr(ITEMS[i].name)))), h('div', 'grid', ...[...S.critters.map((c) => [null, c] as [Weather | null, CritterId]), ...S.rare].map(([w, c]) => h('div', 'tile' + (this.s.critters[c] ? '' : ' shade') + (w && w === this.g.weather ? ' can' : ''), pic(critterUrl(c)), h('small', '', this.s.critters[c] ? tr(CRITTERS[c]) : '???'), w ? icon('w_' + w, 'tag') : null))), h('p', 'hint', tr([`ตอนนี้: ${tr(WEATHER[this.g.weather])} ตัวที่มีไอคอนอากาศจะออกมาเฉพาะอากาศนั้น`, `Now: ${tr(WEATHER[this.g.weather])}. Those with a weather icon only come out in that weather`])), h('div', 'row', btn('go', tr(['เล่นมินิเกม', 'Play']), () => this.trip(k)), btn('alt', tr(T.back), () => this.leaveSpot(k))))]); }
   private miniOn() { this.onClose = null; this.page = null; $('sheet').hidden = true; $('mini').hidden = false; this.draw(); }
   private miniOff() { this.mini.stop(); $('mini').hidden = true; this.unfocus(); }
   private trip(k: SpotId) { const sky = this.g.weather; this.miniOn(); this.mini.explore(k, tr(T.take), (st) => { this.miniOff(); const r = this.g.explore(k, st, sky); if (r) this.tripEnd(k, r.loot, r.critter); }); $('mView').focus({ preventScroll: true }); }
   private tripEnd(k: SpotId, loot: Bag, c: CritterId | null) {
     let doubled = false; sfx.pick(); this.open(SPOTS[k].name, () => [h('div', 'center', h('p', '', tr(['ได้ของกลับมา', 'You brought home'])), need(doubled ? (Object.fromEntries(Object.entries(loot).map(([i, n]) => [i, n! * 2])) as Bag) : loot), c ? h('div', 'rustle', pic(critterUrl(c), this.s.critters[c] ? 'big' : 'big dark'), h('p', '', tr(T.rustle))) : null,
-      h('div', 'row', c ? btn('go', tr(T.meet), () => this.critter(k, c)) : btn('go', tr(['สำรวจอีกครั้ง', 'Explore again']), () => this.trip(k)), doubled ? null : btn('alt ad', tr(T.double), async () => { if (await this.platform.rewardedAd(tr(T.double))) { doubled = true; this.g.double(loot); sfx.coin(); } }), btn('alt', tr(c ? T.letgo : T.back), () => { this.close(); if (!this.modal) this.openMap(); })))]);
+      h('div', 'row', c ? btn('go', tr(T.meet), () => this.critter(k, c)) : btn('go', tr(['เล่นอีกครั้ง', 'Play again']), () => this.trip(k)), doubled ? null : btn('alt ad', tr(T.double), async () => { if (await this.platform.rewardedAd(tr(T.double))) { doubled = true; this.g.double(loot); sfx.coin(); } }), btn('alt', tr(c ? T.letgo : T.back), () => this.leaveSpot(k))))]);
   }
   private critter(k: SpotId, c: CritterId) {
-    this.miniOn(); this.mini.endLine = ''; this.mini.meet(c, k, this.s.critters[c] ? tr(CRITTERS[c]) : '???', tr(T.nice), (caught) => { this.miniOff(); if (!caught) { this.openMap(); return; } const r = this.g.befriend(c); sfx.love(); this.open(CRITTERS[c], () => [h('div', 'center', pic(critterUrl(c), 'big'), h('p', '', tr(r.first ? ['เพื่อนใหม่! ไปเจอกันได้ที่คอกในฟาร์ม', 'A new friend! Meet it in the pen on your farm'] : ['ดีใจที่ได้เจอกันอีก', 'Good to see you again'])), h('div', 'pay', icon('coin'), `+${r.coins}`), h('div', 'row', btn('go', tr(T.explore), () => this.trip(k)), btn('alt', tr(T.back), () => { this.close(); if (!this.modal) this.openMap(); })))]); });
+    this.miniOn(); this.mini.endLine = ''; this.mini.meet(c, k, this.s.critters[c] ? tr(CRITTERS[c]) : '???', tr(T.nice), (caught) => { this.miniOff(); if (!caught) { this.leaveSpot(k); return; } const r = this.g.befriend(c); sfx.love(); this.open(CRITTERS[c], () => [h('div', 'center', pic(critterUrl(c), 'big'), h('p', '', tr(r.first ? ['เพื่อนใหม่! ไปเจอกันได้ที่คอกในฟาร์ม', 'A new friend! Meet it in the pen on your farm'] : ['ดีใจที่ได้เจอกันอีก', 'Good to see you again'])), h('div', 'pay', icon('coin'), `+${r.coins}`), h('div', 'row', btn('go', tr(['เล่นมินิเกม', 'Play']), () => this.trip(k)), btn('alt', tr(T.back), () => this.leaveSpot(k))))]); });
     this.mini.endLine = tr(['ได้เจอกันแล้ว', 'You met']); $('mView').focus({ preventScroll: true });
   }
 

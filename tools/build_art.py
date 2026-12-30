@@ -184,7 +184,20 @@ def scenes():
     for s in ('wall', 'floor'): load(f'room_{s}').convert('RGB').resize((640, 640), Image.LANCZOS).save(OUT / f'room_{s}.webp', quality=82, method=6)
 
 
+# ---- walking maps, fairies and their trails (Design/prototype-art-v0.6 and v0.7)
+def explore():
+    for s in ('meadow', 'forest', 'river', 'cave', 'hill'): load(f'map_{s}').convert('RGB').save(OUT / f'map_{s}.webp', quality=82, method=6)
+    sheet = Image.new('RGBA', (780, 1300))
+    for r, n in enumerate(('flower', 'mermaid', 'miner', 'moth', 'mushroom')):
+        f = cells(f'fairy_{n}', 2, 2)[:3]; b = [solid(i) for i in f]; x0, y0, x1, y1 = min(q[0] for q in b), min(q[1] for q in b), max(q[2] for q in b), max(q[3] for q in b); k = min(256 / (x1 - x0), 240 / (y1 - y0))
+        for c, im in enumerate(f): p = size(im.crop((x0, y0, x1, y1)), (x1 - x0) * k, (y1 - y0) * k); sheet.paste(p, (c * 260 + (260 - p.width) // 2, r * 260 + (260 - p.height) // 2))
+    sheet.save(OUT / 'fairies.webp', quality=90, method=6)
+    fx = Image.new('RGBA', (384, 64))
+    for i, im in enumerate(cells('fairy_fx', 3, 2)): fx.paste(fit(im, 64, 64, 2), (i * 64, 0))
+    fx.save(OUT / 'fairy_fx.webp', quality=90, method=6)
+
+
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    for f in (icons, critters, pets, furniture, crops, props, pieces, extras, scenes): f()
+    for f in (icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore): f()
     (APP / 'src/data/atlas.json').write_text(json.dumps({'at': ATLAS, 'meta': META}, separators=(',', ':')) + '\n')

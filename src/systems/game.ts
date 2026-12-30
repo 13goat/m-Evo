@@ -3,7 +3,7 @@ import { FURN, FURN_IDS, type FurnId } from '../data/furniture';
 import { CROP_IDS, CROPS, ITEM_IDS, ITEMS, WATER_CUT, type Bag, type CropId, type ItemId } from '../data/items';
 import type { L } from '../data/lang';
 import { PET_IDS, PETS, type PetId } from '../data/pets';
-import { CRITTER_IDS, PLOTS, reach, ROOM, SPOT_IDS, SPOTS, ZONES, type CritterId, type SpotId, type Zone } from '../data/places';
+import { CRITTER_IDS, isSpot, PLOTS, reach, ROOM, SPOT_IDS, SPOTS, ZONES, type CritterId, type Place, type SpotId, type Zone } from '../data/places';
 import { RECIPE, RECIPES, type Kind, type Recipe } from '../data/recipes';
 import { weatherAt, type Weather } from '../data/weather';
 import { nextLevel, type Stars } from './mini';
@@ -85,6 +85,8 @@ export class Game {
   // ---- what is open
   petHere(p: PetId) { return p === 'slime' || (this.free && this.s.orders >= PETS[p].at); }
   zoneOpen(z: Zone) { return z === 'camp' || (this.free && this.s.orders >= ZONES[z].at); }
+  /** Can Naru walk there right now? */
+  placeOpen(p: Place) { return isSpot(p) ? this.spotOpen(p) && (p !== 'hill' || this.s.night) : this.zoneOpen(p); }
   spotOpen(k: SpotId) { return this.free && this.s.orders >= SPOTS[k].at; }
   get plotCount() { return reach(PLOTS, this.s.orders); }
   get roomSize() { return reach(ROOM, this.s.orders); }
@@ -146,6 +148,9 @@ export class Game {
   }
   private open() { this.fillOrders(); this.s.giftAt = this.now() + GIFT_EVERY; this.to('free'); }
   recolorBed(dye: BedDye) { if (!this.s.bed || !this.free) return false; this.s.bed.dye = dye; this.changed(null); return true; }
+  /** The moonlit hill only opens at night. Anyone may rest until dusk; without a lamp to switch, morning comes when Naru leaves the hill. */
+  dusk() { if (!this.free || this.s.night) return false; this.s.night = true; this.changed(null); return true; }
+  dawn() { if (this.s.lamp || !this.s.night) return false; this.s.night = false; this.changed(null); return true; }
   toggleNight() { if (!this.s.lamp) return false; this.s.night = !this.s.night; this.changed(null); return true; }
 
   // ---- farm

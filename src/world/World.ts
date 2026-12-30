@@ -6,7 +6,7 @@ import { WEATHER, type Weather } from '../data/weather';
 import { CROPS, PAINTED_CROP, type CropId, type ItemId } from '../data/items';
 import { t as tr } from '../data/lang';
 import { PET_IDS, PETS, type PetId } from '../data/pets';
-import { CRITTER_IDS, type CritterId, type Zone } from '../data/places';
+import { CRITTER_IDS, FAIRIES, isSpot, type CritterId, type Place } from '../data/places';
 import { PIECE_IDS, SETS, setOf, SLOTS, slotOf, type PieceId, type Worn } from '../data/costume';
 import { Ground, type Pt } from '../systems/walk';
 import { clampTo, fits, size, turn, type Placed } from '../systems/room';
@@ -16,8 +16,8 @@ import { drawCrop, drawIcon, DRAWN, oldFile, PAINTED } from '../draw/icons';
 import { drawCritter } from '../draw/critter';
 import { drawFurn, drawRoom, HH, HW, HZ, iso, unIso } from '../draw/iso';
 import { canvas, dark, flower, oval, type Ctx } from '../draw/pen';
-import { EMOTE, Person, PetActor, petTextures } from './actors';
-import { bedArt, has, put, putBalloon, putMid, sheet } from '../draw/art';
+import { EMOTE, Fairy, Person, PetActor, petTextures } from './actors';
+import { bedArt, FAIRY_CELL, has, put, putBalloon, putMid, sheet } from '../draw/art';
 import type { Look } from '../draw/doll';
 import { sfx } from '../audio';
 
@@ -39,7 +39,7 @@ export interface Edit { p: Placed; index: number }
 
 /** Draws whichever zone Naru is in and turns taps into rules. Rebuilt from the saved state every time a zone is entered. */
 export class World extends Phaser.Scene {
-  zone: Zone = 'camp'; naru!: Person; pets = new Map<PetId, PetActor>(); folk: { p: Person; wait: number; talk: number }[] = [];
+  zone: Place = 'camp'; naru!: Person; pets = new Map<PetId, PetActor>(); folk: { p: Person; wait: number; talk: number }[] = [];
   /** Input is ignored while a short scripted moment plays. */
   locked = false; edit: Edit | null = null; editing = false; seed: CropId = 'carrot';
   private ground!: Ground; private map: ZoneMap | null = null; private things: Thing[] = []; private nodes: Node[] = []; private plots: { soil: Img; crop: Img; water: Img; badge: Img; clock: Phaser.GameObjects.Text; key: string }[] = [];
@@ -51,18 +51,21 @@ export class World extends Phaser.Scene {
   /** The garden behind the room, always filling the screen. */ private view: Img | null = null;
   frames = { n: 0, t: 0, worst: 0 };
   /** Something to do for a pet once Naru stands next to it. Kept while changing zones. */
+  private fairy: Fairy | null = null;
   private errand: { do: 'give' | 'evolve'; pet: PetId } | null = null;
   private grab: { m: PetActor; x: number; y: number } | null = null; private press = { x: 0, y: 0, fresh: false, moved: false }; private placed: { p: Placed; t: number } | null = null;
   private sky: Phaser.GameObjects.GameObject[] = []; private weather: Weather | null = null; private second = 0;
 
   constructor(private g: Game, private hud: Hud, private dpr: () => number) { super('world'); }
-  init(d: { zone?: Zone }) {
+  init(d: { zone?: Place }) {
+    this.fairy = null;
     this.zone = d.zone ?? 'camp'; this.pets = new Map(); this.folk = []; this.things = []; this.nodes = []; this.plots = []; this.glows = []; this.furn = []; this.animals = []; this.chores = []; this.asks = new Map();
     this.bedBack = this.bedFront = this.lamp = this.lampGlow = this.box = this.room = this.cursor = this.cells = null; this.gift = null; this.edit = null; this.editing = false; this.locked = false; this.leaving = false; this.roomKey = ''; this.giftWait = 8; this.built = false; this.heartWait = 0; this.grab = null; this.placed = null; this.sky = []; this.weather = null;
   }
   preload() {
+    this.load.setPath('./art/'); if (isSpot(this.zone) && !this.textures.exists('map_' + this.zone)) this.load.image('map_' + this.zone, `v4/map_${this.zone}.webp`); // each spot is fetched the first time it is visited
     if (this.textures.exists('bg')) return;
-    this.load.setPath('./art/'); for (const k of IMAGES) if (!this.replaced(k) && !(k.startsWith('m_') && has('ic_wood') && sheet({ m_mandro: 'pet_mandro', m_purrpost: 'pet_purr', m_lotopus: 'pet_loto' }[k]!))) this.load.image(k, (k === 'farm' && has('soil0') ? 'v4/' : '') + k + '.webp');
+    for (const k of IMAGES) if (!this.replaced(k) && !(k.startsWith('m_') && has('ic_wood') && sheet({ m_mandro: 'pet_mandro', m_purrpost: 'pet_purr', m_lotopus: 'pet_loto' }[k]!))) this.load.image(k, (k === 'farm' && has('soil0') ? 'v4/' : '') + k + '.webp');
     this.load.on('progress', (p: number) => this.hud.loading(p));
   }
   /** Is there a newer painted picture for this file? */
@@ -79,6 +82,7 @@ export class World extends Phaser.Scene {
     if (has('ui_bubble')) bake('balloon', 180, 189, (g) => { g.scale(3, 3); putBalloon(g, 2, 0, 56, 54); });
     if (has('bed_back')) for (const d of DYE) for (const f of ['back', 'front', 'fire_front'] as const) bake(`bed_${d}_${f}`, 800, 548, (g) => g.drawImage(bedArt(d, f)!, 0, 0));
     if (has('fx_mist')) bake('mist', 300, 196, (g) => put(g, 'fx_mist', 0, 0, 300, 196)); if (has('fx_stage')) bake('stage', 299, 300, (g) => put(g, 'fx_stage', 0, 0, 299, 300));
+    const f = sheet('fairies'), fx = sheet('fairy_fx'); if (f) this.textures.addSpriteSheet('fairies', f, { frameWidth: FAIRY_CELL.w, frameHeight: FAIRY_CELL.h }); if (fx) this.textures.addSpriteSheet('fairy_fx', fx, { frameWidth: FAIRY_CELL.fx, frameHeight: FAIRY_CELL.fx });
     const home = sheet('home'); if (home) this.textures.addImage('home', home);
     for (const c of CRITTER_IDS) for (let f = 0; f < 4; f++) bake(`cr_${c}_${f}`, 164, 164, (g) => drawCritter(g, c, 164, f === 1, f));
     const carrot = this.textures.get('i_carrot').getSourceImage() as CanvasImageSource;
@@ -95,8 +99,9 @@ export class World extends Phaser.Scene {
   private icon(id: string, x: number, y: number, s: number) { const m = this.add.image(x, y, this.tex(id)); return m.setScale(s / Math.max(m.width, m.height)); }
 
   create() {
+    if (isSpot(this.zone) && !this.textures.exists('map_' + this.zone)) { this.hud.toast(['โหลดแผนที่ไม่สำเร็จ ลองใหม่อีกครั้ง', 'The map did not load. Please try again']); this.scene.restart({ zone: 'camp' }); return; }
     this.bakeOnce(); const s = this.g.s, home = this.zone === 'home', m = (this.map = home ? null : MAPS[this.zone as 'camp']);
-    if (m) { this.add.image(0, 0, m.bg).setOrigin(0).setDepth(-10); this.ground = Ground.area(m.walk, m.rocks); } else this.ground = this.homeGround();
+    if (m) { this.add.image(0, 0, m.bg).setOrigin(0).setDepth(-10); this.ground = Ground.area(m.walk, m.rocks, m.fairy ? [m.w, m.h] : null); } else this.ground = this.homeGround();
     this.arrow = this.add.image(0, 0, 'arrow').setAngle(90).setScale(0.36).setDepth(9500).setVisible(false);
     this.ring = this.add.ellipse(0, 0, 40, 18).setStrokeStyle(4, 0xffffff, 0.9).setAlpha(0).setDepth(1);
     this.stars = this.add.particles(0, 0, 'p_star', { lifespan: 900, speed: { min: 60, max: 240 }, scale: { start: 0.7, end: 0 }, rotate: { min: 0, max: 180 }, gravityY: 90, emitting: false }).setDepth(9400);
@@ -112,10 +117,11 @@ export class World extends Phaser.Scene {
     if (this.zone === 'farm') this.buildFarm();
     if (this.zone === 'market') this.buildMarket();
     if (home) this.buildRoom();
+    if (isSpot(this.zone)) this.fairy = new Fairy(this, this.zone, ...m!.fairy!, this.icon(FAIRIES[this.zone].icon, 0, 0, 38));
     if (m && this.g.free) { this.add.image(m.sign[0], m.sign[1], 'sign').setOrigin(0.5, 0.95).setScale(0.32).setDepth(m.sign[1]); this.thing({ x: m.sign[0], y: m.sign[1], w: 90, h: 120, go: () => this.hud.openMap() }); }
     if (this.g.free) this.invite(m ? Phaser.Math.Between(...m.folk) : Math.random() < 0.35 ? 1 : 0);
 
-    const cam = this.cameras.main; cam.setBackgroundColor(home ? '#5d4660' : '#7fae4a'); this.view = home && this.textures.exists('home') ? this.add.image(0, 0, 'home').setDepth(-9000) : null;
+    const cam = this.cameras.main; cam.setBackgroundColor(home ? '#5d4660' : this.zone === 'cave' ? '#4b3a66' : this.zone === 'hill' ? '#1f2a52' : '#7fae4a'); this.view = home && this.textures.exists('home') ? this.add.image(0, 0, 'home').setDepth(-9000) : null;
     if (m) cam.setBounds(0, 0, m.w, m.h).startFollow(this.naru.sprite, false, 0.09, 0.09, 0, this.eye);
     this.fit(); const fit = () => this.fit(); this.scale.on('resize', fit); cam.fadeIn(260, 60, 40, 30);
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT', false) as typeof this.keys;
@@ -141,13 +147,13 @@ export class World extends Phaser.Scene {
     if (m) { this.zoomed = Math.max(h / (h / d < 460 ? 440 : h > w ? 780 : 610), w / 1500, h / m.h, w / m.w); cam.setZoom(this.zoomed); return; }
     const n = this.g.roomSize, W = n * HW * 2 + 50, H = n * HH * 2 + 3.2 * HZ + 40; this.zoomed = Math.min(w / W, (h - (this.editing ? 200 : 170) * d) / H, 2.2 * d); cam.setZoom(this.zoomed); cam.centerOn(0, n * HH - 1.5 * HZ + ((this.editing ? 80 : 20) * d) / this.zoomed);
   }
-  /** How far above Naru the camera looks. The farm looks lower, so the last row clears the seed bar. */
-  private get eye() { return this.zone === 'farm' ? -45 : 50; }
+  /** How far above Naru the camera looks. The farm looks lower, so the last row clears the seed bar; a spot looks higher, to show the fairy and its balloon. */
+  private get eye() { return this.zone === 'farm' ? -45 : isSpot(this.zone) ? 95 : 50; }
   screen(x: number, y: number) { const c = this.cameras.main, d = this.dpr(); return { x: ((x - c.worldView.x) * c.zoom) / d, y: ((y - c.worldView.y) * c.zoom) / d }; }
   private close(x: number, y: number, k = 1.45) { if (!this.map) return; const c = this.cameras.main; c.stopFollow(); c.pan(x, y, 650, 'Sine.easeInOut'); c.zoomTo(this.zoomed * k, 650, 'Sine.easeInOut'); }
   private open() { if (!this.map) return; const c = this.cameras.main; c.zoomTo(this.zoomed, 600, 'Sine.easeInOut'); this.time.delayedCall(610, () => c.startFollow(this.naru.sprite, false, 0.09, 0.09, 0, this.eye)); }
   /** Leaves for another zone. */
-  travel(z: Zone) { if (z === this.zone || this.leaving || !this.g.zoneOpen(z)) return; this.leaving = this.locked = true; sfx.door(); this.hud.hush(); const c = this.cameras.main; c.fadeOut(220, 60, 40, 30); c.once('camerafadeoutcomplete', () => this.scene.restart({ zone: z })); }
+  travel(z: Place) { if (z === this.zone || this.leaving || !this.g.placeOpen(z)) return; if (this.zone === 'hill') this.g.dawn(); this.leaving = this.locked = true; sfx.door(); this.hud.hush(); const c = this.cameras.main; c.fadeOut(220, 60, 40, 30); c.once('camerafadeoutcomplete', () => this.scene.restart({ zone: z })); }
 
   // ---- building a zone
   private thing(t: Thing) { this.things.push(t); return t; }
@@ -302,7 +308,9 @@ export class World extends Phaser.Scene {
   private wearScene(m: PetActor) { const n = this.naru; this.locked = true; n.stop(); this.close(n.x, n.y - 50, 1.5); this.time.delayedCall(420, () => { this.stars.explode(26, n.x, n.y - 70); sfx.made(); }); this.time.delayedCall(900, () => this.come(m, () => { this.locked = false; this.hud.say(['เหมือนหนูเลย!', 'You look like me!'], 'slime'); this.love(m, 3); this.open(); })); }
   private come(m: PetActor, then?: () => void) {
     const side = m.x > this.naru.x ? 1 : -1, beside = (k: number) => this.ground.near(...this.offPlots(this.naru.x + k * (50 + m.half), this.naru.y + 12)); let [x, y] = beside(side); if (Math.hypot(x - this.naru.x, y - this.naru.y) < 45) [x, y] = beside(-side);
-    if (this.g.free && Math.hypot(m.x - x, m.y - y) < 24) return; this.zz.emitting = false; m.mood = 'happy'; m.goTo(x, y, then); }
+    if (this.g.free && Math.hypot(m.x - x, m.y - y) < 24) return; this.zz.emitting = false; m.mood = 'happy'; this.lead(m, x, y, then); }
+  /** Sends a pet the way feet would go, so it uses the bridge too. */
+  private lead(m: PetActor, x: number, y: number, then?: () => void) { const via = this.ground.route(m.x, m.y, x, y), next = () => { const p = via.shift()!; m.goTo(p[0], p[1], via.length ? next : then); }; next(); }
   evolveScene(p: PetId) {
     const m = this.pets.get(p); if (!m) { this.g.evolve(p); this.hud.evolved(p); return; }
     this.locked = true; this.hud.hush(); this.naru.stop(); this.naru.lookAt(m.x); this.close(m.x, m.y - 40, 1.65); sfx.charge(); m.goTo(m.x, m.y);
@@ -331,7 +339,7 @@ export class World extends Phaser.Scene {
   }
   private goNode(n: Node) {
     sfx.tap(); this.hud.hush(); if (this.g.s.step === 'meet') this.g.meet();
-    this.naru.walkTo(n.x + (this.naru.x < n.x ? -34 : 34), n.y + 8, 14, () => { this.naru.lookAt(n.x); this.naru.pop(); if (!(this.zone === 'camp' ? this.g.gather(this.nodes.indexOf(n), n.item, n.n) : !n.gone && this.g.forage(n.item, n.n))) return; n.grow = this.zone === 'camp' ? 9 : 18; n.gone = true; this.refresh(); sfx.pick(); this.stars.explode(9, n.x, n.y - 40); this.tweens.add({ targets: n.img, angle: { from: -9, to: 0 }, duration: 320, ease: 'Bounce.easeOut' }); const p = this.screen(n.x, n.y - 50); this.hud.fly(n.item, n.n, p.x, p.y); });
+    this.naru.walkTo(n.x + (this.naru.x < n.x ? -34 : 34), n.y + 8, 14, () => { this.naru.lookAt(n.x); this.naru.pop(); if (!(this.zone === 'camp' ? this.g.gather(this.nodes.indexOf(n), n.item, n.n) : !n.gone && this.g.forage(n.item, n.n))) return; n.grow = this.zone === 'camp' ? 9 : this.fairy ? 45 : 18; n.gone = true; this.refresh(); sfx.pick(); this.stars.explode(9, n.x, n.y - 40); this.tweens.add({ targets: n.img, angle: { from: -9, to: 0 }, duration: 320, ease: 'Bounce.easeOut' }); const p = this.screen(n.x, n.y - 50); this.hud.fly(n.item, n.n, p.x, p.y); });
   }
   private goGift() { const f = this.gift; if (!f) return; const g = f.img; sfx.tap(); this.naru.walkTo(...this.ground.near(g.x + (this.naru.x < g.x ? -30 : 30), g.y + 18), 14, () => { if (this.gift !== f) return; const item = this.g.takeGift(f.pet); if (!item) return; this.gift = null; this.giftWait = 16; g.destroy(); sfx.pick(); this.naru.pop(); const p = this.screen(g.x, g.y); this.hud.fly(item, 1, p.x, p.y); }); }
   /** Walks to a pet, then hands over its order or lets it evolve. A pet that is somewhere else is met at camp. */
@@ -371,6 +379,7 @@ export class World extends Phaser.Scene {
   // ---- weather
   private setWeather(w: Weather) {
     const first = !this.weather, m = this.map!; this.weather = w; for (const o of this.sky) o.destroy(); this.sky = []; const keep = <T extends Phaser.GameObjects.GameObject>(o: T) => { this.sky.push(o); return o; }, area = (x: number, y: number, W: number, H: number) => ({ type: 'random' as const, source: new Phaser.Geom.Rectangle(x, y, W, H) as unknown as Phaser.Types.GameObjects.Particles.RandomZoneSource });
+    if (this.zone === 'cave') { this.hud.draw(); return; } // no weather under ground
     if (w === 'rain') { keep(this.add.rectangle(0, 0, m.w, m.h, 0x2f4f86, 0.17).setOrigin(0).setDepth(8950)); keep(this.add.particles(0, 0, 'drop', { lifespan: 620, frequency: 16, quantity: 4, speedY: 760, speedX: -90, angle: 0, rotate: 7, alpha: { start: 0.85, end: 0.2 }, scale: 0.8, emitZone: area(0, -260, m.w + 120, m.h) }).setDepth(8960)); }
     if (w === 'wind') keep(this.add.particles(0, 0, 'leaf', { lifespan: 4200, frequency: 150, speedX: { min: 260, max: 430 }, speedY: { min: -20, max: 60 }, rotate: { start: 0, end: 720 }, scale: { min: 0.5, max: 0.95 }, alpha: { start: 1, end: 0.6 }, emitZone: area(-200, 0, m.w * 0.8, m.h) }).setDepth(8960));
     if (w === 'mist') { keep(this.add.rectangle(0, 0, m.w, m.h, 0xe6eef6, 0.2).setOrigin(0).setDepth(8950)); const cloud = this.textures.exists('mist'); for (let i = 0; i < 9; i++) { const f = keep(cloud ? this.add.image((i / 8) * m.w, Phaser.Math.Between(60, m.h - 40), 'mist').setScale(1.9, 1.5).setAlpha(0.6).setFlipX(i % 2 > 0).setDepth(8960) : this.add.image((i / 8) * m.w, Phaser.Math.Between(60, m.h - 40), 'p_glow').setTint(0xf4f8ff).setScale(7, 2.6).setAlpha(0.5).setDepth(8960)); this.tweens.add({ targets: f, x: f.x + 190, alpha: 0.25, yoyo: true, repeat: -1, duration: 5200 + i * 500, ease: 'Sine.easeInOut' }); } }
@@ -387,11 +396,14 @@ export class World extends Phaser.Scene {
     if (this.gift && Math.hypot(x - this.gift.img.x, y - this.gift.img.y) < 50) return this.goGift();
     for (const [q, c] of this.asks) if (Math.abs(x - c.x) < 44 && y > c.y - 48 && y < c.y + 4) return this.goAsk(q);
     const pet = [...this.pets.values()].sort((a, b) => b.y - a.y).find((m) => Math.abs(x - m.x) < Math.max(38, m.half * 0.85) && y < m.y + 14 && y > m.y - m.h - 10); if (pet) { if (this.g.free) this.grab = { m: pet, x: p.x, y: p.y }; else this.goPet(pet); return; }
+    if (this.fairy?.hit(x, y)) return this.goFairy();
     const f = this.folk.find((q) => Math.abs(x - q.p.x) < 36 && y < q.p.y + 10 && y > q.p.y - q.p.h); if (f) return this.goFolk(f);
     const n = this.nodes.find((q, k) => (this.zone === 'camp' ? !s.picked[k] : !q.gone) && Math.abs(x - q.x) < 48 && y < q.y + 30 && y > q.y - 90); if (n && (s.step === 'meet' || s.step === 'gather' || this.g.free)) return this.goNode(n);
     const t = this.things.find((q) => (q.on?.() ?? true) && Math.abs(x - q.x) < q.w / 2 && y < q.y + 14 && y > q.y - q.h); if (t) return this.goThing(t);
     this.dragging = true; this.walk(x, y, true);
   }
+  /** Walks up to the fairy of this spot, which then offers its mini-game. */
+  goFairy() { const f = this.fairy, k = this.zone; if (!f || !isSpot(k) || this.locked) return; sfx.tap(); this.hud.hush(); this.naru.walkTo(...this.ground.near(...this.map!.meet!), 14, () => { this.naru.lookAt(f.x); f.greet(this.naru.x); sfx.squish(); this.hud.openSpot(k); }); }
   private goThing(t: Thing) { sfx.tap(); this.hud.hush(); const [x, y] = t.stand ?? [t.x + (this.naru.x < t.x ? -50 : 50), t.y + 14]; this.naru.walkTo(...this.ground.near(x, y), t.reach ?? 14, () => { this.naru.lookAt(t.x); t.go(); }); }
   private drag(p: Phaser.Input.Pointer) {
     const { x, y } = this.at(p); if (Math.hypot(p.x - this.press.x, p.y - this.press.y) > 9 * this.dpr()) this.press.moved = true;
@@ -411,8 +423,8 @@ export class World extends Phaser.Scene {
   private placeBed(x: number, y: number) { if (!this.bedFits(x, y)) { sfx.nope(); this.hud.toast(['วางตรงนี้ไม่ได้ ลองพื้นหญ้าโล่ง ๆ', "It won't fit here. Try open grass"]); return; } this.g.placeBed(x, y); }
   /** Where the guide points in this zone. Null when the next step is a button of the interface. */
   guide(): { x: number; y: number; go: () => void } | null {
-    const w = this.hud.way(), s = this.g.s; if (!w || this.locked || this.editing) return null; const sign = (z: Zone) => { const q = this.map?.sign; return q ? { x: q[0], y: q[1] - 122, go: () => this.travel(z) } : null; };
-    if (w.do === 'craft' || w.do === 'trip') return null;
+    const w = this.hud.way(), s = this.g.s; if (!w || this.locked || this.editing) return null; const sign = (z: Place) => { const q = this.map?.sign; return q ? { x: q[0], y: q[1] - 122, go: () => (isSpot(z) ? this.hud.goSpot(z) : this.travel(z)) } : null; };
+    if (w.do === 'craft') return null; if (w.do === 'trip') return w.spot !== this.zone ? sign(w.spot) : this.fairy ? { x: this.fairy.x, y: this.fairy.y - this.fairy.h - 120, go: () => this.goFairy() } : null;
     if (w.do === 'deliver') { const p = this.hud.track!, m = this.pets.get(p), go = () => this.run({ do: 'give', pet: p }); return m ? { x: m.x, y: m.y - m.h - 74, go } : sign('camp'); }
     if (w.do === 'gift') { const f = this.gift, m = this.pets.get(w.pet); return f && f.pet === w.pet ? { x: f.img.x, y: f.img.y - 44, go: () => this.goGift() } : m ? null : sign('camp'); }
     const z = w.do === 'pick' ? w.zone : 'farm'; if (z !== this.zone) return sign(z);
@@ -431,7 +443,7 @@ export class World extends Phaser.Scene {
   }
   act() {
     if (this.locked) return; if (this.edit) return this.editPlace(); if (this.editing) return; const t = this.target(); if (t && !this.g.free) return t.go(); if (!this.g.free) return this.hud.openCraft(); if (this.gift) return this.goGift();
-    const N = this.naru, near = [...this.nodes.filter((n, k) => (this.zone === 'camp' ? !this.g.s.picked[k] : !n.gone)).map((n) => ({ x: n.x, y: n.y, go: () => this.goNode(n) })), ...this.things.filter((q) => q.on?.() ?? true).map((q) => ({ x: q.stand?.[0] ?? q.x, y: q.stand?.[1] ?? q.y, go: () => this.goThing(q) })), ...[...this.pets.values()].map((m) => ({ x: m.x, y: m.y, go: () => this.goPet(m) })), ...this.folk.map((f) => ({ x: f.p.x, y: f.p.y, go: () => this.goFolk(f) }))].map((q) => ({ ...q, d: Math.hypot(q.x - N.x, q.y - N.y) })).sort((a, b) => a.d - b.d)[0];
+    const N = this.naru, near = [...this.nodes.filter((n, k) => (this.zone === 'camp' ? !this.g.s.picked[k] : !n.gone)).map((n) => ({ x: n.x, y: n.y, go: () => this.goNode(n) })), ...this.things.filter((q) => q.on?.() ?? true).map((q) => ({ x: q.stand?.[0] ?? q.x, y: q.stand?.[1] ?? q.y, go: () => this.goThing(q) })), ...[...this.pets.values()].map((m) => ({ x: m.x, y: m.y, go: () => this.goPet(m) })), ...this.folk.map((f) => ({ x: f.p.x, y: f.p.y, go: () => this.goFolk(f) })), ...(this.fairy ? [{ x: this.map!.meet![0], y: this.map!.meet![1], go: () => this.goFairy() }] : [])].map((q) => ({ ...q, d: Math.hypot(q.x - N.x, q.y - N.y) })).sort((a, b) => a.d - b.d)[0];
     if (near && near.d < 170) near.go(); else if (t) t.go(); else this.hud.openCraft();
   }
 
@@ -441,9 +453,9 @@ export class World extends Phaser.Scene {
     this.frames.n++; this.frames.t += ms; if (this.frames.n > 60) this.frames.worst = Math.max(this.frames.worst, ms);
     const kx = play ? +(k.D.isDown || k.RIGHT.isDown) - +(k.A.isDown || k.LEFT.isDown) : 0, ky = play ? +(k.S.isDown || k.DOWN.isDown) - +(k.W.isDown || k.UP.isDown) : 0; if (kx || ky) this.chores = [];
     if (!this.hud.modal) this.naru.update(dt, kx, ky); this.trailAt.set(this.naru.x + Phaser.Math.Between(-28, 28), this.naru.y - Phaser.Math.Between(0, 90)); this.trail.setDepth(this.naru.y - 0.5);
-    this.heartWait -= dt; const now = Date.now(), tick = (this.second -= dt) <= 0; if (tick) { this.second = 1; this.hud.tick(); if (g.free && this.map && g.weather !== this.weather) this.setWeather(g.weather); }
+    this.fairy?.update(dt); this.heartWait -= dt; const now = Date.now(), tick = (this.second -= dt) <= 0; if (tick) { this.second = 1; this.hud.tick(); if (g.free && this.map && g.weather !== this.weather) this.setWeather(g.weather); }
     this.input.manager.canvas.style.cursor = this.grab?.m.held || (this.edit && this.dragging) ? 'grabbing' : this.editing ? 'grab' : '';
-    for (const [p, m] of this.pets) { m.update(dt); if (!g.free || !play || m.busy || m.held || m.stay || m.rest > 0) continue; if (p === s.pal && Math.hypot(m.x - this.naru.x, m.y - this.naru.y) > 190) this.come(m); else if (p !== s.pal && Math.random() < dt * 0.12) { const [x, y] = this.ground.near(m.x + Phaser.Math.Between(-120, 120), m.y + Phaser.Math.Between(-60, 60)), [ox, oy] = this.offPlots(x, y); m.goTo(ox, oy); } }
+    for (const [p, m] of this.pets) { m.update(dt); if (!g.free || !play || m.busy || m.held || m.stay || m.rest > 0) continue; if (p === s.pal && Math.hypot(m.x - this.naru.x, m.y - this.naru.y) > 190) this.come(m); else if (p !== s.pal && Math.random() < dt * 0.12) { const [x, y] = this.ground.near(m.x + Phaser.Math.Between(-120, 120), m.y + Phaser.Math.Between(-60, 60)), [ox, oy] = this.offPlots(x, y); this.lead(m, ox, oy); } }
     for (const [p, c] of this.asks) { const m = this.pets.get(p)!; c.setPosition(m.x, m.y - m.h - (m.held ? 46 : 12) + Math.sin(time / 380) * 3); }
     for (const f of this.folk) { f.p.update(dt); f.wait -= dt; f.talk -= dt; if (f.wait <= 0 && !f.p.moving && !this.editing) { f.wait = 2 + Math.random() * 5; f.p.walkTo(...this.wander(), 8); } if (f.talk <= 0) { f.talk = 6 + Math.random() * 9; f.p.emote(pick(REPLIES)); } }
     for (const a of this.animals) { a.t -= dt; const d = Math.hypot(a.tx - a.img.x, a.ty - a.img.y); if (a.t <= 0) { const [px, py, pw, ph] = PEN; a.t = 2 + Math.random() * 5; a.tx = Phaser.Math.Between(px + 30, px + pw - 30); a.ty = Phaser.Math.Between(py + 40, py + ph - 14); } if (d > 3) { a.img.x += ((a.tx - a.img.x) / d) * 60 * dt; a.img.y += ((a.ty - a.img.y) / d) * 60 * dt; a.img.setFlipX(a.tx < a.img.x); } a.img.setTexture(`cr_${a.c}_${d > 3 ? [0, 2, 0, 3][Math.floor(time / 130) % 4] : a.t % 3 < 0.7 ? 1 : 0}`).setDepth(a.img.y).setAngle(0); }
@@ -459,7 +471,7 @@ export class World extends Phaser.Scene {
       if (st === 2) q.crop.setAngle(Math.sin(time / 260 + i) * 4); else q.crop.setAngle(0);
     });
     const t = this.target(), v = this.cameras.main.worldView, bob = Math.sin(time / 170) * 6; this.arrow.setVisible(!!t && !this.hud.modal);
-    if (t) { const x = Phaser.Math.Clamp(t.x, v.x + 46, v.right - 46), y = Phaser.Math.Clamp(t.y, v.y + 40, v.bottom - 110); this.arrow.setPosition(x, y + bob).setRotation(Math.abs(x - t.x) + Math.abs(y - t.y) > 30 ? Math.atan2(t.y - y, t.x - x) : Math.PI / 2); }
+    if (t) { const x = Phaser.Math.Clamp(t.x, v.x + 46, v.right - 46), y = Phaser.Math.Clamp(t.y, v.y + (this.fairy ? 125 : 40), v.bottom - 110); this.arrow.setPosition(x, y + bob).setRotation(Math.abs(x - t.x) + Math.abs(y - t.y) > 30 ? Math.atan2(t.y - y, t.x - x) : Math.PI / 2); }
     this.nodes.forEach((n) => n.glow.setAlpha(0.55 + Math.sin(time / 260) * 0.25)); this.gift?.img.setAngle(Math.sin(time / 240) * 8);
     if ((this.shine -= dt) <= 0) { this.shine = 0.45; if (Object.values(s.worn).some((p) => s.stars[p!] === 3)) this.stars.setParticleTint(0xffe27a).emitParticleAt(this.naru.x + Phaser.Math.Between(-30, 30), this.naru.y - Phaser.Math.Between(20, 110), 1); }
     if (this.zone === 'camp') { const night = this.dusk.alpha, fl = 1 + Math.sin(time / 90) * 0.05, m = this.pets.get('slime'); this.lampGlow!.setScale((1.3 + night * 2.6) * fl).setAlpha(0.6 - night * 0.18); const at: Pt[] = [m ? [m.x, m.y - 45] : [0, 0], [this.naru.x, this.naru.y - 60], s.bed?.at ?? [0, 0]], on = [!!m && s.pets.slime.evo, true, !!s.bed?.fire]; this.glows.forEach((q, i) => q.setPosition(...at[i]).setScale(1.9 * fl).setAlpha(on[i] ? night * 0.24 : 0)); }

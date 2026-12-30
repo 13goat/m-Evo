@@ -4,6 +4,8 @@ import type { Weather } from './weather';
 
 export type Zone = 'camp' | 'farm' | 'home' | 'market';
 export type SpotId = 'meadow' | 'forest' | 'river' | 'cave' | 'hill';
+/** Anywhere Naru can walk. */
+export type Place = Zone | SpotId;
 export type SpotGame = 'basket' | 'pop' | 'fish' | 'match' | 'echo';
 /** Position on the map picture, in percent. `at` = orders delivered before it opens. */
 export const ZONES: Record<Zone, { name: L; at: number; map: [number, number] }> = {
@@ -19,6 +21,12 @@ export const SPOTS: Record<SpotId, Spot> = {
   hill: { name: ['เนินแสงจันทร์', 'Moonlit hill'], about: ['จำลำดับดอกไม้ที่เรืองแสง', 'Remember how the flowers glow'], at: 13, map: [87, 17], game: 'echo', loot: [['petal', 2], ['pearl', 1], ['shard', 1]], critters: ['firefly', 'hedgehog', 'starfox'], rare: [['wind', 'cloudlamb'], ['rain', 'zapmouse']] },
 };
 export const SPOT_IDS = Object.keys(SPOTS) as SpotId[];
+export const isSpot = (p: Place): p is SpotId => p in SPOTS;
+/** The quiet spirit that lives in each spot. `icon` floats over its head and stands for its mini-game; `fx` is its trail, by cell of the effects sheet. */
+export const FAIRIES: Record<SpotId, { name: L; row: number; icon: string; fx: number; h: number }> = {
+  meadow: { name: ['ภูติดอกไม้', 'Flower fairy'], row: 0, icon: 'petal', fx: 0, h: 112 }, river: { name: ['ภูติลำธาร', 'River fairy'], row: 1, icon: 'fish', fx: 1, h: 116 },
+  cave: { name: ['ภูตินักขุด', 'Miner fairy'], row: 2, icon: 'shard', fx: 2, h: 108 }, hill: { name: ['ภูติแสงจันทร์', 'Moon fairy'], row: 3, icon: 'pearl', fx: 3, h: 96 }, forest: { name: ['ภูติเห็ด', 'Mushroom fairy'], row: 4, icon: 'mushroom', fx: 4, h: 124 },
+};
 
 export type CritterId = 'butterfly' | 'ladybug' | 'bunny' | 'beetle' | 'squirrel' | 'owl' | 'frog' | 'duck' | 'turtle' | 'bat' | 'snail' | 'mole' | 'firefly' | 'hedgehog' | 'starfox' | 'sunchick' | 'dandelion' | 'mushling' | 'wisp' | 'droplet' | 'otter' | 'gecko' | 'windcat' | 'cloudlamb' | 'zapmouse';
 export const CRITTERS: Record<CritterId, L> = {

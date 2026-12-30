@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { bakeDoll, FH, FRAMES, FW, FX, FY, type Look } from '../draw/doll';
 import { PETS, type PetId } from '../data/pets';
-import { painted, PET_SHEET, sheet } from '../draw/art';
+import { FAIRY_CELL, painted, PET_SHEET, sheet } from '../draw/art';
+import { FAIRIES, type SpotId } from '../data/places';
 import type { Ground } from '../systems/walk';
 
 type Scene = Phaser.Scene; type Img = Phaser.GameObjects.Image;
@@ -19,7 +20,7 @@ const idle = () => (painted() ? [0, 0, 1, 1, 0, 0, 3, 3, 0, 0, 2, 2] : [0, 1, 2,
 export class Person {
   readonly sprite: Phaser.GameObjects.Sprite;
   private shadow: Phaser.GameObjects.Ellipse; private key = ''; private bubble: Phaser.GameObjects.Container | null = null; private bubbleT = 0;
-  private goal: { x: number; y: number; reach: number; then?: () => void; t: number } | null = null; private side = 0; private t = Math.random() * 3; private squash = 0; private readonly idle = idle();
+  private goal: { x: number; y: number; reach: number; then?: () => void; t: number; via: [number, number][] } | null = null; private side = 0; private t = Math.random() * 3; private squash = 0; private readonly idle = idle();
   constructor(private scene: Scene, public ground: Ground, public x: number, public y: number, look: Look, readonly size = 0.4, private speed = 300, private detail = 0.8) {
     this.shadow = scene.add.ellipse(x, y, 58, 20, 0x3c4614, 0.3); this.key = dollTexture(scene, look, detail);
     this.sprite = scene.add.sprite(x, y, this.key, 0).setOrigin(FX / FW, FY / FH);
@@ -29,7 +30,7 @@ export class Person {
   set pace(k: number) { this.speed = 300 * k; }
   get moving() { return !!this.goal; }
   get h() { return 310 * this.size; }
-  walkTo(x: number, y: number, reach = 4, then?: () => void) { this.goal = { x, y, reach, then, t: 0 }; this.side = 0; }
+  walkTo(x: number, y: number, reach = 4, then?: () => void) { this.goal = { x, y, reach, then, t: 0, via: this.ground.route(this.x, this.y, x, y).slice(0, -1) }; this.side = 0; }
   stop() { this.goal = null; }
   lookAt(x: number) { if (Math.abs(x - this.x) > 4) this.face(x < this.x); }
   private face(left: boolean) { this.sprite.setFlipX(left).setOrigin(left ? 1 - FX / FW : FX / FW, FY / FH); }
@@ -48,8 +49,9 @@ export class Person {
       if (this.ground.free(this.x + dx, this.y)) this.x += dx; if (this.ground.free(this.x, this.y + dy)) this.y += dy;
       if (kx) this.face(kx < 0); moving = true;
     } else if (this.goal) {
-      const g = this.goal, d = Math.hypot(g.x - this.x, g.y - this.y); g.t += dt;
-      const n = d > g.reach && g.t < 9 ? this.ground.step(this.x, this.y, g.x, g.y, Math.min(this.speed * dt, d), this.side) : null;
+      const g = this.goal; while (g.via.length && Math.hypot(g.via[0][0] - this.x, g.via[0][1] - this.y) < 7) { g.via.shift(); g.t = 0; this.side = 0; }
+      if (g.via.length && g.t > 5) g.via = []; const [gx, gy] = g.via[0] ?? [g.x, g.y], d = Math.hypot(gx - this.x, gy - this.y), last = !g.via.length; g.t += dt;
+      const n = (!last || d > g.reach) && g.t < 9 ? this.ground.step(this.x, this.y, gx, gy, Math.min(this.speed * dt, d), this.side) : null;
       if (n) { if (Math.abs(n.x - this.x) > 0.4) this.face(n.x < this.x); this.x = n.x; this.y = n.y; this.side = n.side; moving = true; }
       else { this.goal = null; g.then?.(); } // arrived, or as close as the ground allows: never leave the player stuck
     }
@@ -116,3 +118,32 @@ export class PetActor {
     if (this.stage === 2) { const f = fx ? -1 : 1; this.flames.setDepth(this.y + 0.2); if (a.key) this.tip.set(this.x + Phaser.Math.Between(-this.half, this.half), this.y - Phaser.Math.Between(10, this.h)); else this.tip.set(this.x + f * (this.rich ? -1 : 1) * a.w * s * 0.42 + Phaser.Math.Between(-5, 5), this.y - lift - this.h * 0.86); }
   }
 }
+
+/** The spirit that lives in a spot. It drifts about its place, leaves a trail in its own colour, and carries the sign of its mini-game over its head. Frames: wings up, wings down, eyes closed. */
+export class Fairy {
+  private sprite: Img; private shade: Phaser.GameObjects.Ellipse; private glow: Img; private sign: Phaser.GameObjects.Container; private trail: Phaser.GameObjects.Particles.ParticleEmitter; private tip = new Phaser.Math.Vector2();
+  x: number; y: number; readonly h: number; private t = Math.random() * 6; private hold = 0; private readonly row: number; private readonly art: boolean;
+  constructor(scene: Scene, id: SpotId, private hx: number, private hy: number, icon: Img) {
+    const f = FAIRIES[id]; this.row = f.row; this.h = f.h; this.x = hx; this.y = hy; this.art = scene.textures.exists('fairies');
+    this.shade = scene.add.ellipse(hx, hy, 46, 15, 0x2c2a3c, 0.26);
+    this.glow = scene.add.image(hx, hy, 'p_glow').setTint(TINT[id]).setBlendMode('ADD').setScale(1.5).setAlpha(0.4);
+    this.sprite = scene.add.image(hx, hy, this.art ? 'fairies' : 'p_glow', this.art ? this.row * 3 : undefined).setOrigin(0.5, 0.5); if (this.art) this.sprite.setScale(f.h / FAIRY_CELL.tall);
+    const fx = scene.textures.exists('fairy_fx'); this.trail = scene.add.particles(0, 0, fx ? 'fairy_fx' : 'p_star', { ...(fx ? { frame: f.fx } : { tint: TINT[id] }), lifespan: { min: 1100, max: 1900 }, frequency: 60, speedX: { min: -14, max: 14 }, speedY: { min: 10, max: 34 }, scale: { start: 0.46, end: 0.1 }, alpha: { start: 1, end: 0 }, rotate: { min: 0, max: 360 } }).startFollow(this.tip);
+    const b = scene.textures.exists('balloon') ? scene.add.image(0, 5, 'balloon').setOrigin(0.5, 1).setScale(1 / 3) : scene.add.graphics().fillStyle(0xfffdf6).lineStyle(3, 0x5a3318).fillRoundedRect(-27, -58, 54, 50, 17).strokeRoundedRect(-27, -58, 54, 50, 17);
+    this.sign = scene.add.container(hx, hy, [b, icon.setPosition(0, -35)]).setDepth(9200);
+  }
+  /** Tapped, on the spirit or on its balloon? */
+  hit(x: number, y: number) { return Math.abs(x - this.x) < 56 && y < this.y + 24 && y > this.y - 62 - this.h - 62; }
+  /** Stops drifting and turns to whoever came. */
+  greet(x: number) { this.hold = 5; this.sprite.setFlipX(x < this.x); }
+  update(dt: number) {
+    this.t += dt; this.hold = Math.max(0, this.hold - dt); const t = this.t, ox = this.x;
+    if (!this.hold) { const gx = this.hx + Math.sin(t * 0.55) * 50 + Math.sin(t * 1.3) * 12, gy = this.hy + Math.sin(t * 0.83) * 24, k = Math.min(1, dt * 2.4); this.x += (gx - this.x) * k; this.y += (gy - this.y) * k; if (Math.abs(this.x - ox) > 0.25) this.sprite.setFlipX(this.x < ox); }
+    const up = this.y - 34 - this.h / 2 + Math.sin(t * 2.3) * 7, blink = t % 4.3 < 0.17;
+    if (this.art) this.sprite.setFrame(this.row * 3 + (blink ? 2 : Math.floor(t * 4.5) % 2));
+    this.sprite.setPosition(this.x, up).setDepth(this.y); this.glow.setPosition(this.x, up).setDepth(this.y - 0.5).setAlpha(0.34 + Math.sin(t * 1.9) * 0.1); this.shade.setPosition(this.x, this.y).setDepth(this.y - 1);
+    this.tip.set(this.x + Phaser.Math.Between(-22, 22), up + Phaser.Math.Between(0, Math.round(this.h * 0.4))); this.trail.setDepth(this.y - 0.2);
+    this.sign.setPosition(this.x, up - this.h / 2 - 8 + Math.sin(t * 2.3 + 1) * 3);
+  }
+}
+const TINT: Record<SpotId, number> = { meadow: 0xffd6e6, river: 0x7fe6ff, cave: 0xffb648, hill: 0xb49aff, forest: 0xb6f26a };
