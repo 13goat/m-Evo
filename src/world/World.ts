@@ -148,7 +148,7 @@ export class World extends Phaser.Scene {
     const n = this.g.roomSize, W = n * HW * 2 + 50, H = n * HH * 2 + 3.2 * HZ + 40; this.zoomed = Math.min(w / W, (h - (this.editing ? 200 : 170) * d) / H, 2.2 * d); cam.setZoom(this.zoomed); cam.centerOn(0, n * HH - 1.5 * HZ + ((this.editing ? 80 : 20) * d) / this.zoomed);
   }
   /** How far above Naru the camera looks. The farm looks lower, so the last row clears the seed bar; a spot looks higher, to show the fairy and its balloon. */
-  private get eye() { return this.zone === 'farm' ? -45 : isSpot(this.zone) ? 95 : 50; }
+  private get eye() { return this.zone === 'farm' ? -45 : this.zone === 'river' ? 160 : isSpot(this.zone) ? 95 : 50; }
   screen(x: number, y: number) { const c = this.cameras.main, d = this.dpr(); return { x: ((x - c.worldView.x) * c.zoom) / d, y: ((y - c.worldView.y) * c.zoom) / d }; }
   private close(x: number, y: number, k = 1.45) { if (!this.map) return; const c = this.cameras.main; c.stopFollow(); c.pan(x, y, 650, 'Sine.easeInOut'); c.zoomTo(this.zoomed * k, 650, 'Sine.easeInOut'); }
   private open() { if (!this.map) return; const c = this.cameras.main; c.zoomTo(this.zoomed, 600, 'Sine.easeInOut'); this.time.delayedCall(610, () => c.startFollow(this.naru.sprite, false, 0.09, 0.09, 0, this.eye)); }
@@ -424,7 +424,7 @@ export class World extends Phaser.Scene {
   /** Where the guide points in this zone. Null when the next step is a button of the interface. */
   guide(): { x: number; y: number; go: () => void } | null {
     const w = this.hud.way(), s = this.g.s; if (!w || this.locked || this.editing) return null; const sign = (z: Place) => { const q = this.map?.sign; return q ? { x: q[0], y: q[1] - 122, go: () => (isSpot(z) ? this.hud.goSpot(z) : this.travel(z)) } : null; };
-    if (w.do === 'craft') return null; if (w.do === 'trip') return w.spot !== this.zone ? sign(w.spot) : this.fairy ? { x: this.fairy.x, y: this.fairy.y - this.fairy.h - 120, go: () => this.goFairy() } : null;
+    if (w.do === 'craft') return null; if (w.do === 'trip') return w.spot !== this.zone ? sign(w.spot) : this.fairy ? { x: this.fairy.x, y: this.fairy.top - 78, go: () => this.goFairy() } : null;
     if (w.do === 'deliver') { const p = this.hud.track!, m = this.pets.get(p), go = () => this.run({ do: 'give', pet: p }); return m ? { x: m.x, y: m.y - m.h - 74, go } : sign('camp'); }
     if (w.do === 'gift') { const f = this.gift, m = this.pets.get(w.pet); return f && f.pet === w.pet ? { x: f.img.x, y: f.img.y - 44, go: () => this.goGift() } : m ? null : sign('camp'); }
     const z = w.do === 'pick' ? w.zone : 'farm'; if (z !== this.zone) return sign(z);
@@ -453,7 +453,8 @@ export class World extends Phaser.Scene {
     this.frames.n++; this.frames.t += ms; if (this.frames.n > 60) this.frames.worst = Math.max(this.frames.worst, ms);
     const kx = play ? +(k.D.isDown || k.RIGHT.isDown) - +(k.A.isDown || k.LEFT.isDown) : 0, ky = play ? +(k.S.isDown || k.DOWN.isDown) - +(k.W.isDown || k.UP.isDown) : 0; if (kx || ky) this.chores = [];
     if (!this.hud.modal) this.naru.update(dt, kx, ky); this.trailAt.set(this.naru.x + Phaser.Math.Between(-28, 28), this.naru.y - Phaser.Math.Between(0, 90)); this.trail.setDepth(this.naru.y - 0.5);
-    this.fairy?.update(dt); this.heartWait -= dt; const now = Date.now(), tick = (this.second -= dt) <= 0; if (tick) { this.second = 1; this.hud.tick(); if (g.free && this.map && g.weather !== this.weather) this.setWeather(g.weather); }
+    // near a fairy the camera shows both, also on a phone
+    if (this.fairy) { const f = this.fairy, far = Math.hypot(f.x - this.naru.x, f.y - this.naru.y), o = this.cameras.main.followOffset; f.update(dt, far); o.x += ((far < 340 ? (this.naru.x - f.x) / 2 : 0) - o.x) * Math.min(1, dt * 2.5); } this.heartWait -= dt; const now = Date.now(), tick = (this.second -= dt) <= 0; if (tick) { this.second = 1; this.hud.tick(); if (g.free && this.map && g.weather !== this.weather) this.setWeather(g.weather); }
     this.input.manager.canvas.style.cursor = this.grab?.m.held || (this.edit && this.dragging) ? 'grabbing' : this.editing ? 'grab' : '';
     for (const [p, m] of this.pets) { m.update(dt); if (!g.free || !play || m.busy || m.held || m.stay || m.rest > 0) continue; if (p === s.pal && Math.hypot(m.x - this.naru.x, m.y - this.naru.y) > 190) this.come(m); else if (p !== s.pal && Math.random() < dt * 0.12) { const [x, y] = this.ground.near(m.x + Phaser.Math.Between(-120, 120), m.y + Phaser.Math.Between(-60, 60)), [ox, oy] = this.offPlots(x, y); this.lead(m, ox, oy); } }
     for (const [p, c] of this.asks) { const m = this.pets.get(p)!; c.setPosition(m.x, m.y - m.h - (m.held ? 46 : 12) + Math.sin(time / 380) * 3); }

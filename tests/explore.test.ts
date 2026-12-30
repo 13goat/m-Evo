@@ -14,7 +14,7 @@ describe('walking maps', () => {
     const m = MAPS[k], g = Ground.area(m.walk, m.rocks, [m.w, m.h]), spots = [m.naru, m.meet!, ...m.nodes.map((n) => n.at)];
     for (const p of spots) expect(g.free(...p), `${p}`).toBe(true);
     for (const a of spots) for (const b of spots) if (a !== b) expect(walk(g, a, b), `${a} to ${b}`).toBeLessThan(14);
-    expect(FAIRIES[k].name[0]).toBeTruthy();
+    expect(FAIRIES[k].name[0]).toBeTruthy(); const [fx, fy] = m.fairy!; expect(g.free(fx, fy), 'nobody stands on the shrine').toBe(false); expect(Math.hypot(m.meet![0] - fx, m.meet![1] - fy)).toBeLessThan(260);
   });
   it('the river is only crossed on the bridge', () => { const m = MAPS.river, g = Ground.area(m.walk, m.rocks, [m.w, m.h]); let p: Pt = [430, 250]; for (const q of g.route(...p, 1330, 680)) { for (let i = 0; i <= 50; i++) { const x = p[0] + ((q[0] - p[0]) * i) / 50, y = p[1] + ((q[1] - p[1]) * i) / 50; if (x > 800 && x < 1040) { expect(y).toBeGreaterThan(465); expect(y).toBeLessThan(533); } } p = q; } });
 });

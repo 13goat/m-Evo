@@ -24,8 +24,8 @@ export const SPOT_IDS = Object.keys(SPOTS) as SpotId[];
 export const isSpot = (p: Place): p is SpotId => p in SPOTS;
 /** The quiet spirit that lives in each spot. `icon` floats over its head and stands for its mini-game; `fx` is its trail, by cell of the effects sheet. */
 export const FAIRIES: Record<SpotId, { name: L; row: number; icon: string; fx: number; h: number }> = {
-  meadow: { name: ['ภูติดอกไม้', 'Flower fairy'], row: 0, icon: 'petal', fx: 0, h: 112 }, river: { name: ['ภูติลำธาร', 'River fairy'], row: 1, icon: 'fish', fx: 1, h: 116 },
-  cave: { name: ['ภูตินักขุด', 'Miner fairy'], row: 2, icon: 'shard', fx: 2, h: 108 }, hill: { name: ['ภูติแสงจันทร์', 'Moon fairy'], row: 3, icon: 'pearl', fx: 3, h: 96 }, forest: { name: ['ภูติเห็ด', 'Mushroom fairy'], row: 4, icon: 'mushroom', fx: 4, h: 124 },
+  meadow: { name: ['ภูติดอกไม้', 'Flower fairy'], row: 0, icon: 'petal', fx: 0, h: 108 }, river: { name: ['ภูติลำธาร', 'River fairy'], row: 1, icon: 'fish', fx: 1, h: 88 },
+  cave: { name: ['ภูตินักขุด', 'Miner fairy'], row: 2, icon: 'shard', fx: 2, h: 108 }, hill: { name: ['ภูติแสงจันทร์', 'Moon fairy'], row: 3, icon: 'pearl', fx: 3, h: 104 }, forest: { name: ['ภูติเห็ด', 'Mushroom fairy'], row: 4, icon: 'mushroom', fx: 4, h: 90 },
 };
 
 export type CritterId = 'butterfly' | 'ladybug' | 'bunny' | 'beetle' | 'squirrel' | 'owl' | 'frog' | 'duck' | 'turtle' | 'bat' | 'snail' | 'mole' | 'firefly' | 'hedgehog' | 'starfox' | 'sunchick' | 'dandelion' | 'mushling' | 'wisp' | 'droplet' | 'otter' | 'gecko' | 'windcat' | 'cloudlamb' | 'zapmouse';

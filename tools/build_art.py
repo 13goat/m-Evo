@@ -15,7 +15,7 @@ ROWS = {r['file_name'].replace('.png', ''): r for r in csv.DictReader(open(ROOT 
 
 
 def load(name):
-    p = RAW / f'{name}_v2.png'; return Image.open(p if p.exists() else RAW / f'{name}.png').convert('RGBA')
+    p = next((q for v in (4, 3, 2) if (q := RAW / f'{name}_v{v}.png').exists()), RAW / f'{name}.png'); return Image.open(p).convert('RGBA') # the newest version
 
 
 def cut(sheet, cols, rows, i):

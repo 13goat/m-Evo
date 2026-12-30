@@ -4,6 +4,7 @@ import { PETS, type PetId } from '../data/pets';
 import { FAIRY_CELL, painted, PET_SHEET, sheet } from '../draw/art';
 import { FAIRIES, type SpotId } from '../data/places';
 import type { Ground } from '../systems/walk';
+import { canvas } from '../draw/pen';
 
 type Scene = Phaser.Scene; type Img = Phaser.GameObjects.Image;
 let serial = 0;
@@ -119,31 +120,47 @@ export class PetActor {
   }
 }
 
-/** The spirit that lives in a spot. It drifts about its place, leaves a trail in its own colour, and carries the sign of its mini-game over its head. Frames: wings up, wings down, eyes closed. */
+/** The spirit that lives in a spot: small, wrapped in a flame of its own colour, floating over its shrine. Its eyes stay closed until someone comes near. Frames: wings up, wings down, eyes closed. */
 export class Fairy {
-  private sprite: Img; private shade: Phaser.GameObjects.Ellipse; private glow: Img; private sign: Phaser.GameObjects.Container; private trail: Phaser.GameObjects.Particles.ParticleEmitter; private tip = new Phaser.Math.Vector2();
-  x: number; y: number; readonly h: number; private t = Math.random() * 6; private hold = 0; private readonly row: number; private readonly art: boolean;
-  constructor(scene: Scene, id: SpotId, private hx: number, private hy: number, icon: Img) {
-    const f = FAIRIES[id]; this.row = f.row; this.h = f.h; this.x = hx; this.y = hy; this.art = scene.textures.exists('fairies');
-    this.shade = scene.add.ellipse(hx, hy, 46, 15, 0x2c2a3c, 0.26);
-    this.glow = scene.add.image(hx, hy, 'p_glow').setTint(TINT[id]).setBlendMode('ADD').setScale(1.5).setAlpha(0.4);
+  private sprite: Img; private shade: Phaser.GameObjects.Ellipse; private halo: Img; private flames: Img[]; private sign: Phaser.GameObjects.Container; private trail: Phaser.GameObjects.Particles.ParticleEmitter; private wisps: Phaser.GameObjects.Particles.ParticleEmitter; private tip = new Phaser.Math.Vector2(); private heart = new Phaser.Math.Vector2();
+  x: number; y: number; private t = Math.random() * 6; private hold = 0; private readonly row: number; private readonly art: boolean;
+  constructor(scene: Scene, id: SpotId, private hx: number, hy: number, icon: Img) {
+    const f = FAIRIES[id], [deep, pale] = AURA[id]; this.row = f.row; this.x = hx; this.y = hy; this.art = scene.textures.exists('fairies'); flameTexture(scene);
+    this.shade = scene.add.ellipse(hx, hy, 40, 13, 0x2c2a3c, 0.3);
+    this.halo = scene.add.image(hx, hy, 'p_glow').setTint(deep).setBlendMode('ADD');
+    this.flames = [deep, deep, pale].map((c, i) => scene.add.image(hx, hy, 'aura').setOrigin(0.5, 0.68).setTint(c));
+    this.wisps = scene.add.particles(0, 0, 'aura', { tint: [deep, pale], lifespan: { min: 600, max: 1050 }, frequency: 70, speedX: { min: -9, max: 9 }, speedY: { min: -62, max: -34 }, scale: { start: 0.2, end: 0.03 }, alpha: { start: 0.8, end: 0 } }).startFollow(this.heart);
     this.sprite = scene.add.image(hx, hy, this.art ? 'fairies' : 'p_glow', this.art ? this.row * 3 : undefined).setOrigin(0.5, 0.5); if (this.art) this.sprite.setScale(f.h / FAIRY_CELL.tall);
-    const fx = scene.textures.exists('fairy_fx'); this.trail = scene.add.particles(0, 0, fx ? 'fairy_fx' : 'p_star', { ...(fx ? { frame: f.fx } : { tint: TINT[id] }), lifespan: { min: 1100, max: 1900 }, frequency: 60, speedX: { min: -14, max: 14 }, speedY: { min: 10, max: 34 }, scale: { start: 0.46, end: 0.1 }, alpha: { start: 1, end: 0 }, rotate: { min: 0, max: 360 } }).startFollow(this.tip);
+    const fx = scene.textures.exists('fairy_fx'); this.trail = scene.add.particles(0, 0, fx ? 'fairy_fx' : 'p_star', { ...(fx ? { frame: f.fx } : { tint: deep }), lifespan: { min: 1100, max: 1900 }, frequency: 120, speedX: { min: -16, max: 16 }, speedY: { min: 8, max: 28 }, scale: { start: 0.3, end: 0.06 }, alpha: { start: 1, end: 0 }, rotate: { min: 0, max: 360 } }).startFollow(this.tip);
     const b = scene.textures.exists('balloon') ? scene.add.image(0, 5, 'balloon').setOrigin(0.5, 1).setScale(1 / 3) : scene.add.graphics().fillStyle(0xfffdf6).lineStyle(3, 0x5a3318).fillRoundedRect(-27, -58, 54, 50, 17).strokeRoundedRect(-27, -58, 54, 50, 17);
     this.sign = scene.add.container(hx, hy, [b, icon.setPosition(0, -35)]).setDepth(9200);
   }
   /** Tapped, on the spirit or on its balloon? */
-  hit(x: number, y: number) { return Math.abs(x - this.x) < 56 && y < this.y + 24 && y > this.y - 62 - this.h - 62; }
+  hit(x: number, y: number) { return Math.abs(x - this.x) < 56 && y < this.y + 24 && y > this.top - 66; }
+  /** Where the flame ends and the balloon begins. */
+  get top() { return this.y - 46 - TALL - 20; }
   /** Stops drifting and turns to whoever came. */
   greet(x: number) { this.hold = 5; this.sprite.setFlipX(x < this.x); }
-  update(dt: number) {
+  update(dt: number, near: number) {
     this.t += dt; this.hold = Math.max(0, this.hold - dt); const t = this.t, ox = this.x;
-    if (!this.hold) { const gx = this.hx + Math.sin(t * 0.55) * 50 + Math.sin(t * 1.3) * 12, gy = this.hy + Math.sin(t * 0.83) * 24, k = Math.min(1, dt * 2.4); this.x += (gx - this.x) * k; this.y += (gy - this.y) * k; if (Math.abs(this.x - ox) > 0.25) this.sprite.setFlipX(this.x < ox); }
-    const up = this.y - 34 - this.h / 2 + Math.sin(t * 2.3) * 7, blink = t % 4.3 < 0.17;
-    if (this.art) this.sprite.setFrame(this.row * 3 + (blink ? 2 : Math.floor(t * 4.5) % 2));
-    this.sprite.setPosition(this.x, up).setDepth(this.y); this.glow.setPosition(this.x, up).setDepth(this.y - 0.5).setAlpha(0.34 + Math.sin(t * 1.9) * 0.1); this.shade.setPosition(this.x, this.y).setDepth(this.y - 1);
-    this.tip.set(this.x + Phaser.Math.Between(-22, 22), up + Phaser.Math.Between(0, Math.round(this.h * 0.4))); this.trail.setDepth(this.y - 0.2);
-    this.sign.setPosition(this.x, up - this.h / 2 - 8 + Math.sin(t * 2.3 + 1) * 3);
+    if (!this.hold) { const gx = this.hx + Math.sin(t * 0.55) * 24, k = Math.min(1, dt * 2.4); this.x += (gx - this.x) * k; if (Math.abs(this.x - ox) > 0.12) this.sprite.setFlipX(this.x < ox); }
+    const up = this.y - 46 - TALL / 2 + Math.sin(t * 1.7) * 6, awake = near < 330 || this.hold > 0, shut = awake ? t % 4.3 < 0.17 : t % 7 > 0.9;
+    if (this.art) this.sprite.setFrame(this.row * 3 + (shut ? 2 : Math.floor(t * 4) % 2));
+    const d = this.y, beat = 1 + Math.sin(t * 2.1) * 0.05; this.sprite.setPosition(this.x, up).setDepth(d); this.shade.setPosition(this.x, this.y).setDepth(d - 1);
+    this.halo.setPosition(this.x, up).setDepth(d - 0.6).setScale(2.5 * beat).setAlpha(0.35);
+    this.flames.forEach((q, i) => { const w = t * (5 + i * 1.7) + i * 2; q.setPosition(this.x + Math.sin(w * 0.7) * 1.5, up + 12).setDepth(d - 0.5 + i * 0.05).setAlpha([0.62, 0.6, 0.62][i]).setAngle(Math.sin(w * 0.6) * (3 + i * 2)).setScale([1.12, 0.92, 0.6][i] * beat * (1 + Math.sin(w) * 0.04), [1.08, 0.96, 0.66][i] * (1 + Math.sin(w * 1.3) * 0.08)); });
+    this.heart.set(this.x + Phaser.Math.Between(-24, 24), up + Phaser.Math.Between(-24, 14)); this.wisps.setDepth(d - 0.3); this.tip.set(this.x + Phaser.Math.Between(-24, 24), up + Phaser.Math.Between(6, 30)); this.trail.setDepth(d - 0.2);
+    this.sign.setPosition(this.x, this.top + Math.sin(t * 1.7 + 0.6) * 4);
   }
 }
-const TINT: Record<SpotId, number> = { meadow: 0xffd6e6, river: 0x7fe6ff, cave: 0xffb648, hill: 0xb49aff, forest: 0xb6f26a };
+/** How tall every fairy stands in the world. The size in `FAIRIES` is larger where wide wings make the drawing low. */
+const TALL = 86;
+/** Flame colours of each fairy: the outer flame and its bright middle. */
+const AURA: Record<SpotId, [number, number]> = { meadow: [0xff6fae, 0xfff0d8], river: [0x22a6f5, 0xd8fbff], cave: [0xff8a1e, 0xffe6a0], hill: [0x7c5cff, 0xf0e6ff], forest: [0x58c832, 0xf2ffc8] };
+/** A soft round flame that narrows upwards, white so that it can take any colour. */
+function flameTexture(scene: Scene) {
+  if (scene.textures.exists('aura')) return; const c = canvas(140, 190), g = c.getContext('2d')!;
+  const tongue = (x: number, tip: number, lean: number, r: number, a: number) => { g.fillStyle = `rgba(255,255,255,${a})`; g.beginPath(); g.moveTo(x + lean, tip); g.bezierCurveTo(x + lean * 0.4 + r * 0.2, tip + (128 - tip) * 0.4, x + r, 128 - r, x + r, 128); g.arc(x, 128, r, 0, Math.PI); g.bezierCurveTo(x - r, 128 - r, x + lean * 0.4 - r * 0.45, tip + (128 - tip) * 0.4, x + lean, tip); g.fill(); };
+  for (let i = 0; i < 14; i++) { const k = 1 - i / 14; tongue(70, 128 - 124 * k, 6 * k, 54 * k, 0.16); if (i < 8) { tongue(70 - 24 * k, 128 - 88 * k, -20 * k, 32 * k, 0.1); tongue(70 + 24 * k, 128 - 78 * k, 22 * k, 32 * k, 0.1); } }
+  scene.textures.addCanvas('aura', c);
+}
