@@ -8,6 +8,7 @@ import { box, canvas, dot, line, oval, poly, type Ctx } from '../draw/pen';
 import type { FurnId } from '../data/furniture';
 import { DYES, SETS, setOf, slotOf, type Dye, type PieceId, type Slot } from '../data/costume';
 import type { CritterId } from '../data/places';
+import { HEADS, type HeadId } from '../data/heads';
 import type { PetId } from '../data/pets';
 
 const cache = new Map<string, string>();
@@ -34,6 +35,8 @@ export const furnUrl = (id: FurnId) => made('f' + id, 144, 144, (g) => furnInto(
 export function dollInto(g: Ctx, look: Look, w: number, h: number, frame = 0, happy = true) {
   const k = (h * 0.94) / FH; g.save(); g.translate(w / 2 - (FW / 2) * k, h - FY * k - h * 0.05); g.scale(k, k); drawDoll(g, look, frame, happy); g.restore();
 }
+/** A head on its own, for the picker. */
+export const headUrl = (id: HeadId) => made('head' + id, 144, 144, (g) => { const m = sheet('head'); g.imageSmoothingQuality = 'high'; if (m) g.drawImage(m, 45, HEADS[id].row * 230 + 10, 225, 200, 2, 10, 140, 124.4); });
 export const setColor = (p: PieceId) => SETS[setOf(p)].main;
 
 /** The explorer's map. Drawn once; the buttons on top are ordinary HTML. */

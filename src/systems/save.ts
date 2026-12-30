@@ -1,3 +1,4 @@
+import { HEAD_IDS } from '../data/heads';
 import { fresh, STEPS, type State } from './game';
 import { PIECE_IDS } from '../data/costume';
 import { FURN } from '../data/furniture';
@@ -19,6 +20,7 @@ export function restore(raw: unknown): State {
   if (s.picked.length !== f.picked.length || (i >= STEPS.indexOf('placeBed') && !s.bed) || (i >= STEPS.indexOf('gift') && !s.bed?.at)) return f;
   for (const k of Object.keys(s.inv)) if (!(k in f.inv)) delete s.inv[k as never]; else if (!(s.inv[k as never] >= 0)) (s.inv as Record<string, number>)[k] = 0;
   while (s.plots.length < f.plots.length) s.plots.push(null);
+  if (!HEAD_IDS.includes(s.head)) s.head = f.head;
   s.pieces = s.pieces.filter((p) => PIECE_IDS.includes(p)); if (!s.pieces.length) s.pieces = f.pieces;
   for (const [k, p] of Object.entries(s.worn)) if (!s.pieces.includes(p!)) delete s.worn[k as never];
   const kept: Placed[] = []; for (const p of s.room.items) if (p && FURN[p.id] && fits(kept, p, 99)) kept.push(p); s.room.items = kept;

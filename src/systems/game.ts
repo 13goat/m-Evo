@@ -1,3 +1,4 @@
+import { HEAD_IDS, type HeadId } from '../data/heads';
 import { BED_DYES, DYES, fullSet, PIECE_IDS, piecePrice, setOf, SLOTS, slotOf, type BedDye, type Dye, type PieceId, type Slot, type Worn } from '../data/costume';
 import { FURN, FURN_IDS, type FurnId } from '../data/furniture';
 import { CROP_IDS, CROPS, ITEM_IDS, ITEMS, WATER_CUT, type Bag, type CropId, type ItemId } from '../data/items';
@@ -25,7 +26,7 @@ export interface State {
   pets: Record<PetId, { bond: number; evo: boolean }>; pal: PetId; ask: Partial<Record<PetId, Order>>;
   plots: (Plot | null)[]; packets: CropId[];
   made: string[]; stars: Record<string, Stars>; skill: Record<string, number>;
-  pieces: PieceId[]; worn: Worn; dyes: Partial<Record<PieceId, Dye>>;
+  pieces: PieceId[]; head: HeadId; worn: Worn; dyes: Partial<Record<PieceId, Dye>>;
   furn: Partial<Record<FurnId, number>>; room: { items: Placed[]; wall: number; floor: number }; cozyPaid: number;
   critters: Partial<Record<CritterId, number>>; missed: number;
   shop: { day: number; bought: number[] }; giftAt: number; showAt: number; seed: number;
@@ -40,7 +41,7 @@ export const fresh = (seed = Math.floor(Math.random() * 1e9)): State => ({
   inv: Object.fromEntries(ITEM_IDS.map((i) => [i, 0])) as State['inv'], coins: 0, orders: 0,
   pets: Object.fromEntries(PET_IDS.map((p) => [p, { bond: 0, evo: false }])) as State['pets'], pal: 'slime', ask: {},
   plots: Array(12).fill(null), packets: ['carrot', 'cotton'], made: [], stars: {}, skill: { sew: 0, fire: 0, wood: 0 },
-  pieces: SLOTS.map((k) => `fox_${k}` as PieceId), worn: Object.fromEntries(SLOTS.map((k) => [k, `fox_${k}`])) as Worn, dyes: {},
+  pieces: SLOTS.map((k) => `fox_${k}` as PieceId), head: 'naru', worn: Object.fromEntries(SLOTS.map((k) => [k, `fox_${k}`])) as Worn, dyes: {},
   furn: {}, room: { items: [], wall: 0, floor: 0 }, cozyPaid: 0, critters: {}, missed: 0,
   shop: { day: 0, bought: [] }, giftAt: 0, showAt: 0, seed, clock: 0, times: {},
 });
@@ -231,6 +232,7 @@ export class Game {
 
   // ---- costume
   wear(p: PieceId) { if (!this.s.pieces.includes(p)) return false; this.s.worn[slotOf(p)] = p; this.changed(null); return true; }
+  setHead(h: HeadId) { if (!HEAD_IDS.includes(h) || this.s.head === h) return false; this.s.head = h; this.changed(null); return true; }
   takeOff(k: Slot) { if (!this.s.worn[k]) return false; delete this.s.worn[k]; this.changed(null); return true; }
   wearSet(id: string) { const own = this.s.pieces.filter((p) => setOf(p) === id); if (!own.length) return false; for (const p of own) this.s.worn[slotOf(p)] = p; this.changed(null); return true; }
   dye(p: PieceId, d: Dye) { if (!this.s.pieces.includes(p) || !(d in DYES) || (d === 'flame' && !this.s.pets.slime.evo)) return false; this.s.dyes[p] = d; this.changed(null); return true; }

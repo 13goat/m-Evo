@@ -2,6 +2,7 @@
 import atlas from '../data/atlas.json';
 import fig from '../data/fig.json';
 import naru from '../data/naru.json';
+import { HEADS as LOOKS } from '../data/heads';
 import { DYES, setOf, type Dye, type SetId, type Slot } from '../data/costume';
 import type { FurnId } from '../data/furniture';
 import type { Look } from './doll';
@@ -61,6 +62,10 @@ const BACK: [number, number][] = [[150, 212], [156, 210], [147, 212], [152, 212]
 const HIP: [number, number][] = [[122, 272], [126, 270], [120, 272], [123, 272], [116, 270], [110, 276], [114, 272], [116, 270], [116, 270], [120, 274], [114, 270], [118, 270]];
 const PIVOT = atlas.meta.pivot as unknown as Record<string, [number, number]>;
 const HEADS = naru.heads as [number, number, number][];
+/** In the running poses the body sinks more than the head did in the old sheets, where long hair hid the neck. This much lower the neck is as long as when standing. */
+const DROP = [0, 0, 0, 0, 4.5, 8.6, 1.9, 7.4, 5.4, 3.1, 2.6, 2.8];
+/** The cloth inside each hat. */
+const LINING: Record<SetId, string> = { fox: '#e8842f', slime: '#f08a2c', garden: '#e88a2a', post: '#2f8f92', lotus: '#ee86a6' };
 export const painted = () => img.has('head') && img.has('fig_girl');
 
 /** What takes the dye. Mostly the strong colours, so pale trim and skin stay. Leg warmers are pale next to bare skin, and two pairs of trousers are pale all over. */
@@ -92,6 +97,11 @@ function glaze(g: Ctx, colour: string, w: number, h: number, draw: (g: Ctx) => v
   const f = blank('film', w, h), c = blank('coat', w, h); if (mask) { mask(f); f.globalCompositeOperation = 'source-in'; } f.fillStyle = colour; f.fillRect(0, 0, w, h);
   draw(c); c.globalCompositeOperation = 'multiply'; c.drawImage(f.canvas, 0, 0); c.globalCompositeOperation = 'destination-in'; draw(c); g.drawImage(c.canvas, ...to);
 }
+/** The inside of the back of a hat, in the colour of the hat. */
+function lining(s: SetId, colour: string) {
+  const id = `in_${s}_hat`, a = AT[id]; if (!a || !has(id)) return null; let c = scratch.get(id + colour); if (c) return c;
+  c = canvas(a[3], a[4]); const q = c.getContext('2d')!; put(q, id, 0, 0, a[3], a[4]); q.globalCompositeOperation = 'multiply'; q.fillStyle = colour; q.fillRect(0, 0, a[3], a[4]); q.globalCompositeOperation = 'destination-in'; put(q, id, 0, 0, a[3], a[4]); if (scratch.size > 90) scratch.delete(scratch.keys().next().value!); scratch.set(id + colour, c); return c;
+}
 /** Naru or a visitor, dressed. Same units as the code-drawn doll: feet at (fx, fy). There is one standing pose; frame 2 shuts the eyes. */
 export function putNaru(g: Ctx, l: Look, frame: number, fx: number, fy: number, sharp: boolean) {
   const at = frame < 4 ? 0 : frame, big = sharp && !at && img.has('fig_big'), [cw, ch] = big ? BIG : SMALL, [hx, hy, ha] = HEADS[at], [zx, zy] = HEADS[0], skin = img.get('fig_skin');
@@ -111,8 +121,11 @@ export function putNaru(g: Ctx, l: Look, frame: number, fx: number, fy: number, 
     if (c) g.drawImage(tinted(id, a[3], a[4], (q) => put(q, id, 0, 0, a[3], a[4]), c, 'cloth'), x, y); else put(g, id, x, y, a[3], a[4]);
   };
   const join = (k: 'wings' | 'tail', [x, y]: [number, number]) => { const o = PIVOT['on_' + l.worn[k]]; if (o) extra(k, x - o[0], y - o[1]); };
+  const own = LOOKS[l.head ?? 'naru'], low = DROP[at] + own.drop, onHead = (f: () => void) => { g.save(); g.translate(hx, hy + low); g.rotate(ha); g.translate(-zx, -zy); f(); g.restore(); };
   g.save(); g.translate(fx - FOOT_X * Q, fy - FOOT_Y * Q); g.scale(Q, Q);
   join('wings', BACK[at]); join('tail', HIP[at]);
+  if (l.worn.hat) { const s = setOf(l.worn.hat), c = lining(s, dyeOf('hat') ?? LINING[s]); if (c) onHead(() => g.drawImage(c, ...HAT[s])); }
+ 
   const wear = (k: Slot) => part(l.worn[k] ? setOf(l.worn[k]!) : 'girl', k), k = cw / CELL[2]; wear('legs'); wear('feet');
   if (l.worn.body) {
     // the hem throws a soft shadow on whatever is worn below it, then neck and collar
@@ -121,10 +134,12 @@ export function putNaru(g: Ctx, l: Look, frame: number, fx: number, fy: number, 
   }
   wear('body'); wear('hands');
   // the chin throws a soft shadow on neck and collar
-  if (skin) glaze(g, '#f0cfc0', cw, ch, (q) => q.drawImage(dress.canvas, 0, 0), mask(0), CELL); else g.drawImage(dress.canvas, ...CELL);
-  g.translate(hx, hy); g.rotate(ha); g.translate(-zx, -zy); const m = img.get('head')!, eyes = frame === 2 ? 1 : 0; g.drawImage(m, eyes * CELL_W, 0, CELL_W, HEAD_H, 0, 0, CELL_W, HEAD_H);
-  if (l.hair) g.drawImage(tinted('hair' + eyes, CELL_W, HEAD_H, (q) => q.drawImage(m, (2 + eyes) * CELL_W, 0, CELL_W, HEAD_H, 0, 0, CELL_W, HEAD_H), l.hair, 'all'), 0, 0);
-  if (l.worn.hat) extra('hat', ...HAT[setOf(l.worn.hat)]);
+  if (skin) glaze(g, '#f0cfc0', cw, ch, (q) => q.drawImage(dress.canvas, 0, 0), (q) => { q.save(); q.translate(0, low * k); mask(0)(q); q.restore(); }, CELL); else g.drawImage(dress.canvas, ...CELL);
+  onHead(() => {
+    const m = img.get('head')!, eyes = frame === 2 ? 1 : 0; g.drawImage(m, eyes * CELL_W, own.row * HEAD_H, CELL_W, HEAD_H, 0, 0, CELL_W, HEAD_H);
+    if (l.hair && !own.row) g.drawImage(tinted('hair' + eyes, CELL_W, HEAD_H, (q) => q.drawImage(m, (2 + eyes) * CELL_W, 0, CELL_W, HEAD_H, 0, 0, CELL_W, HEAD_H), l.hair, 'all'), 0, 0);
+    if (l.worn.hat) extra('hat', ...HAT[setOf(l.worn.hat)]);
+  });
   g.restore();
 }
 /** A single piece of clothing for the wardrobe, in a 144 square. */

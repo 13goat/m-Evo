@@ -1,3 +1,4 @@
+import { HEAD_IDS, HEADS } from '../data/heads';
 import { BED_DYES, DYES, SET_IDS, SETS, SLOTS, SLOT_NAME, pieceName, setOf, slotOf, type BedDye, type Dye, type PieceId, type SetId, type Slot } from '../data/costume';
 import { FLOORS, FURN, FURN_IDS, WALLS, type FurnId } from '../data/furniture';
 import { CROPS, ITEM_IDS, ITEMS, type Bag, type CropId, type ItemId } from '../data/items';
@@ -18,7 +19,7 @@ import { EMOJI, ZOOM, type World } from '../world/World';
 import { EMOTE } from '../world/actors';
 import { has, PET_SHEET, sheet } from '../draw/art';
 import { MiniGame } from './minigame';
-import { bedUrl, critterUrl, cutUrl, dollInto, furnInto, furnUrl, iconUrl, mapUrl, petUrl, pieceUrl } from './art';
+import { bedUrl, critterUrl, cutUrl, dollInto, furnInto, furnUrl, headUrl, iconUrl, mapUrl, petUrl, pieceUrl } from './art';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 type Kid = Node | string | null | false | undefined;
@@ -35,7 +36,7 @@ const T = {
   craft: ['คราฟต์', 'Craft'], bag: ['กระเป๋า', 'Bag'], costume: ['แต่งตัว', 'Costume'], orders: ['ออเดอร์', 'Orders'], map: ['แผนที่', 'Map'], emoji: ['ทักทาย', 'Emoji'], book: ['สมุดสะสม', 'Collection'], settings: ['ตั้งค่า', 'Settings'], close: ['ปิด', 'Close'], sound: ['เสียง', 'Sound'],
   sewIt: ['เย็บเลย', 'Sew it'], fireIt: ['จุดไฟเลย', 'Fire it up'], woodIt: ['ตอกเลย', 'Build it'], lack: ['ของยังไม่พอ', 'Need more materials'], again: ['เล่นเก็บดาวอีกครั้ง', 'Play again for stars'], owned: ['มีแล้ว', 'Owned'], keep: ['เก็บดาว', 'Keep the stars'], take: ['รับของ', 'Take it'], place: ['เอาไปวาง', 'Go place it'], wearIt: ['ใส่เลย', 'Wear it'],
   story: ['ของในแคมป์', 'Camp'], cook: ['อาหารและผ้า', 'Food and cloth'], home: ['ของแต่งบ้าน', 'Furniture'], wear: ['ชุด', 'Costume'], none: ['ยังไม่มีอะไรตรงนี้', 'Nothing here yet'], wearLocked: ['ทำให้ Pet วิวัฒนาการก่อน แล้วชุดของเขาจะเย็บได้', 'Evolve a pet and its costume can be sewn'],
-  sets: ['ครบเซ็ต', 'Sets'], off: ['ถอดชิ้นนี้', 'Take off'], wearSet: ['ใส่ทั้งเซ็ต', 'Wear all'], fullNow: ['ครบเซ็ตแล้ว', 'Full set'], mixed: ['ผสมเซ็ตอยู่ ใส่ครบ 7 ชิ้นจากเซ็ตเดียวจะได้พลังพิเศษ', 'Mixed look. Seven pieces from one set give a perk'],
+  head: ['หัว', 'Head'], sets: ['ครบเซ็ต', 'Sets'], off: ['ถอดชิ้นนี้', 'Take off'], wearSet: ['ใส่ทั้งเซ็ต', 'Wear all'], fullNow: ['ครบเซ็ตแล้ว', 'Full set'], mixed: ['ผสมเซ็ตอยู่ ใส่ครบ 7 ชิ้นจากเซ็ตเดียวจะได้พลังพิเศษ', 'Mixed look. Seven pieces from one set give a perk'],
   allOrders: ['ดูออเดอร์ของทุกตัว', 'See every order'], stay: ['ให้รอตรงนี้', 'Wait here'], palHint: ['"ให้เดินตามฉัน" คือเลือก Pet ที่จะเดินไปทุกโซนกับคุณ เลือกได้ทีละตัว ลาก Pet ไปวางที่อื่นได้ด้วย', '"Follow me" picks the pet that walks with you everywhere, one at a time. You can also drag a pet and set it down'], houseIn: ['เข้าบ้าน', 'Home'], houseOut: ['ออกบ้าน', 'Go out'], weather: ['สภาพอากาศ', 'Weather'],
   swap: ['ขอเปลี่ยน', 'Another wish'], evolve: ['วิวัฒนาการ!', 'Evolve!'], pal: ['ให้เดินตามฉัน', 'Follow me'], bond: ['ความผูกพัน', 'Bond'], evolved: ['วิวัฒนาการแล้ว', 'Evolved'],
   sell: ['ขายของ', 'Sell'], buy: ['ซื้อของ', 'Shop'], sellAll: ['ขายหมด', 'Sell all'], packets: ['เมล็ดพันธุ์ใหม่ ซื้อครั้งเดียวปลูกได้ตลอด', 'New seeds. Buy once, plant forever'], today: ['ของเข้าใหม่รอบนี้', 'In stock now'], sold: ['ซื้อแล้ว', 'Sold'], restock: ['ดูโฆษณาเพื่อเปลี่ยนของใหม่', 'Watch an ad for new stock'],
@@ -53,7 +54,7 @@ export class Hud {
   world!: World; speaker: PetId | null = null; platform: Platform = mock((why) => this.showAd(why));
   private muted = pref('mute') === '1'; private mini = new MiniGame((k) => this.img(k)); private page: (() => Kid[]) | null = null; private title: L = T.bag;
   private back: HTMLElement | null = null; private lineTimer = 0; private toastTimer = 0; private bannerTimer = 0;
-  private pick = 'bed'; private tab: Tab = 'story'; private dye: BedDye = 'rose'; private slot: Slot | 'sets' = 'hat'; private bookTab: 'critters' | 'progress' | 'furn' = 'progress'; private seen: CritterId | PetId | FurnId | null = null; private dim: FurnId | null = null; private trackItem: ItemId | null = null; /** The pet whose order the guide is following. */ track: PetId | null = null; private onClose: (() => void) | null = null;
+  private pick = 'bed'; private tab: Tab = 'story'; private dye: BedDye = 'rose'; private slot: Slot | 'sets' | 'head' = 'hat'; private bookTab: 'critters' | 'progress' | 'furn' = 'progress'; private seen: CritterId | PetId | FurnId | null = null; private dim: FurnId | null = null; private trackItem: ItemId | null = null; /** The pet whose order the guide is following. */ track: PetId | null = null; private onClose: (() => void) | null = null;
 
   constructor(private g: Game) {
     setLang(pref('lang') === 'en' ? 'en' : 'th'); setMuted(this.muted);
@@ -226,7 +227,7 @@ export class Hud {
     const o = r.out, s = this.s, bed = (d: string, fire: boolean) => { const im = (k: string) => { const t = this.img(k) as HTMLCanvasElement; if (t.width > 400) g.drawImage(t, 34, 78, 452, 310); else g.drawImage(t, 34, 118); }; im(`bed_${d}_back`); const m = s.pets.slime.evo ? 'slime2_happy' : 'slime1_sleep', q = s.pets.slime.evo ? 1.2 : 0.98; const ps = 'pet_slime' + (s.pets.slime.evo ? '_evo' : ''), sh = sheet(ps); if (sh) { const [W, H] = PET_SHEET[ps], z = s.pets.slime.evo ? 0.92 : 0.78; g.drawImage(sh, s.pets.slime.evo ? W * 3 : W * 2, s.pets.slime.evo ? 0 : H, W, H, 260 - (W * z) / 2, 300 - H * z, W * z, H * z); } else g.drawImage(this.img(m), 234 - 145 * q, 306 - 179 * q, 300 * q, 179 * q); im(`bed_${d}${fire ? '_fire' : ''}_front`); };
     if ('item' in o) { const m = this.img(o.item) as HTMLImageElement | null, k = 300; if (m) { const q = k / Math.max(m.width, m.height); g.drawImage(m, w / 2 - (m.width * q) / 2, hh / 2 - (m.height * q) / 2, m.width * q, m.height * q); } else { g.save(); g.translate(w / 2 - k / 2, hh / 2 - k / 2); drawIcon(g, o.item, k); g.restore(); } }
     else if ('furn' in o) furnInto(g, o.furn, 0, w, hh);
-    else if ('piece' in o) { const worn = { ...s.worn }; if (bare) delete worn[slotOf(o.piece)]; else worn[slotOf(o.piece)] = o.piece; dollInto(g, { worn, dyes: s.dyes }, w, hh); }
+    else if ('piece' in o) { const worn = { ...s.worn }; if (bare) delete worn[slotOf(o.piece)]; else worn[slotOf(o.piece)] = o.piece; dollInto(g, { head: s.head, worn, dyes: s.dyes }, w, hh); }
     else if (o.story === 'bed') bed(this.dye, false); else if (o.story === 'bed_fire') bed(s.bed!.dye, !bare);
     else { const q = g.createRadialGradient(275, 190, 10, 275, 190, 210); q.addColorStop(0, '#ffe08acc'); q.addColorStop(1, '#ffb84000'); g.fillStyle = q; g.fillRect(0, 0, w, hh); g.drawImage(this.img('lamp'), 160, 22, 206, 397); }
   }
@@ -248,16 +249,17 @@ export class Hud {
   // ---- costume
   openCostume() { if (this.blocked()) return; this.open(T.costume, () => this.costumePage(), 'wide'); }
   private costumePage(): Kid[] {
-    const g = this.g, s = this.s, set = g.set, k = this.slot, now = k === 'sets' ? undefined : s.worn[k];
-    const left = h('div', 'side', this.canvas((c, w, hh) => dollInto(c, { worn: s.worn, dyes: s.dyes }, w, hh), 420, 500), h('p', 'perk' + (set ? ' on' : ''), set ? `${tr(T.fullNow)}: ${tr(SETS[set].name)} · ${tr(SETS[set].perk)}` : tr(T.mixed)));
+    const g = this.g, s = this.s, set = g.set, k = this.slot, now = k === 'sets' || k === 'head' ? undefined : s.worn[k];
+    const left = h('div', 'side', this.canvas((c, w, hh) => dollInto(c, { head: s.head, worn: s.worn, dyes: s.dyes }, w, hh), 420, 500), h('p', 'perk' + (set ? ' on' : ''), set ? `${tr(T.fullNow)}: ${tr(SETS[set].name)} · ${tr(SETS[set].perk)}` : tr(T.mixed)));
     let right: Kid[];
-    if (k === 'sets') right = SET_IDS.map((id) => { const n = SLOTS.filter((q) => s.pieces.includes(`${id}_${q}`)).length, on = set === id, pet = SETS[id].pet; return h('div', 'setrow' + (on ? ' on' : ''), pic(pieceUrl(`${id}_hat`)), h('div', '', h('b', '', `${tr(SETS[id].name)} ${n}/7`), h('p', '', tr(SETS[id].perk)), h('div', 'pips', ...SLOTS.map((q) => { const i = h('i', s.pieces.includes(`${id}_${q}`) ? 'on' : ''); i.title = tr(SLOT_NAME[q]); return i; })), !n && pet ? h('small', '', tr([`เย็บได้เมื่อ ${tr(PETS[pet].name)} วิวัฒนาการ`, `Sew it after ${tr(PETS[pet].name)} evolves`])) : null), btn('alt', tr(on ? T.fullNow : T.wearSet), () => { g.wearSet(id); this.world.naru.pop(); }, !n || on)); });
+    if (k === 'head') right = [h('div', 'grid', ...HEAD_IDS.map((id) => { const b = btn('tile' + (s.head === id ? ' on' : ''), [pic(headUrl(id)), h('small', '', tr(HEADS[id].name))], () => { if (g.setHead(id)) this.world.naru.pop(); }); b.ariaPressed = String(s.head === id); return b; }))];
+    else if (k === 'sets') right = SET_IDS.map((id) => { const n = SLOTS.filter((q) => s.pieces.includes(`${id}_${q}`)).length, on = set === id, pet = SETS[id].pet; return h('div', 'setrow' + (on ? ' on' : ''), pic(pieceUrl(`${id}_hat`)), h('div', '', h('b', '', `${tr(SETS[id].name)} ${n}/7`), h('p', '', tr(SETS[id].perk)), h('div', 'pips', ...SLOTS.map((q) => { const i = h('i', s.pieces.includes(`${id}_${q}`) ? 'on' : ''); i.title = tr(SLOT_NAME[q]); return i; })), !n && pet ? h('small', '', tr([`เย็บได้เมื่อ ${tr(PETS[pet].name)} วิวัฒนาการ`, `Sew it after ${tr(PETS[pet].name)} evolves`])) : null), btn('alt', tr(on ? T.fullNow : T.wearSet), () => { g.wearSet(id); this.world.naru.pop(); }, !n || on)); });
     else {
       const ids = SET_IDS.map((id): PieceId => `${id}_${k}`);
       right = [h('div', 'grid', ...ids.map((p) => { const own = s.pieces.includes(p), r = RECIPE[p], can = !own && r && g.known(r); return btn('tile' + (now === p ? ' on' : '') + (own ? '' : ' dim'), [pic(pieceUrl(p, s.dyes[p])), h('small', '', tr(pieceName(p))), own ? null : icon(can ? 'plus' : 'lock', 'tag')], () => { if (own) { if (now === p) g.takeOff(k); else g.wear(p); this.world.naru.pop(); } else if (can) { this.close(); this.openCraft(p); } else this.toast(SETS[setOf(p)].pet ? [`ทำให้ ${tr(PETS[SETS[setOf(p)].pet!].name)} วิวัฒนาการก่อน หรือหาซื้อที่ตลาด`, `Evolve ${tr(PETS[SETS[setOf(p)].pet!].name)} first, or look at the market`] : T.none); }); })),
         now ? h('div', 'dyes', ...(Object.keys(DYES) as Dye[]).map((d) => { const off = d === 'flame' && !s.pets.slime.evo, b = btn('dot' + ((s.dyes[now] ?? 'own') === d ? ' on' : ''), d === 'own' ? (has('ic_reset') ? icon('reset') : '↺') : '', () => g.dye(now, d), off); b.style.setProperty('--c', d === 'own' ? SETS[setOf(now)].main : DYES[d].c); b.title = b.ariaLabel = tr(DYES[d].name); return b; })) : null, now ? btn('alt', tr(T.off), () => g.takeOff(k)) : null];
     }
-    return [h('div', 'cols', left, h('div', '', this.tabs<Slot | 'sets'>([...SLOTS.map((q) => [q, SLOT_NAME[q]] as [Slot, L]), ['sets', T.sets]], k, (q) => { this.slot = q; }), ...right))];
+    return [h('div', 'cols', left, h('div', '', this.tabs<Slot | 'sets' | 'head'>([['head', T.head], ...SLOTS.map((q) => [q, SLOT_NAME[q]] as [Slot, L]), ['sets', T.sets]], k, (q) => { this.slot = q; }), ...right))];
   }
   openBed() { if (this.blocked()) return; this.open(['เบาะนอนนุ่ม', 'Soft bed'], () => [h('div', 'side center', this.canvas((c, w, hh) => this.paint(c, RECIPE.bed_fire, w, hh, !this.s.bed!.fire)), h('div', 'dyes', ...BED_DYES.map((d) => { const b = btn('dot' + (d === this.s.bed!.dye ? ' on' : ''), '', () => this.g.recolorBed(d)); b.style.setProperty('--c', DYES[d].c); b.ariaLabel = tr(DYES[d].name); return b; })), this.s.lamp ? btn('alt', tr(this.s.night ? ['ตื่นรับแดดเช้า', 'Wake to morning light'] : ['พักจนถึงกลางคืน', 'Rest until night']), () => { this.g.toggleNight(); this.close(); }) : null)]); }
 

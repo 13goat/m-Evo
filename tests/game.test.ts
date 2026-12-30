@@ -73,6 +73,10 @@ describe('content', () => {
   it('every item can be reached at the end', () => { const g = open(); while (g.s.orders < 20) deliverOne(g); g.s.packets = Object.keys(CROPS) as never; for (const i of Object.keys(ITEMS)) expect(g.reachable(i as never), i).toBe(true); for (const p of PET_IDS) expect(g.reachable(PETS[p].gift)).toBe(true); });
 });
 describe('save', () => {
+  it('keeps the chosen head, and gives old or broken saves the first one', () => {
+    const g = start(); expect(g.setHead('boy')).toBe(true); expect(g.setHead('boy')).toBe(false); const raw = JSON.parse(JSON.stringify(g.s)); expect(restore(raw).head).toBe('boy');
+    delete raw.head; expect(restore(raw).head).toBe('naru'); expect(restore({ ...raw, head: 'toString' }).head).toBe('naru');
+  });
   it('survives a round trip', () => { const g = open(); g.takeOff('tail'); g.plant(0, 'cotton'); expect(restore(JSON.parse(JSON.stringify(g.s)))).toEqual(g.s); expect(fromCode(toCode(g.s))).toEqual(g.s); expect(fromCode('V1—' + toCode(g.s).replace(/(.{60})/g, '$1\n'))).toEqual(g.s); });
   it('repairs damage instead of crashing', () => { for (const bad of [null, 5, {}, { v: 1, step: 'zzz' }, { v: 1, step: 'free' }]) expect(restore(bad).step).toBe('meet'); const g = open(), d = JSON.parse(JSON.stringify(g.s)); d.inv.cotton = 'x'; d.pets = 3; delete d.room; d.pieces.push('nope'); const s = restore(d); expect(s.step).toBe('free'); expect(s.inv.cotton).toBe(0); expect(s.room.items).toEqual([]); expect(s.pieces).not.toContain('nope'); expect(fromCode('???')).toBeNull(); });
 });

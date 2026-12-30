@@ -1,8 +1,9 @@
 import { DYES, setOf, SETS, type Dye, type PieceId, type SetId, type Slot, type Worn } from '../data/costume';
+import type { HeadId } from '../data/heads';
 import { painted, putNaru } from './art';
 import { at, box, canvas, dark, dot, flower, light, line, mix, oval, poly, shape, type Ctx } from './pen';
 
-export interface Look { worn: Worn; dyes?: Partial<Record<PieceId, Dye>>; hair?: string; skin?: string; eyes?: string; style?: 0 | 1 | 2 }
+export interface Look { head?: HeadId; worn: Worn; dyes?: Partial<Record<PieceId, Dye>>; hair?: string; skin?: string; eyes?: string; style?: 0 | 1 | 2 }
 /** One drawn frame. Feet stand at (FX, FY). The character faces right; flip it to face left. */
 export const FW = 256, FH = 384, FX = 130, FY = 374;
 /** The code-drawn doll was made for a 260x330 frame with its feet at (126, 314). */

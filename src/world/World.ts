@@ -272,9 +272,9 @@ export class World extends Phaser.Scene {
   }
 
   // ---- looks
-  private myLook(): Look { return { worn: this.g.s.worn, dyes: this.g.s.dyes }; }
+  private myLook(): Look { return { head: this.g.s.head, worn: this.g.s.worn, dyes: this.g.s.dyes }; }
   private dressUp(first = false) {
-    const now = JSON.stringify([this.g.s.worn, this.g.s.dyes]); if (now === this.look && !first) return; if (!first) this.naru.dress(this.myLook()); this.look = now;
+    const now = JSON.stringify([this.g.s.head, this.g.s.worn, this.g.s.dyes]); if (now === this.look && !first) return; if (!first) this.naru.dress(this.myLook()); this.look = now;
     const set = this.g.set; this.naru.pace = set === 'fox' ? 1.2 : 1; this.trail.emitting = !!set; if (set) this.trail.setParticleTint(SETS[set].spark);
   }
   /** Simulated visitors. There is no multiplayer: they are here so the place feels lived in. */
