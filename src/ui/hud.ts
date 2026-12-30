@@ -131,13 +131,13 @@ export class Hud {
   tag(state: 'held' | 'loose' | 'blocked' | 'placed' | null, x = 0, y = 0) {
     const e = $('tag'); e.hidden = !state; if (!state) return;
     if (e.dataset.k !== state + getLang()) { e.dataset.k = state + getLang(); e.className = state; (e.firstElementChild as HTMLImageElement).src = iconUrl({ held: 'fist', loose: 'palm', blocked: 'no', placed: 'check' }[state]); e.lastElementChild!.textContent = tr(({ held: ['ปล่อยเพื่อวาง', 'Let go to place'], loose: ['ยังไม่ได้วาง', 'Not placed yet'], blocked: ['วางไม่ได้', 'No room'], placed: ['วางแล้ว', 'Placed'] } as Record<string, L>)[state]); }
-    e.style.transform = `translate(${Math.max(70, Math.min(innerWidth - 70, x))}px,${Math.max(50, y)}px) translate(-50%,-100%)`;
+    e.style.transform = `translate(${Math.max(70, Math.min($('ui').clientWidth - 70, x))}px,${Math.max(50, y)}px) translate(-50%,-100%)`;
   }
 
   // ---- speech and notes
   say(l: L, pet: PetId, stay = false) { this.speaker = pet; const b = $('bubble'); b.textContent = tr(l); b.hidden = false; b.classList.remove('in'); void b.offsetWidth; b.classList.add('in'); clearTimeout(this.lineTimer); if (!stay) this.lineTimer = window.setTimeout(() => this.hush(), 3200); }
   hush() { this.speaker = null; $('bubble').hidden = true; }
-  follow(x: number, y: number) { const b = $('bubble'), w = b.offsetWidth / 2 + 8, g = $('goal').getBoundingClientRect(); let py = Math.max(b.offsetHeight + 8, y); const px = Math.max(w, Math.min(innerWidth - w, x)); if (!$('goal').hidden && px - w < g.right && py - b.offsetHeight < g.bottom) py = g.bottom + b.offsetHeight + 12; b.style.transform = `translate(${px}px,${py}px) translate(-50%,-100%)`; }
+  follow(x: number, y: number) { const b = $('bubble'), w = b.offsetWidth / 2 + 8, g = $('goal').getBoundingClientRect(); let py = Math.max(b.offsetHeight + 8, y); const px = Math.max(w, Math.min($('ui').clientWidth - w, x)); if (!$('goal').hidden && px - w < g.right && py - b.offsetHeight < g.bottom) py = g.bottom + b.offsetHeight + 12; b.style.transform = `translate(${px}px,${py}px) translate(-50%,-100%)`; }
   toast(l: L) { const e = $('toast'); e.textContent = tr(l); e.hidden = false; clearTimeout(this.toastTimer); this.toastTimer = window.setTimeout(() => (e.hidden = true), 2400); }
   banner(a: L, b: L) { const e = $('banner'); e.replaceChildren(h('b', '', tr(a)), h('span', '', tr(b))); e.hidden = false; clearTimeout(this.bannerTimer); this.bannerTimer = window.setTimeout(() => (e.hidden = true), 2900); }
   fly(item: ItemId, n: number, x: number, y: number) {
@@ -378,6 +378,6 @@ export class Hud {
         h('h3', '', tr(['เซฟเกม', 'Save'])), h('p', '', tr(['เกมบันทึกเองในเบราว์เซอร์นี้ ใช้รหัสเซฟเพื่อย้ายไปเครื่องอื่น', 'The game saves itself in this browser. Use a code to move to another device'])), area,
         h('div', 'row', btn('alt', tr(['คัดลอกรหัสเซฟ', 'Copy save code']), async () => { code = toCode(this.s); note = tr(['คัดลอกแล้ว', 'Copied']); try { await navigator.clipboard.writeText(code); } catch { note = tr(['เลือกข้อความในกล่องแล้วคัดลอกเอง', 'Select the text and copy it']); } this.drawSheet(); }), btn('alt', tr(['ใช้รหัสนี้', 'Use this code']), () => { const s = fromCode(code); if (s) this.use(s); else { note = tr(['รหัสไม่ถูกต้อง เซฟเดิมยังอยู่ครบ', 'That code does not work. Your save is untouched']); this.drawSheet(); } })), h('p', 'good', note),
         h('h3', '', tr(['Cloud Save (MockUp)', 'Cloud save (MockUp)'])), h('p', '', at ? tr([`บันทึกล่าสุด ${new Date(at).toLocaleString('th-TH')}`, `Last saved ${new Date(at).toLocaleString('en-GB')}`]) : tr(['จำลองไว้ในเครื่องนี้ก่อน รอเชื่อมกับเว็บเกม', 'Pretend cloud on this device until a portal is connected'])), h('div', 'row', btn('alt', tr(['บันทึกขึ้น Cloud', 'Save to cloud']), () => { cloud.save(this.s); this.drawSheet(); }), btn('alt', tr(['โหลดจาก Cloud', 'Load from cloud']), () => { const s = cloud.load(); if (s) this.use(s); }, !at)),
-        h('div', 'row', btn(sure ? 'go fire' : 'alt', tr(sure ? ['แน่ใจ ลบแล้วเริ่มใหม่', 'Yes, erase and start over'] : ['เริ่มเกมใหม่', 'Start over']), () => { if (sure) this.use(fresh()); else { sure = true; this.drawSheet(); } })), h('small', '', `FPS ${f.t ? Math.round((f.n / f.t) * 1000) : 0} · ${innerWidth}×${innerHeight}`))]; });
+        h('div', 'row', btn(sure ? 'go fire' : 'alt', tr(sure ? ['แน่ใจ ลบแล้วเริ่มใหม่', 'Yes, erase and start over'] : ['เริ่มเกมใหม่', 'Start over']), () => { if (sure) this.use(fresh()); else { sure = true; this.drawSheet(); } })), h('small', '', `FPS ${f.t ? Math.round((f.n / f.t) * 1000) : 0} · ${$('ui').clientWidth}×${$('ui').clientHeight}`))]; });
   }
 }
