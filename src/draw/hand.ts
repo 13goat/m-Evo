@@ -1,9 +1,11 @@
+import { sheet } from './art';
 import { type Ctx } from './pen';
 
-/** The guide's pointing hand with its fingertip at (x, y): lifted, or pressing with a ripple. `s` is its height. Two pictures, drawn by code until the painted ones arrive. */
+/** The guide's pointing hand with its fingertip at (x, y): lifted, or pressing with a ripple. `s` is its height. Painted by tools/build_art.py; drawn by code if that picture is missing. */
 export function putHand(g: Ctx, x: number, y: number, s: number, down: boolean) {
   const k = s / 100, INK = '#5a3318'; g.save(); g.translate(x, y); g.scale(k, k); g.lineCap = g.lineJoin = 'round';
   if (down) for (const [r, a] of [[15, 1], [26, 0.55]] as const) { g.globalAlpha = a; g.strokeStyle = '#ffd24a'; g.lineWidth = 5; g.beginPath(); g.ellipse(0, 0, r, r * 0.8, 0, 0, 7); g.stroke(); } g.globalAlpha = 1;
+  const art = sheet('guide_hand'); if (art) { g.drawImage(art, down ? 300 : 0, 0, 300, 280, -10 / 2.8, -75 / 2.8, 300 / 2.8, 100); g.restore(); return; }
   if (!down) g.translate(7, 12); g.rotate(-0.42);
   const reach = down ? 6 : 0; // a pressing finger looks shorter
   const parts: (() => void)[] = [

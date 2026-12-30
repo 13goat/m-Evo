@@ -46,8 +46,8 @@ interface Thing { x: number; y: number; w: number; h: number; go: () => void; on
 interface Node { item: ItemId; n: number; x: number; y: number; img: Img; glow: Img; shade: Phaser.GameObjects.Ellipse; grow: number; gone: boolean }
 /** How much closer than the old view each step looks: 1 is the old view, the last one is the farthest. */
 export const ZOOM = [1, 0.85, 0.72, 0.62, 0.52] as const;
-/** The step a new player starts with (0 is the closest). Change it here once Gotch has picked one. */
-export const ZOOM_START = 2;
+/** The step a new player starts with (0 is the closest): 3/5 on a touch screen, 2/5 with a mouse. */
+export const zoomStart = () => matchMedia('(pointer: coarse)').matches ? 2 : 1;
 export interface Edit { p: Placed; index: number }
 
 /** Draws whichever zone Naru is in and turns taps into rules. Rebuilt from the saved state every time a zone is entered. */
@@ -64,7 +64,7 @@ export class World extends Phaser.Scene {
   /** The garden behind the room, always filling the screen. */ private view: Img | null = null;
   frames = { n: 0, t: 0, worst: 0 };
   /** Which step of ZOOM the player chose. */
-  zoomStep = Math.max(0, Math.min(ZOOM.length - 1, Number(pref('zoom') ?? ZOOM_START) || 0));
+  zoomStep = Math.max(0, Math.min(ZOOM.length - 1, Number(pref('zoom') ?? zoomStart()) || 0));
   /** Something to do for a pet once Naru stands next to it. Kept while changing zones. */
   private fairy: Fairy | null = null;
   private errand: { do: 'give' | 'evolve'; pet: PetId } | null = null;

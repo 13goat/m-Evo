@@ -197,7 +197,14 @@ def explore():
     fx.save(OUT / 'fairy_fx.webp', quality=90, method=6)
 
 
+# ---- the guide's hand: lifted, pressing. The pressing fingertip is at (110, 90) of its 512 px cell, so at (10, 75) after this cut.
+def hand():
+    o = Image.new('RGBA', (600, 280))
+    for i, im in enumerate(cells('guide_hand', 2, 1)): o.paste(im.crop((100, 15, 400, 295)), (i * 300, 0))
+    o.save(OUT / 'guide_hand.webp', quality=90, method=6)
+
+
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    for f in (icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore): f()
+    for f in (icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand): f()
     (APP / 'src/data/atlas.json').write_text(json.dumps({'at': ATLAS, 'meta': META}, separators=(',', ':')) + '\n')
