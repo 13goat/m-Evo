@@ -4,7 +4,7 @@ Run: python3 tools/build_art.py   (needs Pillow and numpy; run build_naru.py for
 Reads Raw-Assets, never writes there. A file named *_v2.png wins over the first one.
 Writes public/art/v4/*.webp and src/data/atlas.json, where each name maps to [sheet, x, y, w, h].
 """
-import csv, json
+import csv, json, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
@@ -125,6 +125,17 @@ INSIDE = {'fox': [(48, 300), (52, 288), (90, 245), (130, 212), (170, 185), (215,
 WIDE = {'fox': 222, 'slime': 226, 'garden': 226, 'post': 238, 'lotus': 236}
 
 
+# Where wings and tail sit on the base figure (approved places: Design/prototype-art-v0.11/placement). The joint is the point that follows the
+# body from pose to pose: BACK[0] and HIP[0] in src/draw/art.ts, in figure units.
+PLACE = json.loads((APP.parents[1] / 'Design/prototype-art-v0.11/placement/positions.json').read_text())['pos']; JOINT = {'wings': (150, 212), 'tail': (122, 272)}
+
+
+def joined(s, slot, c):
+    """Wings or a tail at the size worn, with its joint in figure units from the top left corner."""
+    v = PLACE[s][slot]; k = 2.3 / v['scale']; b = solid(c); p = trim(c); x, y = JOINT[slot] # k: pixels of the drawing in one figure unit
+    META.setdefault('pivot', {})[f'on_{s}_{slot}'] = [round(x - (v['x'] - 24) / 2.3 - b[0] / k, 1), round(y - (v['y'] - 30) / 2.3 - b[1] / k, 1)]; return p, size(p, p.width / k, p.height / k)
+
+
 def pieces():
     small, wear = {}, {}
     for s in WIDE:
@@ -133,7 +144,8 @@ def pieces():
             p = trim(cut(im, 4, 2, i)); small[f'pc_{s}_{slot}'] = fit(p, 144, 144, 7)
             if slot == 'hat':
                 k = p.width / 342; m = Image.new('L', (p.width * 3, p.height * 3), 255); ImageDraw.Draw(m).polygon([(x * k * 3, y * k * 3) for x, y in INSIDE[s]], fill=0); a = np.array(p); a[..., 3] = (a[..., 3] * (np.array(m.resize(p.size, Image.LANCZOS)) / 255)).astype(np.uint8); p = Image.fromarray(a)
-            if i < 3: w = {'hat': WIDE[s], 'wings': 250, 'tail': 92}[slot]; wear[f'on_{s}_{slot}'] = size(p, w, p.height * w / p.width)
+            if slot == 'hat': wear[f'on_{s}_hat'] = size(p, WIDE[s], p.height * WIDE[s] / p.width)
+            if slot in JOINT: p, wear[f'on_{s}_{slot}'] = joined(s, slot, cut(im, 4, 2, i)); small[f'pc_{s}_{slot}'] = fit(p, 144, 144, 7)
     pack('pieces', small, 1168); pack('wear', wear, 1200)
 
 
@@ -206,5 +218,8 @@ def hand():
 
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    for f in (icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand): f()
+    ALL = (icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand); some = sys.argv[1:] # names of steps to run alone; the rest of the atlas stays
+    if some: was = json.loads((APP / 'src/data/atlas.json').read_text()); ATLAS.update(was['at']); META.update(was['meta'])
+    for f in ALL:
+        if not some or f.__name__ in some: f()
     (APP / 'src/data/atlas.json').write_text(json.dumps({'at': ATLAS, 'meta': META}, separators=(',', ':')) + '\n')

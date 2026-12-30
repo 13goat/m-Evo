@@ -56,6 +56,10 @@ export const Q = 0.78, CELL_W = 313, CELL_H = 418, FOOT_X = 165, FOOT_Y = 394;
 const BIG = [384, 336], SMALL = [216, 189], MASK = [144, 126], CELL = [-10.43, 140, 333.9, 292.2] as const, HEAD_H = 230;
 const PART: Slot[] = ['body', 'hands', 'legs', 'feet'], WHO = ['girl', 'fox', 'slime', 'garden', 'post', 'lotus'];
 const HAT: Record<SetId, [number, number]> = { fox: [40, -12], slime: [40, -22], garden: [40, -80], post: [38, -24], lotus: [38, -34] };
+/** Where wings (back) and tail (hip) join the body in each frame. Every piece has its own joint, `PIVOT`, and the two points meet. */
+const BACK: [number, number][] = [[150, 212], [156, 210], [147, 212], [152, 212], [134, 212], [136, 214], [134, 210], [134, 212], [134, 212], [136, 214], [134, 210], [134, 212]];
+const HIP: [number, number][] = [[122, 272], [126, 270], [120, 272], [123, 272], [116, 270], [110, 276], [114, 272], [116, 270], [116, 270], [120, 274], [114, 270], [118, 270]];
+const PIVOT = atlas.meta.pivot as unknown as Record<string, [number, number]>;
 const HEADS = naru.heads as [number, number, number][];
 export const painted = () => img.has('head') && img.has('fig_girl');
 
@@ -90,7 +94,7 @@ function glaze(g: Ctx, colour: string, w: number, h: number, draw: (g: Ctx) => v
 }
 /** Naru or a visitor, dressed. Same units as the code-drawn doll: feet at (fx, fy). There is one standing pose; frame 2 shuts the eyes. */
 export function putNaru(g: Ctx, l: Look, frame: number, fx: number, fy: number, sharp: boolean) {
-  const at = frame < 4 ? 0 : frame, big = sharp && !at && img.has('fig_big'), [cw, ch] = big ? BIG : SMALL, [hx, hy, ha] = HEADS[at], [zx, zy] = HEADS[0], dx = hx - zx, dy = hy - zy, skin = img.get('fig_skin'), run = at > 0;
+  const at = frame < 4 ? 0 : frame, big = sharp && !at && img.has('fig_big'), [cw, ch] = big ? BIG : SMALL, [hx, hy, ha] = HEADS[at], [zx, zy] = HEADS[0], skin = img.get('fig_skin');
   const dyeOf = (k: Slot) => { const p = l.worn[k], d = p && l.dyes?.[p]; return d && d !== 'own' ? DYES[d].c : null; };
   const mask = (row: number) => (q: Ctx) => q.drawImage(skin!, at * MASK[0], row * MASK[1], MASK[0], MASK[1], 0, 0, cw, ch);
   /** The costume and what is bare of the figure below it, in the pixels of one cell. */
@@ -106,8 +110,9 @@ export function putNaru(g: Ctx, l: Look, frame: number, fx: number, fy: number, 
     const p = l.worn[k]; if (!p) return; const id = 'on_' + p, a = AT[id], m = a && img.get(a[0]); if (!m) return; const c = dyeOf(k);
     if (c) g.drawImage(tinted(id, a[3], a[4], (q) => put(q, id, 0, 0, a[3], a[4]), c, 'cloth'), x, y); else put(g, id, x, y, a[3], a[4]);
   };
+  const join = (k: 'wings' | 'tail', [x, y]: [number, number]) => { const o = PIVOT['on_' + l.worn[k]]; if (o) extra(k, x - o[0], y - o[1]); };
   g.save(); g.translate(fx - FOOT_X * Q, fy - FOOT_Y * Q); g.scale(Q, Q);
-  extra('wings', (run ? 26 : 32) + (run ? dx - 4 : dx), 148 + dy); extra('tail', (run ? 8 : 22) + (run ? dx - 4 : dx), (run ? 222 : 238) + dy);
+  join('wings', BACK[at]); join('tail', HIP[at]);
   const wear = (k: Slot) => part(l.worn[k] ? setOf(l.worn[k]!) : 'girl', k), k = cw / CELL[2]; wear('legs'); wear('feet');
   if (l.worn.body) {
     // the hem throws a soft shadow on whatever is worn below it, then neck and collar
@@ -116,7 +121,7 @@ export function putNaru(g: Ctx, l: Look, frame: number, fx: number, fy: number, 
   }
   wear('body'); wear('hands');
   // the chin throws a soft shadow on neck and collar
-  if (skin) glaze(g, '#c4785c', cw, ch, (q) => q.drawImage(dress.canvas, 0, 0), mask(0), CELL); else g.drawImage(dress.canvas, ...CELL);
+  if (skin) glaze(g, '#f0cfc0', cw, ch, (q) => q.drawImage(dress.canvas, 0, 0), mask(0), CELL); else g.drawImage(dress.canvas, ...CELL);
   g.translate(hx, hy); g.rotate(ha); g.translate(-zx, -zy); const m = img.get('head')!, eyes = frame === 2 ? 1 : 0; g.drawImage(m, eyes * CELL_W, 0, CELL_W, HEAD_H, 0, 0, CELL_W, HEAD_H);
   if (l.hair) g.drawImage(tinted('hair' + eyes, CELL_W, HEAD_H, (q) => q.drawImage(m, (2 + eyes) * CELL_W, 0, CELL_W, HEAD_H, 0, 0, CELL_W, HEAD_H), l.hair, 'all'), 0, 0);
   if (l.worn.hat) extra('hat', ...HAT[setOf(l.worn.hat)]);

@@ -161,6 +161,8 @@ def pose(f, A):
                 m = lay(by[s, n].getchannel('A').convert('L')).astype(float); m[(np.abs(X - nx) < 34) & (Y < ny + 44)] = 0; skins[s, n] = m.astype(np.uint8)
     plain = parts('plain')
     for s in ('girl',): figs[s], skin = bare_parts(cut(sheet(BASE / f'body_{s}_12.png'), f), plain, f); skins[s, 'body'] = skins[s, 'legs'] = np.array(Image.fromarray((skin * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(.8)))
+    b = figs['girl']['body']; c = b[..., :3].astype(float); w = .8 * np.clip((c[..., 0] - 145) / 45, 0, 1) * np.clip((24 - np.abs(X - nx)) / 3, 0, 1) * (Y < ny + 34) # the neck was painted in deep shade; it only needs a light one (Gotch, 2026-12-31)
+    b[..., :3] = c + np.maximum(0, np.array([244, 190, 164]) - c) * w[..., None]
     return figs, skins
 
 
