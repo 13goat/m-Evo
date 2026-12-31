@@ -121,3 +121,7 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #2b6fd6;outline-offs
 .favs{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:9px}.favs b{font-size:15px;margin-right:4px}.favs button{display:flex;align-items:center;gap:5px;min-height:44px;padding:4px 12px 4px 8px;border-radius:14px;background:#fff8e6;box-shadow:0 0 0 2px var(--gold2);font-size:15px}.favs button img{width:26px;height:26px;object-fit:contain}.favs button.on{background:#ffe08a;box-shadow:0 0 0 3px var(--ink)}
 @media(max-width:700px){.favs{flex-wrap:nowrap;overflow-x:auto;padding:3px 3px 6px}.favs b,.favs button{flex:none}#bFav{left:6px;width:66px;min-height:62px}#bFav img{width:30px;height:30px}#bFav span{font-size:12px}}
 @media(max-height:460px){#bFav{width:60px;min-height:52px}#bFav img{width:26px;height:26px}#bFav span{font-size:11px}}
+
+/* the house button: an arrow into the house, or out of it */
+#bHome i{position:relative;display:block;line-height:0}#dock>#bHome.pill .way{position:absolute;left:-11px;bottom:-3px;width:25px;height:22px;filter:drop-shadow(0 0 1.5px #5a3318) drop-shadow(0 1px 1px #5a3318)}#dock>#bHome.pill.out .way{transform:scaleX(-1)}
+@media(max-width:700px),(max-height:460px){#dock>#bHome.pill .way{left:-8px;bottom:2px;width:20px;height:18px}}
