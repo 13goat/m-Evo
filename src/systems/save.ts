@@ -1,5 +1,6 @@
-import { fresh, STEPS, type State } from './game';
+import { fresh, oldXp, STEPS, type State } from './game';
 import { PIECE_IDS } from '../data/costume';
+import { CRAFT_IDS } from '../data/crafts';
 import { FURN } from '../data/furniture';
 import { DUST_MAX, JOB_IDS, type Job } from '../data/jobs';
 import { SPOT_IDS, type SpotId } from '../data/places';
@@ -23,6 +24,8 @@ export function restore(raw: unknown): State {
   // stars on stored food: never more than there is of it
   const n = (v: unknown) => (Number.isFinite(v) ? Math.max(0, Math.floor(v as number)) : 0), fine: State['fine'] = {};
   for (const [k, q] of Object.entries(s.fine) as [keyof State['inv'], unknown][]) { const have = s.inv[k]; if (!have || !Array.isArray(q)) continue; const c = Math.min(have, n(q[1])), b = Math.min(have - c, n(q[0])); if (b || c) fine[k] = [b, c]; } s.fine = fine;
+  // skills: points for what an older save had already made, and never anything but whole numbers
+  const xp = isObj(raw.xp) ? raw.xp : oldXp(s.made, s.stars); for (const k of CRAFT_IDS) f.xp[k] = n((xp as Record<string, unknown>)[k]); s.xp = f.xp;
   while (s.plots.length < f.plots.length) s.plots.push(null);
   s.pieces = s.pieces.filter((p) => PIECE_IDS.includes(p)); if (!s.pieces.length) s.pieces = f.pieces;
   for (const [k, p] of Object.entries(s.worn)) if (!s.pieces.includes(p!)) delete s.worn[k as never];

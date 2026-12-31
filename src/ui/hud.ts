@@ -4,6 +4,7 @@ import { CROPS, ITEM_IDS, ITEMS, RARE_IDS, type Bag, type CropId, type ItemId } 
 import { getLang, setLang, t as tr, type L } from '../data/lang';
 import { PET_IDS, PETS, type PetId } from '../data/pets';
 import { SKILLS, skillAt } from '../data/skills';
+import { CRAFT_IDS, CRAFTS, craftsOf, LV_AT, LV_GIFT, MAX_LV, spotCraft, type CraftId } from '../data/crafts';
 import { JOB_IDS, JOBS, type Job } from '../data/jobs';
 import { hms } from '../data/time';
 import { WEATHER, weatherLeft, type Weather } from '../data/weather';
@@ -57,7 +58,7 @@ export class Hud {
   world!: World; speaker: PetId | null = null; platform: Platform = mock((why) => this.showAd(why));
   private muted = pref('mute') === '1'; private mini = new MiniGame((k) => this.img(k)); private page: (() => Kid[]) | null = null; private title: L = T.bag;
   private back: HTMLElement | null = null; private lineTimer = 0; private toastTimer = 0; private bannerTimer = 0;
-  private pick = 'bed'; private tab: Tab = 'story'; private dye: BedDye = 'rose'; private slot: Slot | 'sets' = 'hat'; private bookTab: 'critters' | 'progress' | 'furn' | 'finds' | 'fairies' = 'progress'; private seen: CritterId | PetId | FurnId | ItemId | null = null; private tier: Partial<Record<SpotId, Tier>> = {}; private dim: FurnId | null = null; private trackItem: ItemId | null = null; /** The pet whose order the guide is following. */ track: PetId | null = null; private onClose: (() => void) | null = null;
+  private pick = 'bed'; private tab: Tab = 'story'; private dye: BedDye = 'rose'; private slot: Slot | 'sets' = 'hat'; private bookTab: 'critters' | 'progress' | 'furn' | 'finds' | 'fairies' | 'skills' = 'progress'; private craftAt: CraftId = 'wood'; private seen: CritterId | PetId | FurnId | ItemId | null = null; private tier: Partial<Record<SpotId, Tier>> = {}; private dim: FurnId | null = null; private trackItem: ItemId | null = null; /** The pet whose order the guide is following. */ track: PetId | null = null; private onClose: (() => void) | null = null;
 
   constructor(private g: Game) {
     setLang(pref('lang') === 'en' ? 'en' : 'th'); setMuted(this.muted);
@@ -177,10 +178,32 @@ export class Hud {
   private fineRow(i: ItemId): Kid { const f = this.s.fine[i]; return f ? h('span', 'fine', ...([[2, f[0]], [3, f[1]]] as const).filter(([, n]) => n).map(([k, n]) => h('span', '', starRow(k), `×${n}`))) : null; }
   openBook() {
     if (this.blocked()) return; const NAME: Record<string, L> = { pets: ['Pet ที่วิวัฒนาการ', 'Pets evolved'], pieces: ['ชิ้นส่วนชุด', 'Costume pieces'], critters: ['Monster ที่เจอแล้ว', 'Monsters met'], furn: ['เฟอร์นิเจอร์', 'Furniture'], stars: ['ดาวฝีมือ', 'Craft stars'], finds: ['ของหายาก', 'Rare finds'], fairies: ['ร่างแยกของภูติ', 'Fairy doubles'] };
-    this.seen = null; this.open(T.book, () => [this.tabs([['progress', ['ภาพรวม', 'Overview']], ['critters', ['Monster', 'Monsters']], ['furn', ['ของแต่งบ้าน', 'Furniture']], ['finds', ['ของหายาก', 'Rare finds']], ['fairies', ['ภูติ', 'Fairies']]], this.bookTab, (k) => { this.bookTab = k; this.seen = null; }),
-      this.bookTab === 'critters' ? this.monsterPage() : this.bookTab === 'furn' ? this.furnPage() : this.bookTab === 'finds' ? this.findsPage() : this.bookTab === 'fairies' ? this.fairyPage()
+    this.seen = null; this.open(T.book, () => [this.tabs([['progress', ['ภาพรวม', 'Overview']], ['skills', ['Skill', 'Skills']], ['critters', ['Monster', 'Monsters']], ['furn', ['ของแต่งบ้าน', 'Furniture']], ['finds', ['ของหายาก', 'Rare finds']], ['fairies', ['ภูติ', 'Fairies']]], this.bookTab, (k) => { this.bookTab = k; this.seen = null; }),
+      this.bookTab === 'skills' ? this.skillPage() : this.bookTab === 'critters' ? this.monsterPage() : this.bookTab === 'furn' ? this.furnPage() : this.bookTab === 'finds' ? this.findsPage() : this.bookTab === 'fairies' ? this.fairyPage()
         : h('div', 'bars', ...this.g.progress().map(({ k, have, all }) => { const f = h('i'); f.style.width = (have / all) * 100 + '%'; return h('div', '', h('span', '', tr(NAME[k])), h('div', 'meter', f), h('b', '', `${have}/${all}`)); }), h('p', 'hint', tr([`ส่งออเดอร์แล้ว ${this.s.orders} ครั้ง`, `${this.s.orders} orders delivered`])))], 'wide');
   }
+  /** One skill's LV and how far it is to the next. */
+  private skillBar(k: CraftId): Kid[] { const x = this.s.xp[k], lv = this.g.lv(k), to = LV_AT[lv], from = LV_AT[lv - 1], f = h('i'); f.style.width = (to ? (x - from) / (to - from) : 1) * 100 + '%'; return [h('div', 'meter', f), h('small', '', to ? tr([`อีก ${to - x} แต้มถึง LV ${lv + 1}`, `${to - x} to LV ${lv + 1}`]) : tr(['LV สูงสุดแล้ว', 'Highest LV']))]; }
+  /** The six skills. The chosen one tells what it gives and what trains it. */
+  private skillPage() {
+    const g = this.g, k = this.craftAt, C = CRAFTS[k], lv = g.lv(k), list = g.recipes().filter((r) => craftsOf(r).includes(k) && !g.owned(r)), spot = C.spot;
+    return h('div', '', h('p', 'hint next', tr(['ยิ่งทำงานด้านไหน ด้านนั้นยิ่งเก่ง ไม่ต้องเลือกสาย แต้มไม่มีวันลด', 'The more you do a kind of work, the better you get. Nothing to choose, and points never drop'])),
+      h('div', 'skills', ...CRAFT_IDS.map((c) => { const b = btn('tile skill' + (c === k ? ' on' : ''), [icon(CRAFTS[c].icon), h('b', '', `${tr(CRAFTS[c].name)} LV ${g.lv(c)}`), ...this.skillBar(c)], () => { this.craftAt = c; this.drawSheet(); }); b.ariaPressed = String(c === k); return b; })),
+      h('h3', '', `${tr(C.name)} LV ${lv}`), h('p', 'perk on', tr(LV_GIFT[lv - 1])), lv < MAX_LV ? h('p', 'hint', tr([`LV ${lv + 1}: ${LV_GIFT[lv][0]}`, `LV ${lv + 1}: ${LV_GIFT[lv][1]}`])) : null,
+      h('h3', '', tr(['ฝึกได้จาก', 'Trained by'])),
+      spot ? h('div', 'about flat', pic(fairyUrl(spot), g.spotOpen(spot) ? '' : 'black'), h('div', '', h('b', '', g.spotOpen(spot) ? tr(SPOTS[spot].name) : '???'), h('p', '', tr(g.spotOpen(spot) ? ['ออกสำรวจได้รอบละ 1 ถึง 4 แต้ม', 'Each trip gives 1 to 4 points'] : [`เปิดเมื่อส่งออเดอร์ครบ ${SPOTS[spot].at} ครั้ง`, `Opens after ${SPOTS[spot].at} orders`])), g.spotOpen(spot) ? btn('go small', tr(T.map), () => { this.close(); if (!this.modal) this.openMap(); }) : null)) : null,
+      list.length ? h('div', 'grid', ...list.map((r) => btn('tile' + (g.canCraft(r.id) ? ' can' : ''), [pic(this.recipeUrl(r)), h('small', '', tr(r.name)), g.short(r).length ? icon('lock', 'tag') : null], () => { this.close(); if (!this.modal) this.openCraft(r.id); }))) : h('p', 'hint', tr(['ยังไม่มีสูตรของสายนี้ ส่งออเดอร์เพิ่มแล้วสูตรจะเปิด', 'No design for this yet. Deliver more orders to open some'])),
+      h('p', 'hint', tr(['ทำเอง 1 ดาวได้ 1 แต้ม 2 ดาว 2 แต้ม 3 ดาว 4 แต้ม ทำแบบใหม่ครั้งแรกบวกอีก 3 · Pet ทำให้ไม่ได้แต้ม', 'By hand: 1, 2 or 4 points for one, two or three stars, and 3 more for a new design. Work done by a pet gives none'])));
+  }
+  private toSkill(k: CraftId) { this.close(); if (this.modal) return; this.craftAt = k; this.bookTab = 'skills'; this.openBook(); }
+  /** What a design trains, or which skills it still needs and by how much. */
+  private skillNote(r: Recipe): Kid {
+    const g = this.g, ks = craftsOf(r); if (!g.free || !ks.length) return null;
+    const row = h('div', 'need', ...ks.map((k) => { const n = r.needs?.[k], low = !!n && g.lv(k) < n, b = btn(low ? 'no' : n ? 'ok' : '', [icon(CRAFTS[k].icon), h('span', '', tr(CRAFTS[k].name)), h('b', '', n ? `LV ${g.lv(k)}/${n}` : `LV ${g.lv(k)}`)], () => this.toSkill(k)); return b; }));
+    const low = g.short(r); return h('div', '', row, low.length ? h('p', 'hint', low.map(({ k, need, lv }) => tr([`${CRAFTS[k].name[0]}ขาดอีก ${need - lv} LV`, `${CRAFTS[k].name[1]} needs ${need - lv} more LV`])).join(' · ') + tr([' แตะชื่อ Skill เพื่อดูที่ฝึก', '. Tap a skill to see where to train'])) : null);
+  }
+  /** Points just earned, in words. */
+  private gained(): string { return this.g.gains.map((x) => `${tr(CRAFTS[x.k].name)} +${x.n}`).join(' · '); }
   /** Every monster. The ones not met yet are black shapes; tapping one tells where and when to look. */
   private monsterPage() {
     const s = this.s, tell = (a: Node, b: string, c: string) => h('div', 'about', a, h('div', '', h('b', '', b), h('p', '', c))), tile = (id: CritterId | PetId, src: string, name: string | null, tag: Kid) => btn('tile' + (this.seen === id ? ' on' : '') + (name ? '' : ' shade'), [pic(src), h('small', '', name ?? '???'), tag], () => { this.seen = id; this.drawSheet(); });
@@ -230,7 +253,7 @@ export class Hud {
   private parts(f: FurnId) { return h('div', 'need', ...(Object.keys(RECIPE['f_' + f].cost) as ItemId[]).map((k) => h('div', '', icon(k), tr(ITEMS[k].name)))); }
   /** Every piece of furniture and what goes into it. The amounts are left for the workbench to tell. */
   private furnPage() {
-    const f = this.seen as FurnId | null, r = f && RECIPE['f_' + f]; const need = r ? this.g.known(r) ? tr(['คราฟต์ได้แล้ว', 'You can craft this']) : tr(['มีแล้ว แต่ยังไม่รู้สูตร', 'Yours, but the recipe is still unknown']) : '';
+    const f = this.seen as FurnId | null, r = f && RECIPE['f_' + f]; const need = r ? this.g.known(r) && this.g.short(r).length ? tr(['ต้องใช้ Skill เพิ่มก่อน', 'Needs more skill first']) : this.g.known(r) ? tr(['คราฟต์ได้แล้ว', 'You can craft this']) : tr(['มีแล้ว แต่ยังไม่รู้สูตร', 'Yours, but the recipe is still unknown']) : '';
     return h('div', '', f && !this.seenFurn(f) ? this.shadow(f) : f && r ? h('div', 'about', pic(furnUrl(f)), h('div', '', h('b', '', tr(FURN[f].name)), h('p', '', tr(['ใช้: ', 'Made from: '])), this.parts(f), h('p', 'hint', this.where(f) + ' · ' + need + (FURN[f].price ? tr([' · มีขายที่ตลาดเป็นบางรอบ', ' · sometimes sold at the market']) : '')))) : h('p', 'hint', tr(['แตะเพื่อดูว่าใช้อะไรประกอบ', 'Tap one to see what it is made from'])),
       h('div', 'grid', ...FURN_IDS.map((k) => btn('tile' + (f === k ? ' on' : '') + (this.seenFurn(k) ? '' : ' shade'), [pic(furnUrl(k, this.seenFurn(k) ? this.g.shine('f_' + k) : 1)), h('small', '', this.seenFurn(k) ? tr(FURN[k].name) : '???'), this.s.furn[k] ? icon('check', 'tag') : null], () => { this.seen = k; this.drawSheet(); }))));
   }
@@ -251,11 +274,11 @@ export class Hud {
     const g = this.g, s = this.s, can = g.recipes(), list = g.free ? can.filter((r) => r.tab === this.tab) : can; if (g.free && !list.some((r) => r.id === this.pick) && list.length) this.pick = list[0].id;
     const r = RECIPE[this.pick], own = g.owned(r), ok = g.canCraft(r.id), help = g.helper(r.kind), st = s.stars[r.id];
     const hidden = g.free && this.tab === 'home' ? FURN_IDS.filter((f) => !g.known(RECIPE['f_' + f])) : []; // shapes of what is still to come
-    const tiles = h('div', 'grid mini', ...list.map((q) => { const b = btn('tile' + (q.id === r.id && !this.dim ? ' on' : '') + (g.canCraft(q.id) ? ' can' : ''), [pic(this.recipeUrl(q)), h('small', '', tr(q.name)), s.stars[q.id] ? starRow(s.stars[q.id]) : null], () => { this.pick = q.id; this.dim = null; this.drawSheet(); }); return b; }), ...hidden.map((f) => btn('tile shade' + (this.dim === f ? ' on' : ''), [pic(furnUrl(f)), h('small', '', '???')], () => { this.dim = f; this.drawSheet(); })));
-    const side = this.dim ? h('div', 'side', this.shadow(this.dim)) : list.length ? h('div', 'side', this.canvas((c, w, hh) => this.paint(c, r, w, hh)), h('h3', '', tr(r.name), st ? starRow(st) : null), g.free ? h('p', 'hint', tr(this.starText(r))) : null, 'furn' in r.out && goes(r.out.furn, 'yard') ? h('p', 'hint', this.where(r.out.furn)) : null, own ? h('p', 'hint', tr(T.owned)) : need(g.cost(r), s.inv),
+    const tiles = h('div', 'grid mini', ...list.map((q) => { const b = btn('tile' + (q.id === r.id && !this.dim ? ' on' : '') + (g.canCraft(q.id) ? ' can' : ''), [pic(this.recipeUrl(q)), h('small', '', tr(q.name)), s.stars[q.id] ? starRow(s.stars[q.id]) : null, g.short(q).length ? icon('lock', 'tag') : null], () => { this.pick = q.id; this.dim = null; this.drawSheet(); }); return b; }), ...hidden.map((f) => btn('tile shade' + (this.dim === f ? ' on' : ''), [pic(furnUrl(f)), h('small', '', '???')], () => { this.dim = f; this.drawSheet(); })));
+    const side = this.dim ? h('div', 'side', this.shadow(this.dim)) : list.length ? h('div', 'side', this.canvas((c, w, hh) => this.paint(c, r, w, hh)), h('h3', '', tr(r.name), st ? starRow(st) : null), g.free ? h('p', 'hint', tr(this.starText(r))) : null, 'furn' in r.out && goes(r.out.furn, 'yard') ? h('p', 'hint', this.where(r.out.furn)) : null, own ? h('p', 'hint', tr(T.owned)) : need(g.cost(r), s.inv), this.skillNote(r),
       r.id === 'bed' && !own ? h('div', 'dyes', ...BED_DYES.map((d) => { const b = btn('dot' + (d === this.dye ? ' on' : ''), '', () => { this.dye = d; this.drawSheet(); }); b.style.setProperty('--c', DYES[d].c); b.ariaLabel = tr(DYES[d].name); return b; })) : null,
-      !own && !ok ? h('p', 'hint', (Object.entries(g.cost(r)) as [ItemId, number][]).filter(([k, n]) => s.inv[k] < n).map(([k]) => `${tr(ITEMS[k].name)}: ${tr(ITEMS[k].from)}`).join(' · ')) : null,
-      btn('go' + (r.kind === 'fire' ? ' fire' : ''), tr(own ? T.again : !ok ? T.lack : { sew: T.sewIt, fire: T.fireIt, wood: T.woodIt }[r.kind]), () => this.play(r), !own && !ok),
+      !own && !ok && !g.has(g.cost(r)) ? h('p', 'hint', (Object.entries(g.cost(r)) as [ItemId, number][]).filter(([k, n]) => s.inv[k] < n).map(([k]) => `${tr(ITEMS[k].name)}: ${tr(ITEMS[k].from)}`).join(' · ')) : null,
+      btn('go' + (r.kind === 'fire' ? ' fire' : ''), tr(own ? T.again : g.short(r).length ? ['Skill ยังไม่ถึง', 'Not skilled enough yet'] : !ok ? T.lack : { sew: T.sewIt, fire: T.fireIt, wood: T.woodIt }[r.kind]), () => this.play(r), !own && !ok),
       ok && g.free && !g.firstTime(r.id) ? btn('alt', tr([`ให้ ${tr(PETS[help.pet].name)} ทำให้ (${starsOf(help.stars)})`, `Let ${tr(PETS[help.pet].name)} do it (${starsOf(help.stars)})`]), () => this.finishCraft(r, help.stars, true)) : null) : h('p', 'hint', tr(this.tab === 'wear' ? T.wearLocked : T.none));
     return [g.free ? this.tabs((['cook', 'home', 'wear', 'story'] as Tab[]).map((k) => [k, T[k], String(can.filter((q) => q.tab === k && g.canCraft(q.id)).length || '')] as [Tab, L, string]), this.tab, (k) => { this.tab = k; this.dim = null; }) : null, h('div', 'cols', side, list.length + hidden.length > 1 ? tiles : null)];
   }
@@ -275,16 +298,16 @@ export class Hud {
   }
   private play(r: Recipe) {
     const g = this.g, own = g.owned(r), story = !g.free, help = g.helper(r.kind), o = r.out; this.onClose = null; this.page = null; $('sheet').hidden = true; $('mini').hidden = false; this.draw();
-    this.mini.craft({ title: tr(r.name), kind: r.kind, level: this.s.skill[r.kind], dye: 'piece' in o ? SETS[setOf(o.piece)].main : DYES[this.dye].c, use: tr(own ? T.keep : 'piece' in o ? T.wearIt : 'story' in o && o.story === 'bed' ? T.place : T.take), autoStars: help.stars, note: (st) => this.starNote(r, st), shine: 'furn' in o || 'piece' in o ? (c, st) => { const q = c.getContext('2d')!; q.clearRect(0, 0, 520, 440); this.paint(q, r, 520, 440, false, Math.max(st, g.shine(r.id)) as Stars); } : undefined,
+    this.mini.craft({ title: tr(r.name), kind: r.kind, level: this.s.skill[r.kind], ease: g.ease(r), least: g.least(r), dye: 'piece' in o ? SETS[setOf(o.piece)].main : DYES[this.dye].c, use: tr(own ? T.keep : 'piece' in o ? T.wearIt : 'story' in o && o.story === 'bed' ? T.place : T.take), autoStars: help.stars, note: (st) => this.starNote(r, st), shine: 'furn' in o || 'piece' in o ? (c, st) => { const q = c.getContext('2d')!; q.clearRect(0, 0, 520, 440); this.paint(q, r, 520, 440, false, Math.max(st, g.shine(r.id)) as Stars); } : undefined,
       auto: !own && (story || !g.firstTime(r.id)) ? tr([`ให้ ${tr(PETS[help.pet].name)} ช่วยทำต่อ`, `Let ${tr(PETS[help.pet].name)} finish it`]) : null, paint: (c) => this.paint(c.getContext('2d')!, r, 520, 440), bare: 'piece' in o || ('story' in o && o.story === 'bed_fire') ? (c) => this.paint(c.getContext('2d')!, r, 520, 440, true) : undefined,
       done: (st, byPet) => { this.mini.stop(); $('mini').hidden = true; this.unfocus(); if (own) { g.practise(r.id, st); this.openCraft(r.id); } else this.finishCraft(r, st, byPet); } });
     $('mView').focus({ preventScroll: true });
   }
   private finishCraft(r: Recipe, st: Stars, byPet: boolean) {
-    const g = this.g, story = !g.free, o = r.out, open = !$('sheet').hidden; const n = g.craft(r.id, st, byPet, this.dye); if (!n) { sfx.nope(); return; }
+    const g = this.g, story = !g.free, o = r.out, open = !$('sheet').hidden; if (!byPet) st = Math.max(st, g.least(r)) as Stars; const n = g.craft(r.id, st, byPet, this.dye); if (!n) { sfx.nope(); return; }
     if ('piece' in o) { g.wear(o.piece); this.world.cheer('naru'); } else if ('story' in o) this.world.cheer(o.story === 'lamp' ? 'naru' : 'bed');
-    if (story) return; if ('furn' in o) this.cozyCheck(); if (byPet) sfx.made();
-    this.toast([`ได้ ${tr(r.name)}${n > 1 ? ` ×${n}` : ''}${st === 3 && 'item' in o ? ' 3 ดาวได้สองเท่า!' : st === 2 ? ' โบนัส +5 เหรียญ' : ''}`, `${tr(r.name)}${n > 1 ? ` ×${n}` : ''}${st === 3 && 'item' in o ? ' Three stars, double!' : st === 2 ? ' Bonus +5 coins' : ''}`]);
+    if (story) return; if ('furn' in o) this.cozyCheck(); if (byPet) sfx.made(); const taught = g.gains.length ? ` · ${this.gained()}` : '';
+    this.toast([`ได้ ${tr(r.name)}${n > 1 ? ` ×${n}` : ''}${st === 3 && 'item' in o ? ' 3 ดาวได้สองเท่า!' : st === 2 ? ' โบนัส +5 เหรียญ' : ''}${taught}`, `${tr(r.name)}${n > 1 ? ` ×${n}` : ''}${st === 3 && 'item' in o ? ' Three stars, double!' : st === 2 ? ' Bonus +5 coins' : ''}${taught}`]);
     if (!open && 'item' in o) this.openCraft(r.id); else if (!open) this.showNews();
   }
 
@@ -366,6 +389,7 @@ export class Hud {
       if ('zone' in x) return [iconUrl('map'), tr(ZONES[x.zone].name), tr(['ไปได้จากแผนที่', 'Find it on the map'])]; if ('spot' in x) return [iconUrl('paw'), tr(SPOTS[x.spot].name), tr(SPOTS[x.spot].about)];
       if ('pet' in x) return [petUrl(x.pet, false), tr(PETS[x.pet].name), `${tr(PETS[x.pet].hello)} ${tr(['รออยู่ที่แคมป์', 'Waiting at camp'])}`]; if ('recipe' in x) return [this.recipeUrl(RECIPE[x.recipe]), tr(RECIPE[x.recipe].name), tr(['สูตรคราฟต์ใหม่', 'New recipe'])];
       if ('plots' in x) return [iconUrl('sprout'), tr([`แปลงปลูก ${x.plots} ช่อง`, `${x.plots} farm plots`]), tr(ZONES.farm.name)]; if ('room' in x) return [iconUrl('hammer'), tr(['ห้องกว้างขึ้น', 'A bigger room']), `${x.room}×${x.room}`];
+      if ('craft' in x) return [iconUrl(CRAFTS[x.craft].icon), `${tr(CRAFTS[x.craft].name)} LV ${x.lv}!`, tr(LV_GIFT[x.lv - 1])];
       const id = x.set as SetId; return [pieceUrl(`${id}_hat`), tr([`ครบเซ็ต ${tr(SETS[id].name)}!`, `${tr(SETS[id].name)} set complete!`]), tr(SETS[id].perk)];
     };
     this.open(T.newTitle, () => [h('div', 'news', ...n.map(row).map(([src, a, b]) => h('div', '', pic(src), h('div', '', h('b', '', a), h('p', '', b))))), h('div', 'center', btn('go', tr(T.nice), () => this.close()))]);
@@ -414,7 +438,7 @@ export class Hud {
   private miniOff() { this.mini.stop(); $('mini').hidden = true; this.unfocus(); }
   private trip(k: SpotId) { const sky = this.g.weather, lv = this.level(k), p = this.s.pal; this.miniOn(); this.mini.explore(k, lv, { id: p, evo: this.s.pets[p].evo }, tr(T.take), (st) => { this.miniOff(); const r = this.g.explore(k, st, sky, lv); if (r) this.tripEnd(k, r.loot, r.critter, r.find, r.opened, r.sniffed); }); $('mView').focus({ preventScroll: true }); }
   private tripEnd(k: SpotId, loot: Bag, c: CritterId | null, find: ItemId | null, opened: Tier | null, sniffed: boolean) {
-    let doubled = false; sfx.pick(); this.open(SPOTS[k].name, () => [h('div', 'center', this.thanks(k), h('p', '', tr(['ได้ของกลับมา', 'You brought home'])), need(doubled ? (Object.fromEntries(Object.entries(loot).map(([i, n]) => [i, n! * 2])) as Bag) : loot), find ? h('div', 'about', icon(find, ''), h('div', '', h('b', '', tr(['ของหายาก! ', 'Rare find! ']) + tr(ITEMS[find].name)), h('p', '', tr(['ให้ Pet เป็นของขวัญ หรือขายที่ตลาดก็ได้', 'Give it to a pet, or sell it at the market'])))) : null, opened ? h('p', 'perk on', tr([`เปิดระดับ${tr(TIER[opened])}แล้ว!`, `${tr(TIER[opened])} is now open!`])) : null, c ? h('div', 'rustle', pic(critterUrl(c), this.s.critters[c] ? 'big' : 'big dark'), h('p', '', tr(sniffed ? SKILLS.purr.did : T.rustle))) : null,
+    let doubled = false; const learnt = spotCraft(k), taught = this.gained(); sfx.pick(); this.open(SPOTS[k].name, () => [h('div', 'center', this.thanks(k), h('p', '', tr(['ได้ของกลับมา', 'You brought home'])), need(doubled ? (Object.fromEntries(Object.entries(loot).map(([i, n]) => [i, n! * 2])) as Bag) : loot), find ? h('div', 'about', icon(find, ''), h('div', '', h('b', '', tr(['ของหายาก! ', 'Rare find! ']) + tr(ITEMS[find].name)), h('p', '', tr(['ให้ Pet เป็นของขวัญ หรือขายที่ตลาดก็ได้', 'Give it to a pet, or sell it at the market'])))) : null, learnt ? h('div', 'skill line', icon(CRAFTS[learnt].icon), h('b', '', `${taught} · LV ${this.g.lv(learnt)}`), ...this.skillBar(learnt)) : null, opened ? h('p', 'perk on', tr([`เปิดระดับ${tr(TIER[opened])}แล้ว!`, `${tr(TIER[opened])} is now open!`])) : null, c ? h('div', 'rustle', pic(critterUrl(c), this.s.critters[c] ? 'big' : 'big dark'), h('p', '', tr(sniffed ? SKILLS.purr.did : T.rustle))) : null,
       h('div', 'row', c ? btn('go', tr(T.meet), () => this.critter(k, c)) : btn('go', tr(['เล่นอีกครั้ง', 'Play again']), () => this.trip(k)), opened ? btn('alt', tr([`ลองระดับ${tr(TIER[opened])}`, `Try ${tr(TIER[opened])}`]), () => { this.tier[k] = opened; this.trip(k); }) : null, doubled ? null : btn('alt ad', tr(T.double), async () => { if (await this.platform.rewardedAd(tr(T.double))) { doubled = true; this.g.double(loot); sfx.coin(); } }), btn('alt', tr(c ? T.letgo : T.back), () => this.leaveSpot(k))))]);
   }
   private critter(k: SpotId, c: CritterId) {

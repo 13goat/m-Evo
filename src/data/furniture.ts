@@ -33,6 +33,10 @@ export const FURN = {
   arch: { name: ['ซุ้มดอกไม้', 'Flower arch'], w: 2, d: 1, layer: 'floor', cozy: 6, price: 0, place: 'out' },
   swing: { name: ['ชิงช้าสวน', 'Garden swing'], w: 2, d: 1, layer: 'floor', cozy: 7, price: 0, place: 'out' },
   fountain: { name: ['น้ำพุ', 'Fountain'], w: 2, d: 2, layer: 'floor', cozy: 9, price: 0, place: 'out' },
+  // designs that take several skills: never sold, only made
+  vase: { name: ['แจกันวาดลาย', 'Painted vase'], w: 1, d: 1, layer: 'floor', cozy: 6, price: 0 },
+  shelfc: { name: ['ชั้นหนังสือแกะลาย', 'Carved bookshelf'], w: 2, d: 1, layer: 'floor', cozy: 8, price: 0 },
+  screen: { name: ['ฉากกั้นห้องวาดลาย', 'Painted screen'], w: 2, d: 1, layer: 'floor', cozy: 9, price: 0 },
 } as const satisfies Record<string, Furn>;
 export type FurnId = keyof typeof FURN;
 export const FURN_IDS = Object.keys(FURN) as FurnId[];

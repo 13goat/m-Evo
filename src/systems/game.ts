@@ -2,6 +2,7 @@ import { BED_DYES, DYES, fullSet, PIECE_IDS, piecePrice, setOf, SLOTS, slotOf, t
 import { FURN, FURN_IDS, goes, type FurnId, type Spot } from '../data/furniture';
 import { CROP_IDS, CROPS, ITEM_IDS, ITEMS, RARE_IDS, WATER_CUT, type Bag, type CropId, type ItemId } from '../data/items';
 import { AWAY, DUST_COINS, DUST_EVERY, DUST_MAX, GATHERS, GATHER_MAX, JOB_IDS, JOBS, VISIT, type Job } from '../data/jobs';
+import { CRAFT_IDS, craftsOf, easeOf, FIRST_XP, leastOf, lvOf, OLD_XP, spotCraft, tripXp, WORK_XP, type CraftId } from '../data/crafts';
 import type { L } from '../data/lang';
 import { PET_IDS, PETS, type PetId } from '../data/pets';
 import { CRITTER_IDS, isSpot, PLOTS, reach, ROOM, SPOT_IDS, SPOTS, ZONES, type CritterId, type Place, type SpotId, type Zone } from '../data/places';
@@ -20,7 +21,9 @@ export interface Order { needs: Bag; coins: number; shards: number }
 export type Way = { do: 'deliver' } | { do: 'craft'; id: string; item: ItemId } | { do: 'plant' | 'harvest'; item: ItemId; crop: CropId } | { do: 'wait'; item: ItemId; crop: CropId; ripe: number } | { do: 'pick'; item: ItemId; zone: 'camp' | 'farm' } | { do: 'gift'; item: ItemId; pet: PetId } | { do: 'trip'; item: ItemId; spot: SpotId };
 export interface Plot { crop: CropId; /** When it will be ripe, ms. */ ripe: number; start: number; wet: boolean }
 export type Offer = { kind: 'packet'; id: CropId } | { kind: 'furn'; id: FurnId } | { kind: 'piece'; id: PieceId } | { kind: 'item'; id: ItemId; n: number };
-export type News = { zone: Zone } | { spot: SpotId } | { pet: PetId } | { recipe: string } | { plots: number } | { room: number } | { set: string };
+export type News = { zone: Zone } | { spot: SpotId } | { pet: PetId } | { recipe: string } | { plots: number } | { room: number } | { set: string } | { craft: CraftId; lv: number };
+/** Points a piece of work or a trip gave to a skill, and the LV before and after. */
+export interface Gain { k: CraftId; n: number; was: number; lv: number }
 /** One piece of work for a fairy's double. */
 export type Task = { do: 'harvest' | 'water'; i: number } | { do: 'gather'; item: ItemId; n: number } | { do: 'sweep'; id: number };
 /** What a piece of work brought home. */
@@ -32,7 +35,7 @@ export interface State {
   inv: Record<ItemId, number>; /** How many of what was cooked or woven are two-star and three-star work. */ fine: Partial<Record<ItemId, [two: number, three: number]>>; coins: number; orders: number;
   pets: Record<PetId, { bond: number; evo: boolean }>; pal: PetId; ask: Partial<Record<PetId, Order>>;
   plots: (Plot | null)[]; packets: CropId[];
-  made: string[]; stars: Record<string, Stars>; skill: Record<string, number>;
+  made: string[]; stars: Record<string, Stars>; /** How hard each crafting game is just now. It goes up and down. */ skill: Record<string, number>; /** Points in each skill. They only grow. */ xp: Record<CraftId, number>;
   pieces: PieceId[]; worn: Worn; dyes: Partial<Record<PieceId, Dye>>;
   furn: Partial<Record<FurnId, number>>; room: { items: Placed[]; wall: number; floor: number }; /** What stands in the front yard, in yard cells. */ yard: Placed[]; cozyPaid: number;
   critters: Partial<Record<CritterId, number>>; missed: number; /** The hardest exploring level open at each spot, and rare things ever found. */ tier: Partial<Record<SpotId, number>>; finds: Partial<Record<ItemId, number>>;
@@ -47,11 +50,18 @@ export const GIFT_EVERY = 3 * 60_000, SHOW_EVERY = 60_000, SHOP_EVERY = 5 * 60_0
 export const FRIEND_EVERY = 10, FRIEND_COINS = 40;
 export const COZY_STEPS = [8, 16, 26, 38, 52, 68, 90, 115, 145, 180];
 
+/** Points for everything made before skills existed. */
+export function oldXp(made: string[], stars: Record<string, Stars>): Record<CraftId, number> {
+  const xp = Object.fromEntries(CRAFT_IDS.map((k) => [k, 0])) as Record<CraftId, number>;
+  for (const r of RECIPES) if (made.includes(r.id)) for (const k of craftsOf(r)) xp[k] = Math.min(OLD_XP, xp[k] + FIRST_XP + (WORK_XP[stars[r.id]] ?? 1));
+  return xp;
+}
+
 export const fresh = (seed = Math.floor(Math.random() * 1e9)): State => ({
   v: 1, step: 'meet', picked: Array(CAMP_NODES).fill(false), bed: null, lamp: false, night: false,
   inv: Object.fromEntries(ITEM_IDS.map((i) => [i, 0])) as State['inv'], fine: {}, coins: 0, orders: 0,
   pets: Object.fromEntries(PET_IDS.map((p) => [p, { bond: 0, evo: false }])) as State['pets'], pal: 'slime', ask: {},
-  plots: Array(12).fill(null), packets: ['carrot', 'cotton'], made: [], stars: {}, skill: { sew: 0, fire: 0, wood: 0 },
+  plots: Array(12).fill(null), packets: ['carrot', 'cotton'], made: [], stars: {}, skill: { sew: 0, fire: 0, wood: 0 }, xp: { wood: 0, carve: 0, paint: 0, clay: 0, sew: 0, cook: 0 },
   pieces: SLOTS.map((k) => `fox_${k}` as PieceId), worn: Object.fromEntries(SLOTS.map((k) => [k, `fox_${k}`])) as Worn, dyes: {},
   furn: {}, room: { items: [], wall: 0, floor: 0 }, yard: [], cozyPaid: 0, critters: {}, missed: 0, tier: {}, finds: {}, doubles: {}, dust: { at: 0, list: [] }, visit: { who: null, at: 0, last: null },
   shop: { day: 0, bought: [] }, giftAt: 0, showAt: 0, seed, clock: 0, times: {},
@@ -143,7 +153,7 @@ export class Game {
     const o = r.out, s = this.s;
     return 'piece' in o ? s.pieces.includes(o.piece) : 'story' in o ? (o.story === 'lamp' ? s.lamp : o.story === 'bed_fire' ? !!s.bed?.fire : !!s.bed && this.free) : false;
   }
-  canCraft(id: string) { const r = RECIPE[id]; return !!r && this.known(r) && !this.owned(r) && this.has(this.cost(r)); }
+  canCraft(id: string) { const r = RECIPE[id]; return !!r && this.known(r) && !this.owned(r) && !this.short(r).length && this.has(this.cost(r)); }
   /** The first wings come free of cloth, so the flame step can be finished with what a new player holds. */
   cost(r: Recipe): Bag { return r.id === 'slime_wings' && this.at('flame') ? { fiber: 3 } : r.cost; }
   /** The mini-game is only required the first time a recipe is made. After that a pet can do it. */
@@ -154,14 +164,26 @@ export class Game {
     if (this.petHere('loto') && s.pets.loto.evo) return { pet: 'loto', stars: 3 };
     return this.petHere(p) && s.pets[p].evo ? { pet: p, stars: 2 } : { pet: s.pal, stars: 1 };
   }
+  // ---- skills: they grow by doing
+  lv(k: CraftId) { return lvOf(this.s.xp[k]); }
+  /** The skills that are not good enough yet for a design. */
+  short(r: Recipe): { k: CraftId; need: number; lv: number }[] { return (Object.entries(r.needs ?? {}) as [CraftId, number][]).map(([k, need]) => ({ k, need, lv: this.lv(k) })).filter((q) => q.lv < q.need); }
+  private mainLv(r: Recipe) { const k = craftsOf(r)[0]; return k ? this.lv(k) : 1; }
+  /** How much wider the perfect mark is, and the fewest stars, for own work on a design. Its main skill decides. */
+  ease(r: Recipe) { return easeOf(this.mainLv(r)); }
+  least(r: Recipe): Stars { return leastOf(this.mainLv(r)); }
+  /** What the last piece of work or trip taught, for the screen to show. */
+  gains: Gain[] = [];
+  private learn(ks: CraftId[], n: number) { this.gains = ks.map((k) => { const was = this.lv(k); this.s.xp[k] += n; const lv = this.lv(k); if (lv > was) this.news.push({ craft: k, lv }); return { k, n, was, lv }; }); }
   private scored(r: Recipe, stars: Stars) { this.s.stars[r.id] = Math.max(this.s.stars[r.id] ?? 0, stars) as Stars; this.s.skill[r.kind] = nextLevel(this.s.skill[r.kind], stars); }
-  practise(id: string, stars: Stars) { const r = RECIPE[id]; if (!r || !this.owned(r)) return false; this.scored(r, stars); this.changed(null); return true; }
+  practise(id: string, stars: Stars) { const r = RECIPE[id]; if (!r || !this.owned(r)) return false; this.gains = []; const eased = this.s.skill[r.kind]; this.scored(r, Math.max(stars, this.least(r)) as Stars); this.s.skill[r.kind] = nextLevel(eased, stars); this.changed(null); return true; }
 
-  /** Materials are taken here, at the end, so leaving a mini-game half way costs nothing. Returns how many were made. */
+  /** Materials are taken here, at the end, so leaving a mini-game half way costs nothing. Returns how many were made. `stars` is how the round went; a practised hand never ends below `least`. */
   craft(id: string, stars: Stars = 1, byPet = false, dye: BedDye = 'rose'): number {
     const r = RECIPE[id], s = this.s;
     if (!this.canCraft(id) || (byPet && this.firstTime(id) && this.free) || !BED_DYES.includes(dye) || !this.take(this.cost(r))) return 0;
-    if (byPet) s.stars[id] = Math.max(s.stars[id] ?? 0, stars) as Stars; else this.scored(r, stars);
+    this.gains = []; const eased = s.skill[r.kind], least = this.least(r); if (!byPet && stars < least) { this.scored(r, least); s.skill[r.kind] = nextLevel(eased, stars); stars = least; } else if (byPet) s.stars[id] = Math.max(s.stars[id] ?? 0, stars) as Stars; else this.scored(r, stars);
+    if (!byPet && this.free) this.learn(craftsOf(r), WORK_XP[stars] + (this.firstTime(id) ? FIRST_XP : 0));
     if (!s.made.includes(id)) s.made.push(id);
     const o = r.out; let n = 1;
     if ('item' in o) { n = o.n * (stars === 3 ? 2 : 1); s.inv[o.item] += n; if (stars > 1) { const f = (s.fine[o.item] ??= [0, 0]); f[stars - 2] += n; } } // three stars: a second helping
@@ -339,6 +361,7 @@ export class Game {
     const x = r(), c = SPOTS[k].critters, critter = sniffed ? nose! : !meet ? null : rare && (fresh || r() < 0.35) ? rare : (this.s.critters[c[0]] ? c[x < 0.45 ? 0 : x < 0.8 ? 1 : 2] : c[0]);
     const find = this.find(k, stars, tier, r() < 0.4), opened = stars === 3 && tier === this.tierOf(k) && tier < 2 ? ((tier + 1) as Tier) : null;
     if (find) { this.s.inv[find]++; this.s.finds[find] = (this.s.finds[find] ?? 0) + 1; } if (opened) this.s.tier[k] = opened;
+    const taught = spotCraft(k); this.learn(taught ? [taught] : [], tripXp(stars, tier));
     this.changed(null); return { loot, critter, find, opened, sniffed };
   }
   double(loot: Bag) { this.add(loot); this.changed(null); }

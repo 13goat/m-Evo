@@ -13,13 +13,14 @@ const toStars = (score: number): Stars => (score >= 0.82 ? 3 : score >= 0.5 ? 2 
 const RHYTHM = [[1], [1, 1, 1, 0.5, 0.5], [1, 0.5, 0.5, 1, 1, 0.5, 0.5, 1], [0.5, 0.5, 1, 0.5, 0.5, 1, 1.5, 0.5]];
 export type Hit = 'perfect' | 'good' | 'miss';
 
+/** The three crafting games take `ease`: how much wider the perfect mark is for a practised hand. */
 export class Sew {
   readonly beat: number; readonly holes: { t: number; hit: Hit | null }[] = [];
   readonly perfect: number; readonly good: number;
   combo = 0; best = 0; strays = 0;
-  constructor(readonly level: number) {
+  constructor(readonly level: number, ease = 1) {
     this.beat = at([0.68, 0.6, 0.55, 0.5, 0.46, 0.42], level);
-    this.perfect = at([0.1, 0.09, 0.08, 0.07, 0.065, 0.06], level); this.good = this.perfect * 1.9;
+    const p = at([0.1, 0.09, 0.08, 0.07, 0.065, 0.06], level); this.perfect = p * ease; this.good = p * 1.9;
     const n = at([6, 8, 10, 12, 14, 16], level), r = at([RHYTHM[0], RHYTHM[1], RHYTHM[1], RHYTHM[2], RHYTHM[2], RHYTHM[3]], level);
     let t = 1.5;
     for (let i = 0; i < n; i++) { this.holes.push({ t, hit: null }); t += r[i % r.length] * this.beat; }
@@ -50,8 +51,8 @@ export class Fire {
   readonly width: number; readonly need: number; private speed: number;
   /** Seconds before the flame settles by itself, so the game always ends. */
   readonly limit = 13;
-  constructor(readonly level: number) {
-    this.width = at([0.36, 0.32, 0.28, 0.25, 0.22, 0.2], level); this.speed = at([0.5, 0.7, 0.9, 1.1, 1.3, 1.5], level); this.need = at([4.5, 5, 5.5, 6, 6.5, 7], level);
+  constructor(readonly level: number, ease = 1) {
+    this.width = at([0.36, 0.32, 0.28, 0.25, 0.22, 0.2], level) * ease; this.speed = at([0.5, 0.7, 0.9, 1.1, 1.3, 1.5], level); this.need = at([4.5, 5, 5.5, 6, 6.5, 7], level);
   }
   get zone() { return 0.52 + Math.sin(this.t * this.speed) * 0.2 + Math.sin(this.t * this.speed * 2.3 + 1) * 0.08; }
   get hot() { return Math.abs(this.heat - this.zone) <= this.width / 2; }
@@ -72,7 +73,7 @@ export const GRACE = 1.6;
 /** Woodwork: a mark sweeps back and forth, tap while it is over the nail. */
 export class Nail {
   t = 0; i = 0; readonly hits: Hit[] = []; readonly n: number; readonly period: number; readonly perfect: number; readonly good: number;
-  constructor(readonly level: number) { this.n = at([5, 5, 6, 6, 7, 8], level); this.period = at([2.2, 1.9, 1.65, 1.45, 1.3, 1.15], level); this.perfect = at([0.1, 0.09, 0.08, 0.07, 0.065, 0.06], level); this.good = this.perfect * 2.2; }
+  constructor(readonly level: number, ease = 1) { this.n = at([5, 5, 6, 6, 7, 8], level); this.period = at([2.2, 1.9, 1.65, 1.45, 1.3, 1.15], level); const p = at([0.1, 0.09, 0.08, 0.07, 0.065, 0.06], level); this.perfect = p * ease; this.good = p * 2.2; }
   /** -1 to 1; 0 is right over the nail. */
   get pos() { return Math.sin((this.t / this.period) * Math.PI * 2 + 1.2); }
   get over() { return this.i >= this.n; }

@@ -3,15 +3,18 @@ import { ITEMS, type Bag, type ItemId } from './items';
 import { PIECE_IDS, pieceCost, pieceName, SETS, setOf, slotOf, type PieceId } from './costume';
 import { FURN, type FurnId } from './furniture';
 import type { PetId } from './pets';
+import type { CraftId } from './crafts';
 
 export type Kind = 'sew' | 'fire' | 'wood';
 export type Tab = 'story' | 'cook' | 'home' | 'wear';
 export type Out = { item: ItemId; n: number } | { furn: FurnId } | { piece: PieceId } | { story: 'bed' | 'bed_fire' | 'lamp' };
-export interface Recipe { id: string; name: L; tab: Tab; kind: Kind; cost: Bag; out: Out; /** Orders delivered before it is known. */ at: number; /** Known once this pet has evolved. */ evo?: PetId }
+export interface Recipe { id: string; name: L; tab: Tab; kind: Kind; cost: Bag; out: Out; /** Orders delivered before it is known. */ at: number; /** Known once this pet has evolved. */ evo?: PetId; /** The LV it takes in each skill, the main skill first. */ needs?: Partial<Record<CraftId, number>> }
 
 const story = (id: 'bed' | 'bed_fire' | 'lamp', name: L, kind: Kind, cost: Bag, evo?: PetId): Recipe => ({ id, name, tab: 'story', kind, cost, out: { story: id }, at: 0, evo });
 const make = (item: ItemId, kind: Kind, cost: Bag, at: number, n = 1): Recipe => ({ id: item, name: ITEMS[item].name, tab: 'cook', kind, cost, out: { item, n }, at });
 const furn = (f: FurnId, kind: Kind, cost: Bag, at: number, evo?: PetId): Recipe => ({ id: 'f_' + f, name: FURN[f].name, tab: 'home', kind, cost, out: { furn: f }, at, evo });
+/** A design that takes several skills. Anyone may see it; making it is what needs practice. */
+const art = (f: FurnId, kind: Kind, cost: Bag, at: number, needs: Recipe['needs']): Recipe => ({ ...furn(f, kind, cost, at), needs });
 
 export const RECIPES: Recipe[] = [
   story('bed', ['เบาะนอนนุ่ม', 'Soft bed'], 'sew', { cotton: 2, feather: 1 }),
@@ -29,6 +32,7 @@ export const RECIPES: Recipe[] = [
   furn('tank', 'fire', { stone: 2, fish: 1, pearl: 1 }, 0, 'loto'), furn('lotusl', 'fire', { pearl: 1, petal: 3 }, 0, 'loto'),
   furn('stones', 'wood', { stone: 3 }, 2), furn('fence', 'wood', { wood: 3 }, 2), furn('campfire', 'fire', { stone: 3, wood: 2 }, 3), furn('bench', 'wood', { wood: 4, stone: 1 }, 4),
   furn('birdhouse', 'wood', { wood: 2, feather: 2 }, 5), furn('arch', 'wood', { wood: 2, petal: 4 }, 6), furn('swing', 'sew', { wood: 4, cloth: 1, petal: 2 }, 8), furn('fountain', 'wood', { stone: 6, shell: 2, pearl: 1 }, 10),
+  art('vase', 'wood', { stone: 2, petal: 3 }, 3, { clay: 2, paint: 2 }), art('shelfc', 'wood', { wood: 5, stone: 2 }, 5, { wood: 3, carve: 2 }), art('screen', 'wood', { wood: 3, cloth: 2, petal: 2 }, 6, { wood: 2, sew: 2, paint: 2 }),
   ...PIECE_IDS.filter((p) => SETS[setOf(p)].pet).map((p): Recipe => ({ id: p, name: pieceName(p), tab: 'wear', kind: slotOf(p) === 'wings' ? 'fire' : slotOf(p) === 'feet' ? 'wood' : 'sew', cost: pieceCost(p), out: { piece: p }, at: 0, evo: SETS[setOf(p)].pet! })),
 ];
 export const RECIPE = Object.fromEntries(RECIPES.map((r) => [r.id, r])) as Record<string, Recipe>;

@@ -20,7 +20,7 @@ interface Bit { x: number; y: number; vx: number; vy: number; t: number; life: n
 type Trips = Basket | Pop | Fish | Match | Echo;
 type Rules = Sew | Fire | Nail | Basket | Pop | Fish | Match | Echo | Ring;
 const M = {
-  level: ['ระดับ', 'Level'], combo: ['ต่อเนื่อง', 'Combo'], keys: ['หรือใช้ Space', 'or use Space'], perfect: ['เป๊ะ!', 'Perfect!'], good: ['ดี', 'Good'], miss: ['หลุด', 'Missed'], stray: ['เร็วไป', 'Too soon'], hot: ['กำลังดี', 'Just right'], cold: ['เบาไป', 'Too low'], burn: ['แรงไป', 'Too hot'], off: ['พลาดนิดเดียว', 'Just off'],
+  level: ['ระดับ', 'Level'], hard: ['ความยาก', 'Difficulty'], combo: ['ต่อเนื่อง', 'Combo'], keys: ['หรือใช้ Space', 'or use Space'], perfect: ['เป๊ะ!', 'Perfect!'], good: ['ดี', 'Good'], miss: ['หลุด', 'Missed'], stray: ['เร็วไป', 'Too soon'], hot: ['กำลังดี', 'Just right'], cold: ['เบาไป', 'Too low'], burn: ['แรงไป', 'Too hot'], off: ['พลาดนิดเดียว', 'Just off'],
   sew: ['แตะตอนรอยเย็บมาถึงเข็ม', 'Tap when a stitch mark reaches the needle'], fire: ['กดค้างเพื่อเป่าไฟ ให้เปลวอยู่ในช่องสีทอง', 'Hold to blow. Keep the flame in the gold band'], wood: ['แตะตอนค้อนอยู่ตรงหัวตะปู', 'Tap when the hammer is right over the nail'],
   basket: ['เลื่อนตะกร้าไปรับของที่ตกลงมา', 'Slide the basket under what falls'], pop: ['แตะของที่โผล่มาให้ทัน', 'Tap things as they pop up'], fish: ['กดค้างให้ทุ่นลอยขึ้น ปล่อยให้จมลง ตามตัวปลาไว้', 'Hold to rise, let go to sink. Stay with the fish'], match: ['เปิดทีละ 2 ใบ หาคู่ที่เหมือนกัน', 'Turn over two at a time and find the pairs'], echo: ['ดูดอกไม้เรืองแสง แล้วแตะตามลำดับ', 'Watch the flowers glow, then tap them in order'], ring: ['แตะตอนวงแหวนแตะหัวใจ ครบ 3 ครั้งได้เพื่อนใหม่', 'Tap when the ring meets the heart. Three times makes a friend'],
   bee: ['หลบผึ้ง อย่าให้ตกใส่ตะกร้า', 'Keep the bees out of the basket'], spiky: ['อย่าแตะเห็ดหนาม', 'Leave the spiky ones alone'], urchin: ['หลบเม่นทะเลในราง', 'Keep the float off the urchins'], spider: ['จำตำแหน่งตอนเปิดให้ดู แล้วเลี่ยงแมงมุม', 'Remember the first look and avoid the spiders'], redbud: ['ดอกที่เรืองแสงสีแดงคือกับดัก ให้ข้ามไป', 'Skip the flowers that glow red'],
@@ -30,7 +30,7 @@ const M = {
 const STAR: L[] = [['', ''], ['เสร็จแล้ว ใช้ได้ดีเหมือนกัน', 'Done, and it works just as well'], ['ฝีมือดีมาก', 'Lovely work'], ['งานประณีต!', 'Masterwork!']];
 /** Names of the exploring levels. */
 export const TIER: Record<Tier, L> = { 0: ['ปกติ', 'Normal'], 1: ['ยาก', 'Hard'], 2: ['ยากมาก', 'Expert'] };
-export interface CraftJob { /** What these stars did, in words. */ note?: (s: Stars) => string | null; /** The finished thing as these stars made it. */ shine?: (c: HTMLCanvasElement, s: Stars) => void; title: string; kind: Kind; level: number; dye: string; use: string; auto: string | null; autoStars: Stars; paint: (c: HTMLCanvasElement) => void; bare?: (c: HTMLCanvasElement) => void; done: (s: Stars, byPet: boolean) => void }
+export interface CraftJob { /** What these stars did, in words. */ note?: (s: Stars) => string | null; /** The finished thing as these stars made it. */ shine?: (c: HTMLCanvasElement, s: Stars) => void; title: string; kind: Kind; level: number; /** How much wider the perfect mark is, and the fewest stars, thanks to the player's skill. */ ease: number; least: Stars; dye: string; use: string; auto: string | null; autoStars: Stars; paint: (c: HTMLCanvasElement) => void; bare?: (c: HTMLCanvasElement) => void; done: (s: Stars, byPet: boolean) => void }
 
 /** Seconds of guide before a tap can start the round, so the tap that opened the game does not skip it. */
 const READY = 0.9;
@@ -38,6 +38,7 @@ const READY = 0.9;
 export class MiniGame {
   private raf = 0; private last = 0; private t = 0;
   private game!: Rules; private done!: (s: Stars, byPet: boolean) => void; private byPet = false; private autoStars: Stars = 1; private trip = false; private critter: CritterId | null = null; private spot: SpotId | null = null; private cool = 0; private px = 0.5; private icons: string[] = []; private trap = ''; private job: CraftJob | null = null;
+  /** How the round really went. `stars` is what the player sees. */ private raw: Stars = 1;
   private stars: Stars | 0 = 0; private phase: 'guide' | 'play' | 'reveal' = 'play'; private use = '';
   private dye = '#f590ab';
   /** The round the player is about to play, waiting while a sample round plays itself. */
@@ -61,7 +62,7 @@ export class MiniGame {
     });
     addEventListener('keyup', () => (this.hold = false));
     $('mAuto').onclick = () => { if (this.phase === 'play') { this.byPet = !this.trip; this.finish(this.trip ? this.game.stars : this.autoStars); } };
-    $('mGo').onclick = () => { const s = this.stars as Stars; sfx.tap(); this.done(s, this.byPet); };
+    $('mGo').onclick = () => { sfx.tap(); this.done(this.raw, this.byPet); };
   }
 
   private clear() { Object.assign(this, { t: 0, beats: 0, shown: 0, hold: false, word: null, bits: [], kick: 0, shake: 0, joy: 0, cool: 0, px: 0.5, pressed: -1 }); }
@@ -78,7 +79,7 @@ export class MiniGame {
     const flood = (c: HTMLCanvasElement, src: HTMLCanvasElement, col: string) => { const g = c.getContext('2d')!; g.clearRect(0, 0, 520, 440); g.drawImage(src, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = col; g.fillRect(0, 0, 520, 440); g.globalCompositeOperation = 'source-over'; };
     if (j.bare) j.bare(this.under); else flood(this.under, this.item, j.kind === 'fire' ? 'rgba(74,54,70,.8)' : 'rgba(236,216,180,.86)');
     flood(this.white, this.item, '#fffdf0');
-    const make = (l: number) => (j.kind === 'sew' ? new Sew(l) : j.kind === 'fire' ? new Fire(l) : new Nail(l)); this.begin(make(j.level), () => make(0), j.title, `${tr(M.level)} ${j.level + 1}/${MAX_LEVEL + 1}`, M[j.kind], j.auto, j.use, j.done);
+    const make = (l: number) => (j.kind === 'sew' ? new Sew(l, j.ease) : j.kind === 'fire' ? new Fire(l, j.ease) : new Nail(l, j.ease)); this.begin(make(j.level), () => make(0), j.title, `${tr(M.hard)} ${j.level + 1}/${MAX_LEVEL + 1}`, M[j.kind], j.auto, j.use, j.done);
   }
   explore(k: SpotId, tier: Tier, pal: { id: PetId; evo: boolean }, use: string, done: (s: Stars) => void) {
     this.trip = true; this.critter = null; this.spot = k; this.pal = pal; const s = SPOTS[k], aid = aidOf(pal.id, pal.evo); this.icons = s.loot.map(([i]) => i); this.trap = s.trap;
@@ -135,6 +136,7 @@ export class MiniGame {
   }
   private finish(stars: Stars) {
     if (this.phase === 'guide') { this.clear(); this.game = this.sample(); this.pause = 0.5; return; } // show it again until the player is ready
+    this.raw = stars; if (!this.trip && !this.byPet) stars = Math.max(stars, this.job?.least ?? 1) as Stars; // a practised hand never ends below its least
     if (!this.trip) this.job?.shine?.(this.item, stars);
     this.stars = stars; this.phase = 'reveal'; this.t = 0; this.shown = 0; this.word = null; this.hold = false;
     $('mAuto').hidden = $('mClose').hidden = true; $('mHint').textContent = '\u00a0'; sfx.hush();
