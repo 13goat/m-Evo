@@ -8,7 +8,7 @@ Writes public/art/v4/*.webp and src/data/atlas.json, where each name maps to [sh
 import csv, json, sys
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 APP = Path(__file__).resolve().parents[1]; ROOT = APP.parents[1]; RAW = ROOT / 'Raw-Assets/_Inbox'; OUT = APP / 'public/art/v4'
 ATLAS = {}; META = {}
@@ -268,9 +268,31 @@ def garden():
     if it: pack('garden', it, 1700, 88)
 
 
+# designs that take several skills, laid out like the garden, and the skill icons the game had no picture for. wide, foot, middle
+ARTS = {'skill_shelf': [('shelfc', 'r0'), ('shelfc', 'r1')], 'skill_screen': [('screen', 'r0'), ('screen', 'r1')], 'skill_vase_icons': [('vase', 'r0')]}
+LEANS = {'shelfc': .12, 'screen': .25} # painted flatter than the grid, like the fence
+ART_STANDS = {'shelfc': (106, 56, 22), 'screen': (114, 54, 20), 'vase': (46, 28, 0)}
+
+
+def skills():
+    it = {}; at = META['furn']
+    for name, rows in ARTS.items():
+        im = cells(name, 3, 2)
+        for i, (p, view) in enumerate(rows):
+            row = [ImageOps.expand(q, 80) for q in im[i * 3:i * 3 + 3]]
+            if p == 'screen' and view == 'r1': row = [ImageOps.mirror(q) for q in row] # both views were painted leaning the same way; the back runs up to the right
+            if p in LEANS: row = [lean(q, -LEANS[p] if view == 'r1' else LEANS[p]) for q in row]
+            box = [solid(q) for q in row]; wide, foot, mid = ART_STANDS[p]; u = wide / (box[0][2] - box[0][0]); mid = -mid if view == 'r1' else mid
+            for s, (q, b) in enumerate(zip(row, box), 1):
+                w, h = (b[2] - b[0]) * u, (b[3] - b[1]) * u; k = f'{p}_{view}' if s == 1 else f"{p}_s{s}{'b' if view == 'r1' else ''}"; it['f_' + k] = size(q.crop(b), w * 2.6, h * 2.6); at[k] = [round(mid - w / 2, 1), round(foot - h, 1), round(w, 1), round(h, 1)]
+        if name == 'skill_vase_icons':
+            for n, q in zip(('carve', 'paint', 'clay'), im[3:]): it['ic_k_' + n] = fit(q, 192, 192, 7)
+    pack('skills', it, 1400, 88)
+
+
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden]
+    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills]
     if sys.argv[1:]: old = json.loads((APP / 'src/data/atlas.json').read_text()); ATLAS.update(old['at']); META.update(old['meta']); parts = [f for f in parts if f.__name__ in sys.argv[1:]]
     for f in parts: f()
     (APP / 'src/data/atlas.json').write_text(json.dumps({'at': ATLAS, 'meta': META}, separators=(',', ':')) + '\n')
