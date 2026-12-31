@@ -74,7 +74,7 @@ export class World extends Phaser.Scene {
   /** Where the pets stroll and when their balloons are up. Kept while changing zones. */
   /** Seconds each pet still sleeps, and the front of the bed drawn over it. */ private naps = new Map<PetId, number>(); private rims = new Map<PetId, Img>();
   private strolls = new Roam(); private balloons = new Balloons(); private asked = ''; private ready: Set<PetId> | null = null;
-  private furn: Img[] = []; private yardGlow: Img[] = []; private yardLights: Light[] = []; private night: Night | null = null; /** How dark it is now. It follows the time of day, and catches up softly when the lamp skips ahead. */ private gloom = 0; private shades: Img[] = []; private lawn: Phaser.GameObjects.Graphics | null = null; private room: Img | null = null; private cursor: Img | null = null; private cells: Phaser.GameObjects.Graphics | null = null; private roomKey = ''; private chores: { i: number; do: 'harvest' | 'plant' | 'water' }[] = []; private animals: { c: CritterId; img: Img; tx: number; ty: number; t: number }[] = []; private look = ''; private built = false; private leaving = false;
+  private furn: Img[] = []; private yardGlow: Img[] = []; private yardLights: Light[] = []; private night: Night | null = null; /** How dark it is now. It follows the time of day, and catches up softly when the lamp skips ahead. */ private gloom = 0; private beat = 0; private shades: Img[] = []; private lawn: Phaser.GameObjects.Graphics | null = null; private room: Img | null = null; private cursor: Img | null = null; private cells: Phaser.GameObjects.Graphics | null = null; private roomKey = ''; private chores: { i: number; do: 'harvest' | 'plant' | 'water' }[] = []; private animals: { c: CritterId; img: Img; tx: number; ty: number; t: number }[] = []; private look = ''; private built = false; private leaving = false;
   /** The garden behind the room, always filling the screen. */ private view: Img | null = null;
   frames = { n: 0, t: 0, worst: 0 };
   /** Which step of ZOOM the player chose. */
@@ -684,7 +684,7 @@ export class World extends Phaser.Scene {
   }
 
   update(time: number, ms: number) {
-    if (!this.built) return; const dt = Math.min(0.05, ms / 1000), g = this.g, s = g.s, k = this.keys, play = !this.locked && !this.hud.modal && !this.editing; s.clock += Math.min(1, ms / 1000); g.pass(Math.min(1, ms / 1000), this.zone === 'hill'); this.gloom += Phaser.Math.Clamp(gloomAt(s.hour) - this.gloom, -dt / 1.2, dt / 1.2);
+    if (!this.built) return; const dt = Math.min(0.05, ms / 1000), g = this.g, s = g.s, k = this.keys, play = !this.locked && !this.hud.modal && !this.editing; s.clock += Math.min(1, ms / 1000); const real = Math.min(1, (performance.now() - this.beat) / 1000); this.beat = performance.now(); g.pass(real, this.zone === 'hill'); /* the real time that went by, also on a slow phone; a page left in the background does not jump ahead */ this.gloom += Phaser.Math.Clamp(gloomAt(s.hour) - this.gloom, -real / 1.2, real / 1.2);
     if (this.view) { const c = this.cameras.main; this.view.setPosition(c.scrollX + c.width / 2, c.scrollY + c.height / 2).setScale(Math.max(c.width / 1200, c.height / 800) / c.zoom); }
     this.frames.n++; this.frames.t += ms; if (this.frames.n > 60) this.frames.worst = Math.max(this.frames.worst, ms);
     const kx = play ? +(k.D.isDown || k.RIGHT.isDown) - +(k.A.isDown || k.LEFT.isDown) : 0, ky = play ? +(k.S.isDown || k.DOWN.isDown) - +(k.W.isDown || k.UP.isDown) : 0; if (kx || ky) this.chores = [];
