@@ -48,9 +48,9 @@ export function putFurn(g: Ctx, id: FurnId, r: number) {
   const back = !!FURN_AT[id + '_r1'], [k, flip] = back ? ([['_r0', 0], ['_r1', 0], ['_r1', 1], ['_r0', 1]] as const)[r] : ([['_r0', 0], ['_r0', 1], ['_r0', 0], ['_r0', 1]] as const)[r], a = FURN_AT[id + k]; if (!a || !has('f_' + id + k)) return false;
   g.save(); if (flip) g.scale(-1, 1); put(g, 'f_' + id + k, ...a); g.restore(); return true;
 }
-/** The two and three star versions: one picture each, mirrored for every other turn. */
+/** The two and three star versions. They turn the way the plain piece does; `b` is the view from behind. */
 export function putCrafted(g: Ctx, id: FurnId, r: number, stars: number) {
-  const k = `${id}_s${stars}`, a = FURN_AT[k]; if (!a || !has('f_' + k)) return false; g.save(); if (r % 2) g.scale(-1, 1); put(g, 'f_' + k, ...a); g.restore(); return true;
+  const back = !!FURN_AT[id + '_r1'], k = `${id}_s${stars}${back && (r === 1 || r === 2) ? 'b' : ''}`, a = FURN_AT[k]; if (!a || !has('f_' + k)) return false; g.save(); if (back ? r > 1 : r % 2) g.scale(-1, 1); put(g, 'f_' + k, ...a); g.restore(); return true;
 }
 
 // ---- Naru

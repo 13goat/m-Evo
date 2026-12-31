@@ -80,13 +80,18 @@ def pets():
             foot = np.median([q[3] for q in b[:4]]); o.save(OUT / f'pet_{p}{evo}.webp', quality=80, method=6); META[f'pet_{p}{evo}'] = [w, h, round(((b[0][0] + b[0][2]) / 2 - x0) / (x1 - x0), 3), round((foot - y0) / (y1 - y0), 3), 230]
 
 
-def furniture():
-    """Fitted to the box the game's own drawing fills, measured with tools/furniture_boxes.json. [x0, y0] of that box is kept next to each picture."""
-    box = json.loads((APP / 'tools/furniture_boxes.json').read_text()); it = {}; art = {}
+def furniture_art():
+    art = {}
     for s in range(1, 8):
         for name, im in named(f'furniture_{s}'): art[name] = trim(im)
     art['sofa_r0'] = trim(Image.open(ROOT / 'Raw-Assets/furniture/sofa_r0.png').convert('RGBA')); art['sofa_r1'] = art['sofa_r1'].transpose(Image.FLIP_LEFT_RIGHT)
     g = art['garland_r0']; up = g.width // 2; o = Image.new('RGBA', (g.width, g.height + up)); o.paste(g, (0, up)); art['garland_r0'] = trim(o.transform(o.size, Image.AFFINE, (1, 0, 0, .5, 1, 0), Image.BICUBIC)) # drawn flat, so it is slanted to follow the wall
+    return art
+
+
+def furniture():
+    """Fitted to the box the game's own drawing fills, measured with tools/furniture_boxes.json. [x0, y0] of that box is kept next to each picture."""
+    box = json.loads((APP / 'tools/furniture_boxes.json').read_text()); it = {}; art = furniture_art()
     at = {}
     for name, im in art.items():
         x0, y0, x1, y1 = box[name]; w, h = x1 - x0, y1 - y0; k = min(w / im.width, h / im.height * 1.12)
@@ -219,13 +224,25 @@ def rare():
     pack('rare', it, 1168, 86)
 
 
+# sheets of furniture made with two (left column) and three stars (right). One name: its front, then its back if it has one. Two names: a row each.
+CRAFT = ('stool', 'shelf', 'sofa', 'bed', 'hearth', 'carrotc', 'mailbox', 'cushion_table', 'rug_mat', 'picture_window', 'garland_clock', 'planter_tank', 'lotusl')
+
+
 def crafted():
-    """Painted over a copy of the plain piece that was 640 px tall and stood on y = 700 in a 768 px cell, so the same scale puts them in the same place."""
+    """Painted over a copy of the plain piece whose longer side was `long` px and which stood on y = 700, centred in a 768 px cell (tools/craft_templates.py), so the same scale puts them in the same place."""
     it = {}; at = META['furn']
-    for p, two in (('pot', cells('premium_plant', 2, 1)), ('lampf', cells('premium_sample', 2, 2)[2:])):
-        x, y, w, h = at[p + '_r0']; u = h / 640
-        for s, im in zip((2, 3), two): a, b, c, d = solid(im); it[f'f_{p}_s{s}'] = size(im.crop((a, b, c, d)), (c - a) * u * 2.6, (d - b) * u * 2.6); at[f'{p}_s{s}'] = [round(x + w / 2 + (a - 384) * u, 1), round(y + h + (b - 700) * u, 1), round((c - a) * u, 1), round((d - b) * u, 1)]
-    pack('crafted', it, 700, 88)
+    def add(p, view, two, long):
+        x, y, w, h = at[p + '_' + view]; u = max(w, h) / long; back = 'b' if view == 'r1' else ''
+        for s, im in zip((2, 3), two): a, b, c, d = solid(im); k = f'{p}_s{s}{back}'; it['f_' + k] = size(im.crop((a, b, c, d)), (c - a) * u * 2.6, (d - b) * u * 2.6); at[k] = [round(x + w / 2 + (a - 384) * u, 1), round(y + h + (b - 700) * u, 1), round((c - a) * u, 1), round((d - b) * u, 1)]
+    add('pot', 'r0', cells('premium_plant', 2, 1), 640); add('lampf', 'r0', cells('premium_sample', 2, 2)[2:], 640)
+    for name in CRAFT:
+        if not (RAW / f'craft_{name}.png').exists(): continue
+        rows = craft_rows(name, at); im = cells('craft_' + name, 2, len(rows))
+        for i, (p, view) in enumerate(rows): add(p, view, im[i * 2:i * 2 + 2], 560)
+    pack('crafted', it, 1700, 88)
+
+
+def craft_rows(name, at): ids = name.split('_'); return [(p, v) for p in ids for v in ('r0', 'r1') if f'{p}_{v}' in at]
 
 
 if __name__ == '__main__':
