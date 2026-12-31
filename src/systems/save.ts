@@ -1,3 +1,4 @@
+import { isNight, MORNING, SLEEP } from '../data/day';
 import { fresh, oldXp, STEPS, type State } from './game';
 import { PIECE_IDS } from '../data/costume';
 import { CRAFT_IDS } from '../data/crafts';
@@ -19,6 +20,7 @@ export function restore(raw: unknown): State {
   };
   const s = lay<State>({ ...f, bed: null, worn: {} }, raw);
   s.bed = isObj(raw.bed) ? (raw.bed as unknown as State['bed']) : null;
+  if (!Number.isFinite(raw.hour) || s.hour < 0 || s.hour >= 24) s.hour = raw.night === true ? SLEEP : MORNING; s.night = isNight(s.hour); // older saves only knew day or night
   const i = STEPS.indexOf(s.step);
   if (s.picked.length !== f.picked.length || (i >= STEPS.indexOf('placeBed') && !s.bed) || (i >= STEPS.indexOf('gift') && !s.bed?.at)) return f;
   for (const k of Object.keys(s.inv)) if (!(k in f.inv)) delete s.inv[k as never]; else if (!(s.inv[k as never] >= 0)) (s.inv as Record<string, number>)[k] = 0;

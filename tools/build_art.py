@@ -312,9 +312,19 @@ def nests():
     pack('nests', it, 1400, 88)
 
 
+def sky(): # the little sky god by the clock: open, smile, blink / asleep, sun, moon. All faces keep one scale and place, so nothing jumps when it blinks. sky_god_<event>.png adds a dress for an event
+    it = {}
+    for f in sorted(RAW.glob('sky_god*.png')):
+        if f.stem.endswith('_v2'): continue
+        tag = f.stem[len('sky_god'):].strip('_'); im = cells(f.stem, 3, 2); b = [solid(q) for q in im[:4]]; x0, y0, x1, y1 = min(q[0] for q in b), min(q[1] for q in b), max(q[2] for q in b), max(q[3] for q in b); k = 192 / max(x1 - x0, y1 - y0)
+        for n, q in zip(('open', 'smile', 'blink', 'sleep'), im): it['sky_' + (tag + '_' if tag else '') + n] = size(q.crop((x0, y0, x1, y1)), (x1 - x0) * k, (y1 - y0) * k)
+        if not tag: it['sky_sun'], it['sky_moon'] = (fit(q, 96, 96, 2) for q in im[4:6])
+    if it: pack('sky', it, 1000, 90)
+
+
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests]
+    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests, sky]
     if sys.argv[1:]: old = json.loads((APP / 'src/data/atlas.json').read_text()); ATLAS.update(old['at']); META.update(old['meta']); parts = [f for f in parts if f.__name__ in sys.argv[1:]]
     for f in parts: f()
     (APP / 'src/data/atlas.json').write_text(json.dumps({'at': ATLAS, 'meta': META}, separators=(',', ':')) + '\n')

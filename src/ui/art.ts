@@ -2,6 +2,8 @@
 import { oldFile, drawIcon } from '../draw/icons';
 import { drawCritter } from '../draw/critter';
 import { drawDoll, FH, FW, FY, type Look } from '../draw/doll';
+import { drawMoon, drawSky } from '../draw/sky';
+import { EVENT_FACE, type Face } from '../data/day';
 import { bedArt, BED_ART, FAIRY_CELL, has, PET_SHEET, putMid, putPiece, sheet } from '../draw/art';
 import { box, canvas, dot, line, oval, poly, type Ctx } from '../draw/pen';
 import { glint, type Shine } from '../draw/gloss';
@@ -16,6 +18,10 @@ const made = (k: string, w: number, h: number, f: (g: Ctx) => void) => { let u =
 export const iconUrl = (id: string) => (oldFile(id) ? `./art/${oldFile(id)}.webp` : made('i' + id, 128, 128, (g) => drawIcon(g, id, 128)));
 /** Any picture from the atlas, in a square. Empty when it is missing. */
 export const cutUrl = (id: string, s = 96) => (has(id) ? made('x' + id, s, s, (g) => putMid(g, id, s / 2, s / 2, s)) : '');
+/** The little sky god by the clock, in its event dress when there is one. */
+export const skyUrl = (f: Face) => (EVENT_FACE && cutUrl(`sky_${EVENT_FACE}_${f}`, 200)) || cutUrl('sky_' + f, 200) || made('sky' + f, 200, 200, (g) => drawSky(g, f));
+/** What goes round the clock. */
+export const ballUrl = (night: boolean) => cutUrl(night ? 'sky_moon' : 'sky_sun') || (night ? made('moonball', 96, 96, drawMoon) : iconUrl('w_sun'));
 /** The bed with its rim; `fire` adds the flame pattern. */
 export const bedUrl = (d: Dye, fire: boolean) => { const b = bedArt(d, 'back'), f = bedArt(d, 'fire_front'); return b && f ? made(`bed${d}${fire}`, 200, 137, (g) => { g.imageSmoothingQuality = 'high'; g.drawImage(b, 0, 0, 200, (200 * BED_ART.h) / BED_ART.w); if (fire) g.drawImage(f, 0, 0, 200, 137); }) : `./art/bed_${d}_${fire ? 'fire_' : ''}front.webp`; };
 export const critterUrl = (id: CritterId) => made('c' + id, 144, 144, (g) => drawCritter(g, id, 144, true));

@@ -3,6 +3,7 @@ import { FURN, FURN_IDS, goes, type FurnId, type Spot } from '../data/furniture'
 import { CROP_IDS, CROPS, ITEM_IDS, ITEMS, RARE_IDS, WATER_CUT, type Bag, type CropId, type ItemId } from '../data/items';
 import { AWAY, DUST_COINS, DUST_EVERY, DUST_MAX, GATHERS, GATHER_MAX, JOB_IDS, JOBS, VISIT, type Job } from '../data/jobs';
 import { CRAFT_IDS, craftsOf, easeOf, FIRST_XP, leastOf, lvOf, OLD_XP, spotCraft, tripXp, WORK_XP, type CraftId } from '../data/crafts';
+import { HOUR, isNight, MORNING, SLEEP, WAKE } from '../data/day';
 import type { L } from '../data/lang';
 import { PET_IDS, PETS, type PetId } from '../data/pets';
 import { CRITTER_IDS, isSpot, PLOTS, reach, ROOM, SPOT_IDS, SPOTS, ZONES, type CritterId, type Place, type SpotId, type Zone } from '../data/places';
@@ -32,7 +33,7 @@ export interface Done { item: ItemId | null; n: number; coins: number }
 /** A patch of dust at home. `x` and `y` are shares of the room, 0 to 1. */
 export interface Dust { id: number; x: number; y: number }
 export interface State {
-  v: 1; step: Step; picked: boolean[]; bed: { dye: BedDye; fire: boolean; at: [number, number] | null } | null; lamp: boolean; night: boolean;
+  v: 1; step: Step; picked: boolean[]; bed: { dye: BedDye; fire: boolean; at: [number, number] | null } | null; lamp: boolean; /** The time of day, 0 to 24, and whether that is night. */ hour: number; night: boolean;
   inv: Record<ItemId, number>; /** How many of what was cooked or woven are two-star and three-star work. */ fine: Partial<Record<ItemId, [two: number, three: number]>>; coins: number; orders: number;
   pets: Record<PetId, { bond: number; evo: boolean }>; pal: PetId; ask: Partial<Record<PetId, Order>>; /** When each pet last got some attention, in seconds of play. */ cared: Partial<Record<PetId, number>>;
   plots: (Plot | null)[]; packets: CropId[];
@@ -59,7 +60,7 @@ export function oldXp(made: string[], stars: Record<string, Stars>): Record<Craf
 }
 
 export const fresh = (seed = Math.floor(Math.random() * 1e9)): State => ({
-  v: 1, step: 'meet', picked: Array(CAMP_NODES).fill(false), bed: null, lamp: false, night: false,
+  v: 1, step: 'meet', picked: Array(CAMP_NODES).fill(false), bed: null, lamp: false, hour: MORNING, night: false,
   inv: Object.fromEntries(ITEM_IDS.map((i) => [i, 0])) as State['inv'], fine: {}, coins: 0, orders: 0,
   pets: Object.fromEntries(PET_IDS.map((p) => [p, { bond: 0, evo: false }])) as State['pets'], pal: 'slime', ask: {}, cared: {},
   plots: Array(12).fill(null), packets: ['carrot', 'cotton'], made: [], stars: {}, skill: { sew: 0, fire: 0, wood: 0 }, xp: { wood: 0, carve: 0, paint: 0, clay: 0, sew: 0, cook: 0 },
@@ -194,7 +195,7 @@ export class Game {
     if ('item' in o) { n = o.n * (stars === 3 ? 2 : 1); s.inv[o.item] += n; if (stars > 1) { const f = (s.fine[o.item] ??= [0, 0]); f[stars - 2] += n; } } // three stars: a second helping
     if ('furn' in o) s.furn[o.furn] = (s.furn[o.furn] ?? 0) + 1;
     if ('piece' in o) { s.pieces.push(o.piece); this.setNews(o.piece); }
-    if ('story' in o) { if (o.story === 'bed') s.bed = { dye, fire: false, at: null }; else if (o.story === 'bed_fire') s.bed!.fire = true; else { s.lamp = true; s.night = true; } }
+    if ('story' in o) { if (o.story === 'bed') s.bed = { dye, fire: false, at: null }; else if (o.story === 'bed_fire') s.bed!.fire = true; else { s.lamp = true; if (!s.night) this.setHour(SLEEP); } }
     if (stars === 2 && !this.at('craftBed', 'craftHood')) s.coins += 5;
     if (this.at('craftBed')) this.to('placeBed');
     else if (this.at('craftHood')) { this.wear('slime_hat'); s.pets.slime.bond++; this.to('pet'); }
@@ -204,10 +205,17 @@ export class Game {
   }
   private open() { this.fillOrders(); this.s.giftAt = this.now() + GIFT_EVERY; this.to('free'); }
   recolorBed(dye: BedDye) { if (!this.s.bed || !this.free) return false; this.s.bed.dye = dye; this.changed(null); return true; }
-  /** The moonlit hill only opens at night. Anyone may rest until dusk; without a lamp to switch, morning comes when Naru leaves the hill. */
-  dusk() { if (!this.free || this.s.night) return false; this.s.night = true; this.changed(null); return true; }
-  dawn() { if (this.s.lamp || !this.s.night) return false; this.s.night = false; this.changed(null); return true; }
-  toggleNight() { if (!this.s.lamp) return false; this.s.night = !this.s.night; this.changed(null); return true; }
+  // ---- the day
+  private setHour(h: number) { this.s.hour = h; this.s.night = isNight(h); }
+  /** Time goes by once the game is open. `stay` holds the last moment of the night, so morning never comes while Naru is on the moonlit hill. */
+  pass(secs: number, stay = false) {
+    if (!this.free) return; const s = this.s, was = s.night, h = s.hour + secs / HOUR; if (stay && was && s.hour < WAKE && h >= WAKE) return;
+    this.setHour(h % 24); if (s.night !== was) this.changed(null);
+  }
+  /** The moonlit hill only opens at night. Anyone may rest until dusk. */
+  dusk() { if (!this.free || this.s.night) return false; this.setHour(SLEEP); this.changed(null); return true; }
+  /** The lamp at camp skips ahead to the evening, or to the morning. */
+  skip() { if (!this.s.lamp) return false; this.setHour(this.s.night ? WAKE : SLEEP); this.changed(null); return true; }
 
   // ---- farm
   secs(c: CropId) { return CROPS[c].secs; }

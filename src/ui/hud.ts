@@ -7,6 +7,7 @@ import { SKILLS, skillAt } from '../data/skills';
 import { CRAFT_IDS, CRAFTS, craftsOf, LV_AT, LV_GIFT, MAX_LV, spotCraft, type CraftId } from '../data/crafts';
 import { JOB_IDS, JOBS, type Job } from '../data/jobs';
 import { hms } from '../data/time';
+import { clock, course, DAY_NAME, HOUR, turnIn, type Face } from '../data/day';
 import { WEATHER, weatherLeft, type Weather } from '../data/weather';
 import { CRITTERS, FAIRIES, habitat, SPOT_IDS, SPOTS, ZONES, type CritterId, type SpotId, type Zone } from '../data/places';
 import { RECIPE, RECIPES, type Recipe, type Tab } from '../data/recipes';
@@ -22,7 +23,7 @@ import { EMOJI, ZOOM, type World } from '../world/World';
 import { EMOTE } from '../world/actors';
 import { has, PET_SHEET, sheet } from '../draw/art';
 import { MiniGame, TIER } from './minigame';
-import { bedUrl, critterUrl, cutUrl, dollInto, fairyUrl, furnInto, furnUrl, iconUrl, mapUrl, petUrl, pieceUrl } from './art';
+import { bedUrl, critterUrl, cutUrl, dollInto, fairyUrl, furnInto, furnUrl, iconUrl, mapUrl, petUrl, pieceUrl, skyUrl, ballUrl } from './art';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 type Kid = Node | string | null | false | undefined;
@@ -68,7 +69,7 @@ export class Hud {
     on('bCraft', () => this.openCraft()); on('bBag', () => this.openBag()); on('bWear', () => this.openCostume()); on('bOrders', () => this.openOrders()); on('bMap', () => this.openMap()); on('bGear', () => this.openSettings()); on('bBook', () => this.openBook());
     on('bIn', () => this.world.zoomBy(-1)); on('bOut', () => this.world.zoomBy(1));
     on('bSound', () => this.mute()); on('goal', () => { if (!this.g.free || this.blocked()) return; const { who, evo } = this.focus(); if (evo) this.world.run({ do: 'evolve', pet: who }); else if (this.s.ask[who]) this.lead(who, this.track === who ? this.trackItem : null); });
-    on('bWeather', () => this.openWeather()); on('bHome', () => { if (this.blocked()) return; const z: Zone = this.world.zone === 'home' ? 'camp' : 'home'; if (this.g.zoneOpen(z)) this.world.travel(z); else this.toast(['ส่งออเดอร์แรกก่อน แล้วบ้านจะเปิดให้เข้า', 'Deliver your first order to open the house']); }); on('bEmoji', () => { $('emojis').hidden = !$('emojis').hidden; });
+    on('bWeather', () => this.openWeather()); on('bTime', () => { const n = this.s.night, w = this.time(turnIn(this.s.hour) * HOUR * 1000); this.look('smile', 1600); this.toast([`${clock(this.s.hour)} น. · อีก ${w} จะ${n ? 'เช้า' : 'ค่ำ'}`, `${clock(this.s.hour)} · ${n ? 'morning' : 'night'} in ${w}`]); }); on('bHome', () => { if (this.blocked()) return; const z: Zone = this.world.zone === 'home' ? 'camp' : 'home'; if (this.g.zoneOpen(z)) this.world.travel(z); else this.toast(['ส่งออเดอร์แรกก่อน แล้วบ้านจะเปิดให้เข้า', 'Deliver your first order to open the house']); }); on('bEmoji', () => { $('emojis').hidden = !$('emojis').hidden; });
     $('emojis').append(...EMOJI.map((e) => btn('', has('em_' + EMOTE[e]) ? (() => { const m = pic(cutUrl('em_' + EMOTE[e])); m.alt = e; return m; })() : e, () => { $('emojis').hidden = true; this.world.emote(e); })));
     $('sClose').onclick = () => this.close(); $('mClose').onclick = () => { this.mini.stop(); $('mini').hidden = true; this.unfocus(); this.draw(); };
     addEventListener('keydown', (e) => {
@@ -91,12 +92,12 @@ export class Hud {
     for (const [id, l] of [['bCraft', T.craft], ['bBag', T.bag], ['bWear', T.costume], ['bOrders', T.orders], ['bMap', T.map], ['bEmoji', T.emoji], ['bHome', w.zone === 'home' ? T.houseOut : T.houseIn]] as const) $(id).lastElementChild!.textContent = tr(l);
     for (const [id, l] of [['bBook', T.book], ['bGear', T.settings], ['bSound', T.sound], ['zoom', T.zoom], ['bIn', T.zoomIn], ['bOut', T.zoomOut], ['sClose', T.close], ['mClose', T.close]] as const) $(id).title = $(id).ariaLabel = tr(l);
     { const im = $('bSound').firstElementChild as HTMLImageElement | null, u = has('ic_sound'); $('bSound').classList.toggle('off', this.muted && !u); if (u) { const src = iconUrl(this.muted ? 'mute' : 'sound'); if (!im) $('bSound').replaceChildren(pic(src)); else if (im.getAttribute('src') !== src) im.src = src; } } $('bSound').setAttribute('aria-pressed', String(!this.muted));
-    $('dock').classList.toggle('early', !free); $('dock').hidden = edit; $('top').hidden = edit; $('goal').hidden = edit; $('purse').hidden = !free; $('bBook').hidden = $('bWeather').hidden = !free; $('bHome').classList.toggle('shut', !this.g.zoneOpen('home')); $('coins').textContent = String(s.coins); $('shards').textContent = String(s.inv.shard); if (!free || edit) $('emojis').hidden = true;
+    $('dock').classList.toggle('early', !free); $('dock').hidden = edit; $('top').hidden = edit; $('goal').hidden = edit; $('purse').hidden = !free; $('bBook').hidden = $('bWeather').hidden = !free; $('bTime').hidden = !free || edit; $('bHome').classList.toggle('shut', !this.g.zoneOpen('home')); $('coins').textContent = String(s.coins); $('shards').textContent = String(s.inv.shard); if (!free || edit) $('emojis').hidden = true;
     const ready = PET_IDS.filter((p) => s.ask[p] && this.g.petHere(p) && this.g.has(s.ask[p]!.needs)).length; $('bOrders').dataset.n = ready ? String(ready) : '';
     $('early').hidden = free; if (!free) $('early').replaceChildren(...(['cotton', 'feather', 'fiber'] as ItemId[]).map((k) => { const d = h('div', 'slot' + (s.inv[k] ? '' : ' empty'), icon(k), h('b', '', String(s.inv[k])), h('small', '', tr(ITEMS[k].name))); d.id = 'slot-' + k; return d; }));
     const can = this.g.recipes().length; $('bCraft').hidden = !can; $('bCraft').classList.toggle('hot', !!can && !free && !this.modal && (['craftBed', 'craftHood', 'flame'].includes(s.step))); const way = this.way(); if (way?.do === 'craft' && !this.modal && !edit) $('bCraft').classList.add('hot'); $('bMap').classList.toggle('hot', way?.do === 'trip' && !this.modal);
     $('zoom').hidden = w.zone === 'home'; $('zNow').textContent = `${w.zoomStep + 1}/${ZOOM.length}`; $<HTMLButtonElement>('bIn').disabled = !w.canZoom(-1); $<HTMLButtonElement>('bOut').disabled = !w.canZoom(1);
-    this.drawGoal(); this.drawWeather(); this.drawFarm(); this.drawEdit(); if (this.page && !$('sheet').hidden) this.drawSheet();
+    this.drawGoal(); this.drawWeather(); this.drawTime(); this.drawFarm(); this.drawEdit(); if (this.page && !$('sheet').hidden) this.drawSheet();
   }
   /** Whose wish the card in the corner shows: the one being followed, else whoever is ready, else the pet that walks along. */
   private focus(): { who: PetId; evo: boolean } {
@@ -104,6 +105,18 @@ export class Hud {
     const asks = PET_IDS.filter((p) => s.ask[p] && g.petHere(p)); return { who: asks.find((p) => g.has(s.ask[p]!.needs)) ?? (s.ask[s.pal] ? s.pal : asks[0]) ?? 'slime', evo: false };
   }
   private drawWeather() { const w = this.g.weather, b = $('bWeather'), im = b.firstElementChild as HTMLImageElement, src = iconUrl('w_' + w); if (im.getAttribute('src') !== src) im.src = src; b.title = b.ariaLabel = `${tr(T.weather)}: ${tr(WEATHER[w])}`; }
+  /** The clock: the sun or the moon goes once round the little sky god, who sleeps while the moon is out. */
+  private drawTime() {
+    const { hour, night } = this.s, at = course(hour), b = $('bTime'), ball = $('tBall').firstElementChild as HTMLImageElement, src = ballUrl(night);
+    b.classList.toggle('night', night); b.style.setProperty('--at', `${at * 360}deg`); $('tArc').style.strokeDasharray = `${at * 100} 100`; if (ball.getAttribute('src') !== src) ball.src = src; $('tNow').textContent = clock(hour);
+    b.title = b.ariaLabel = `${tr(DAY_NAME)}: ${clock(hour)}`; if (!this.faceTimer || night !== this.asleep) { const woke = this.asleep && !night; this.asleep = night; this.look(woke ? 'smile' : 'open', woke ? 2500 : 0); }
+  }
+  private faceTimer = 0; private asleep = false;
+  /** Shows a face for a while. Awake, it then blinks or smiles again at some odd moment; asleep, it stays asleep. */
+  private look(f: Face, ms = 0) {
+    clearTimeout(this.faceTimer); if (this.asleep) f = 'sleep'; const src = skyUrl(f), im = $<HTMLImageElement>('tFace'); if (im.getAttribute('src') !== src) im.src = src;
+    this.faceTimer = window.setTimeout(() => { if (f !== 'open') this.look('open'); else if (Math.random() < 0.3) this.look('smile', 1500 + Math.random() * 1500); else this.look('blink', 150); }, f === 'sleep' ? 60_000 : ms || (Math.random() < 0.15 ? 220 : 1500 + Math.random() * 4500));
+  }
   private drawGoal() {
     const s = this.s, g = this.g; let who: PetId = 'slime', text = '', sub = '';
     if (!g.free) text = tr(WISH[s.step]);
@@ -325,7 +338,7 @@ export class Hud {
     }
     return [h('div', 'cols', left, h('div', '', this.tabs<Slot | 'sets'>([...SLOTS.map((q) => [q, SLOT_NAME[q]] as [Slot, L]), ['sets', T.sets]], k, (q) => { this.slot = q; }), ...right))];
   }
-  openBed() { if (this.blocked()) return; this.open(['เบาะนอนนุ่ม', 'Soft bed'], () => [h('div', 'side center', this.canvas((c, w, hh) => this.paint(c, RECIPE.bed_fire, w, hh, !this.s.bed!.fire)), h('div', 'dyes', ...BED_DYES.map((d) => { const b = btn('dot' + (d === this.s.bed!.dye ? ' on' : ''), '', () => this.g.recolorBed(d)); b.style.setProperty('--c', DYES[d].c); b.ariaLabel = tr(DYES[d].name); return b; })), this.s.lamp ? btn('alt', tr(this.s.night ? ['ตื่นรับแดดเช้า', 'Wake to morning light'] : ['พักจนถึงกลางคืน', 'Rest until night']), () => { this.g.toggleNight(); this.close(); }) : null)]); }
+  openBed() { if (this.blocked()) return; this.open(['เบาะนอนนุ่ม', 'Soft bed'], () => [h('div', 'side center', this.canvas((c, w, hh) => this.paint(c, RECIPE.bed_fire, w, hh, !this.s.bed!.fire)), h('div', 'dyes', ...BED_DYES.map((d) => { const b = btn('dot' + (d === this.s.bed!.dye ? ' on' : ''), '', () => this.g.recolorBed(d)); b.style.setProperty('--c', DYES[d].c); b.ariaLabel = tr(DYES[d].name); return b; })), this.s.lamp ? btn('alt', tr(this.s.night ? ['ตื่นรับแดดเช้า', 'Wake to morning light'] : ['พักจนถึงกลางคืน', 'Rest until night']), () => { this.g.skip(); this.close(); }) : null)]); }
 
   // ---- pets and orders
   openOrders() { if (this.blocked() || !this.g.free) return; this.open(T.orders, () => { const n = this.g.next(); return [n ? h('p', 'hint next', tr([`อีก ${n.at - this.s.orders} ออเดอร์ เปิด: `, `${n.at - this.s.orders} more orders open: `]) + n.what.map(tr).join(', ')) : null, ...PET_IDS.map((p) => this.petCard(p))]; }, 'wide'); }
@@ -381,7 +394,7 @@ export class Hud {
   }
   /** Called when a zone has opened, so the guide can say what to do here. */
   arrived() { const w = this.way(); if (w && w.do !== 'deliver') setTimeout(() => { if (!this.modal) this.explain(w); }, 500); }
-  tick() { if (this.g.free) { this.drawGoal(); this.drawWeather(); } }
+  tick() { if (this.g.free) { this.drawGoal(); this.drawWeather(); this.drawTime(); } }
   evolved(p: PetId) { const set = SET_IDS.find((i) => SETS[i].pet === p)!; const list = RECIPES.filter((r) => r.evo === p && r.tab !== 'wear'); this.open(PETS[p].evoName, () => [h('div', 'center', pic(petUrl(p, true), 'big'), h('p', '', tr([`เย็บเซ็ต "${tr(SETS[set].name)}" ได้แล้ว ครบ 7 ชิ้น: ${tr(SETS[set].perk)}`, `You can now sew the ${tr(SETS[set].name)} set. All seven: ${tr(SETS[set].perk)}`])), h('div', 'grid', ...SLOTS.map((k) => h('div', 'tile', pic(pieceUrl(`${set}_${k}`)), h('small', '', tr(pieceName(`${set}_${k}`))))), ...list.map((r) => h('div', 'tile', pic(this.recipeUrl(r)), h('small', '', tr(r.name))))), btn('go', tr(T.nice), () => this.close()))]); }
   /** What the last deliveries opened, all on one card. */
   private showNews() {
