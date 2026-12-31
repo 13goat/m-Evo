@@ -5,7 +5,7 @@ import { FURN, NEST, type Furn, type FurnId } from './furniture';
 import type { PetId } from './pets';
 import type { CraftId } from './crafts';
 
-export type Kind = 'sew' | 'fire' | 'wood';
+export type Kind = 'sew' | 'fire' | 'wood' | 'clay';
 export type Tab = 'cook' | 'home' | 'yard' | 'wear';
 export type Out = { item: ItemId; n: number } | { furn: FurnId } | { piece: PieceId } | { story: 'bed' | 'bed_fire' | 'lamp' };
 export interface Recipe { id: string; name: L; tab: Tab; kind: Kind; cost: Bag; out: Out; /** Orders delivered before it is known. */ at: number; /** Known once this pet has evolved. */ evo?: PetId; /** The LV it takes in each skill, the main skill first. */ needs?: Partial<Record<CraftId, number>> }
@@ -26,7 +26,7 @@ export const RECIPES: Recipe[] = [
   make('stew', 'fire', { mushroom: 2, carrot: 1 }, 3), make('bread', 'fire', { wheat: 3 }, 4), make('grill', 'fire', { fish: 2 }, 6),
   make('jam', 'fire', { berry: 3 }, 5), make('pie', 'fire', { pumpkin: 2, wheat: 2 }, 9),
   furn('cushion', 'sew', { cotton: 2, feather: 1 }, 1), furn('stool', 'wood', { wood: 2 }, 1), furn('table', 'wood', { wood: 4 }, 1), furn('mat', 'sew', { cloth: 1, cotton: 2 }, 1),
-  furn('pot', 'wood', { stone: 1, petal: 2 }, 3), furn('shelf', 'wood', { wood: 4, stone: 1 }, 3), furn('rug', 'sew', { cloth: 2 }, 3), furn('picture', 'wood', { wood: 1, petal: 1 }, 3),
+  furn('pot', 'clay', { stone: 1, petal: 2 }, 3), furn('shelf', 'wood', { wood: 4, stone: 1 }, 3), furn('rug', 'sew', { cloth: 2 }, 3), furn('picture', 'wood', { wood: 1, petal: 1 }, 3),
   furn('garland', 'sew', { cotton: 1, petal: 3 }, 4), furn('sofa', 'sew', { wood: 2, cloth: 2 }, 5), furn('window', 'wood', { wood: 3, stone: 1 }, 6), furn('bed', 'sew', { wood: 3, cloth: 2 }, 7),
   furn('lampf', 'fire', { wood: 1, fiber: 1 }, 1, 'slime'), furn('hearth', 'fire', { stone: 4, fiber: 2 }, 1, 'slime'),
   furn('planter', 'wood', { wood: 2, carrot: 3 }, 0, 'mandro'), furn('carrotc', 'sew', { cloth: 2, petal: 2 }, 0, 'mandro'),
@@ -34,8 +34,8 @@ export const RECIPES: Recipe[] = [
   furn('tank', 'fire', { stone: 2, fish: 1, pearl: 1 }, 0, 'loto'), furn('lotusl', 'fire', { pearl: 1, petal: 3 }, 0, 'loto'),
   furn('stones', 'wood', { stone: 3 }, 2), furn('fence', 'wood', { wood: 3 }, 2), furn('campfire', 'fire', { stone: 3, wood: 2 }, 3), furn('bench', 'wood', { wood: 4, stone: 1 }, 4),
   furn('birdhouse', 'wood', { wood: 2, feather: 2 }, 5), furn('arch', 'wood', { wood: 2, petal: 4 }, 6), furn('swing', 'sew', { wood: 4, cloth: 1, petal: 2 }, 8), furn('fountain', 'wood', { stone: 6, shell: 2, pearl: 1 }, 10),
-  furn('nestm', 'wood', { stone: 3, carrot: 1 }, 3), furn('nestp', 'sew', { wood: 3, cloth: 1, feather: 1 }, 5), furn('nestl', 'wood', { stone: 4, petal: 2, shell: 1 }, 9),
-  art('vase', 'wood', { stone: 2, petal: 3 }, 3, { clay: 2, paint: 2 }), art('shelfc', 'wood', { wood: 5, stone: 2 }, 5, { wood: 3, carve: 2 }), art('screen', 'wood', { wood: 3, cloth: 2, petal: 2 }, 6, { wood: 2, sew: 2, paint: 2 }),
+  furn('nestm', 'clay', { stone: 3, carrot: 1 }, 3), furn('nestp', 'sew', { wood: 3, cloth: 1, feather: 1 }, 5), furn('nestl', 'wood', { stone: 4, petal: 2, shell: 1 }, 9),
+  art('vase', 'clay', { stone: 2, petal: 3 }, 3, { clay: 2, paint: 2 }), art('shelfc', 'wood', { wood: 5, stone: 2 }, 5, { wood: 3, carve: 2 }), art('screen', 'wood', { wood: 3, cloth: 2, petal: 2 }, 6, { wood: 2, sew: 2, paint: 2 }),
   ...PIECE_IDS.filter((p) => SETS[setOf(p)].pet).map((p): Recipe => ({ id: p, name: pieceName(p), tab: 'wear', kind: slotOf(p) === 'wings' ? 'fire' : slotOf(p) === 'feet' ? 'wood' : 'sew', cost: pieceCost(p), out: { piece: p }, at: 0, evo: SETS[setOf(p)].pet! })),
 ];
 export const RECIPE = Object.fromEntries(RECIPES.map((r) => [r.id, r])) as Record<string, Recipe>;

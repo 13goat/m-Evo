@@ -1,6 +1,7 @@
 import { isNight, MORNING, SLEEP } from '../data/day';
 import { fresh, oldXp, STEPS, type State } from './game';
 import { PIECE_IDS } from '../data/costume';
+import { isShape, keepsShape } from '../data/clay';
 import { CRAFT_IDS } from '../data/crafts';
 import { FLOORS, FURN, goes, WALLS } from '../data/furniture';
 import { WORK_N } from '../data/workshop';
@@ -34,10 +35,17 @@ export function restore(raw: unknown): State {
   while (s.plots.length < f.plots.length) s.plots.push(null);
   s.pieces = s.pieces.filter((p) => PIECE_IDS.includes(p)); if (!s.pieces.length) s.pieces = f.pieces;
   for (const [k, p] of Object.entries(s.worn)) if (!s.pieces.includes(p!)) delete s.worn[k as never];
+  // shapes from the potter's wheel: on what stands somewhere, and on what is in the store
+  for (const l of [s.room.items, s.work.items, s.yard]) for (const p of l) if (isObj(p) && 's' in p && !(isShape(p.s) && keepsShape(p.id))) delete p.s;
+  const stood = [...s.room.items, ...s.work.items, ...s.yard].filter((p) => isObj(p) && p.s);
   const kept: Placed[] = []; for (const p of s.room.items) if (p && FURN[p.id] && fits(kept, p, 99)) kept.push(p); s.room.items = kept;
   const shown: Placed[] = []; for (const p of s.work.items as unknown[]) if (isObj(p) && FURN[p.id as Placed['id']] && goes(p.id as Placed['id'], 'work') && [p.x, p.y, p.r].every(Number.isInteger) && fits(shown, p as unknown as Placed, WORK_N) && !onBench(p as unknown as Placed)) shown.push(p as unknown as Placed); s.work.items = shown;
   for (const q of [s.room, s.work]) { if (!WALLS[q.wall]) q.wall = 0; if (!FLOORS[q.floor]) q.floor = 0; }
   const out: Placed[] = []; for (const p of s.yard as unknown[]) if (isObj(p) && FURN[p.id as Placed['id']] && [p.x, p.y, p.r].every(Number.isInteger) && yardFits(out, p as unknown as Placed, s.bed?.at ?? undefined)) out.push(p as unknown as Placed); s.yard = out;
+  // a shaped piece that lost its place goes back to the store with its shape
+  const still = new Set<Placed>([...s.room.items, ...s.work.items, ...s.yard]), left: Partial<Record<Placed['id'], number>> = {}, clay: State['clay'] = [];
+  for (const c of [...(s.clay as unknown[]), ...stood.filter((p) => !still.has(p))]) if (isObj(c) && isShape(c.s) && keepsShape(c.id as Placed['id'])) { const id = c.id as Placed['id']; left[id] ??= (s.furn[id] ?? 0) - [...still].filter((p) => p.id === id).length; if (left[id]! > 0) { left[id]!--; clay.push({ id, s: c.s }); } }
+  s.clay = clay;
   const lent: State['doubles'] = {}; for (const k of SPOT_IDS) { const d: unknown = s.doubles[k]; if (isObj(d)) lent[k] = { job: JOB_IDS.includes(d.job as Job) ? (d.job as Job) : null, n: n(d.n) }; } s.doubles = lent;
   const known = (k: unknown) => (SPOT_IDS.includes(k as SpotId) && lent[k as SpotId] ? (k as SpotId) : null); const v = isObj(raw.visit) ? raw.visit : {}; s.visit = { who: known(v.who), at: n(v.at), last: known(v.last) };
   const share = (v: unknown) => Number.isFinite(v) && (v as number) >= 0 && (v as number) <= 1; s.dust.list = s.dust.list.filter((d) => isObj(d) && Number.isFinite(d.id) && share(d.x) && share(d.y)).slice(0, DUST_MAX);

@@ -29,6 +29,7 @@ import { Double, EMOTE, Fairy, Person, PetActor, petTextures } from './actors';
 import { bedArt, putRim, FAIRY_CELL, has, put, putBalloon, putMid, sheet } from '../draw/art';
 import type { Look } from '../draw/doll';
 import { drawMade } from '../draw/adorn';
+import type { Shape } from '../data/clay';
 import { sfx } from '../audio';
 import { pref } from '../systems/save';
 
@@ -314,9 +315,9 @@ export class World extends Phaser.Scene {
   private unCell(x: number, y: number): Pt { return this.zone === 'camp' ? unIso(x - YARD[0], y - YARD[1]) : unIso(x, y); }
   /** Does this thing stand in the way at a point? Rugs and stepping stones never do. */
   private covers(p: Placed, sx: number, sy: number) { if (FURN[p.id].layer !== 'floor') return false; const [x, y] = this.unCell(sx, sy), q = size(p.id, p.r); return x > p.x - 0.12 && x < p.x + q.w + 0.12 && y > p.y - 0.12 && y < p.y + q.d + 0.12; }
-  private furnTex(id: Placed['id'], r: number) {
-    const shine = this.g.shine('f_' + id), key = `f_${id}_${r}_${shine}`, { w, d } = size(id, r), pad = 40, W = (w + d + 1) * HW + pad * 2, H = (w + d + 1) * HH + 3 * HZ + pad * 2, ox = (Math.max(d, 1) + 0.5) * HW + pad, oy = 3 * HZ + pad;
-    if (!this.textures.exists(key)) { const c = canvas(W * 2, H * 2), g = c.getContext('2d')!; g.scale(2, 2); g.translate(ox, oy); drawMade(g, id, r, shine); this.textures.addCanvas(key, c); }
+  private furnTex(id: Placed['id'], r: number, s?: Shape) {
+    const shine = this.g.shine('f_' + id), key = `f_${id}_${r}_${shine}${s ?? ''}`, { w, d } = size(id, r), pad = 40, W = (w + d + 1) * HW + pad * 2, H = (w + d + 1) * HH + 3 * HZ + pad * 2, ox = (Math.max(d, 1) + 0.5) * HW + pad, oy = 3 * HZ + pad;
+    if (!this.textures.exists(key)) { const c = canvas(W * 2, H * 2), g = c.getContext('2d')!; g.scale(2, 2); g.translate(ox, oy); drawMade(g, id, r, shine, s); this.textures.addCanvas(key, c); }
     return { key, ox: ox / W, oy: oy / H };
   }
   /** Three-star pieces that move: light and embers for the lamp, a butterfly round the flowers. */
@@ -338,7 +339,7 @@ export class World extends Phaser.Scene {
     for (const [k, c] of this.life) if (!on.has(k)) { c.destroy(); this.life.delete(k); }
   }
   private placeImg(m: Img | null, p: Placed, z = 0): Img {
-    const f = FURN[p.id], t = this.furnTex(p.id, p.r), wall = f.layer === 'wall', [x, y] = wall ? (p.r % 2 ? iso(p.x, 0) : iso(0, p.x)) : this.cell(p.x, p.y), q = size(p.id, p.r), [, cy] = this.cell(p.x + q.w / 2, p.y + q.d / 2);
+    const f = FURN[p.id], t = this.furnTex(p.id, p.r, p.s), wall = f.layer === 'wall', [x, y] = wall ? (p.r % 2 ? iso(p.x, 0) : iso(0, p.x)) : this.cell(p.x, p.y), q = size(p.id, p.r), [, cy] = this.cell(p.x + q.w / 2, p.y + q.d / 2);
     m ??= this.add.image(0, 0, t.key); return m.setTexture(t.key).setOrigin(t.ox, t.oy).setScale(0.5).setPosition(x, y).setDepth((wall ? -6 : f.layer === 'rug' ? -5 : cy) + z);
   }
   private buildRoom() {
@@ -363,8 +364,8 @@ export class World extends Phaser.Scene {
   /** Is there a place to decorate here? */
   get canEdit() { return this.indoors || (this.zone === 'camp' && this.g.zoneOpen('home')); }
   /** Takes something from stock: indoors to the middle of the room, in the yard to the free grass nearest to what is on screen. */
-  take(id: FurnId) {
-    const c = this.cameras.main, yard = this.zone === 'camp', p = yard ? this.g.yardSpot(id, c.worldView.centerX, c.worldView.centerY - (70 * this.dpr()) / c.zoom) : this.g.freeSpot(id, this.spot); if (!p) return false; this.hold(p);
+  take(id: FurnId, s?: Shape) {
+    const c = this.cameras.main, yard = this.zone === 'camp', p = yard ? this.g.yardSpot(id, c.worldView.centerX, c.worldView.centerY - (70 * this.dpr()) / c.zoom) : this.g.freeSpot(id, this.spot); if (!p) return false; this.hold(s ? { ...p, s } : p);
     if (yard) { const [x, y] = this.over(p, 0); if (!Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(c.worldView), -90, -120).contains(x, y)) c.pan(x, y + (70 * this.dpr()) / c.zoom, 300, 'Sine.easeInOut', true); } return true;
   }
   /** While something is carried to the edge of the screen, the map moves along under it. */

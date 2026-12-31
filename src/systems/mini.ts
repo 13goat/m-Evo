@@ -1,5 +1,6 @@
-/** Rules of the mini-games: three for crafting, five for exploring, one for making friends. No drawing here. Nobody can fail: skill only decides the stars. A round that ends early on traps still brings home the basic amount. */
+/** Rules of the mini-games: four for crafting, five for exploring, one for making friends. No drawing here. Nobody can fail: skill only decides the stars. A round that ends early on traps still brings home the basic amount. */
 import { NO_AID, type Aid } from '../data/skills';
+import { along, packShape, type Form } from '../data/clay';
 export type Stars = 1 | 2 | 3;
 export const MAX_LEVEL = 5;
 const at = <T>(list: T[], level: number): T => list[Math.min(level, list.length - 1)];
@@ -81,6 +82,36 @@ export class Nail {
   update(dt: number) { this.t += dt; }
   tap(): Hit | null { if (this.over) return null; const d = Math.abs(this.pos), h: Hit = d <= this.perfect * 1.6 ? 'perfect' : d <= this.good * 1.6 ? 'good' : 'miss'; this.hits.push(h); this.i++; return h; }
   get stars(): Stars { return toStars(this.hits.reduce((a, h) => a + (h === 'perfect' ? 1 : h === 'good' ? 0.65 : 0), 0) / this.n); }
+}
+
+/** Pottery: a tool slides down the turning clay by itself. Holding presses it in, letting go draws it out, and what it leaves should come close to the shape inside.
+ *  There is no difficulty that goes up and down here. The pottery LV decides: the hand gets help, and the shapes get stranger. */
+export class Clay {
+  static readonly ROWS = 120; static readonly TIME = 9; static readonly LEAD = 1.5;
+  /** Where the tool went at each height, 1 = never touched. */
+  private readonly path: number[] = Array(Clay.ROWS).fill(1);
+  /** The clay left at each height. Wet clay has no sharp steps: it settles into a smooth line around what was cut. */
+  readonly cut: number[] = Array(Clay.ROWS).fill(1); /** How far down the tool is: 0 the rim, 1 the foot. It starts above, to give time to press in. */ y = -Clay.LEAD / Clay.TIME; /** How far from the middle the tool is. */ x = 1.06; private v = 0; private row = 0; readonly help: number;
+  constructor(readonly form: Form, readonly lv = 1, readonly ease = 1) { this.help = at([0, 0, 0.25, 0.45, 0.6, 0.7], lv); }
+  /** The shape to reach, at a height. */
+  goal(y: number) { return along(this.form.r, y); }
+  get deep() { return this.y >= 0 && this.x < this.goal(this.y) - 0.07; }
+  get over() { return this.row >= Clay.ROWS; }
+  get progress() { return this.row / Clay.ROWS; }
+  update(dt: number, hold: boolean) {
+    for (let left = dt; left > 0 && !this.over; left -= 1 / 120) { const d = Math.min(left, 1 / 120), goal = this.goal(this.y), in_ = goal - this.x; // small steps, so a slow screen plays the same
+      this.v += ((hold ? -0.72 : 0.8) - this.v) * Math.min(1, d * 14); let go = this.v; if (in_ > 0 && go < 0) go *= 1 - this.help; if (in_ > 0) go += in_ * this.help * 2.6; // the steady hand: slower past the shape, and eased back out
+      this.x = Math.max(0.2, Math.min(1.06, this.x + go * d)); this.y += d / Clay.TIME;
+      while (this.row < Clay.ROWS && this.y >= this.row / (Clay.ROWS - 1)) this.path[this.row++] = Math.min(1, this.x);
+    }
+    for (let i = 0; i < this.row; i++) { let n = 0, sum = 0; for (let k = Math.max(0, i - 7); k <= Math.min(this.row - 1, i + 7); k++) { const m = 8 - Math.abs(k - i); sum += this.path[k] * m; n += m; } this.cut[i] = sum / n; }
+  }
+  /** 1 on the shape, 0 far from it. Close is good enough. */
+  private near(i: number) { return Math.max(0, Math.min(1, 1 - (Math.abs(this.cut[i] - this.goal(i / (Clay.ROWS - 1))) - 0.05 * this.ease) / 0.2)); }
+  get score() { return this.row ? this.cut.slice(0, this.row).reduce((a, _, i) => a + this.near(i), 0) / this.row : 0; }
+  get stars(): Stars { return toStars(this.score); }
+  /** The piece as it was cut, to keep. */
+  get shape() { return packShape((t) => { const i = t * (Clay.ROWS - 1), l = this.cut.slice(Math.max(0, Math.round(i) - 2), Math.round(i) + 3); return l.reduce((a, b) => a + b, 0) / l.length; }); }
 }
 
 type Rand = () => number;

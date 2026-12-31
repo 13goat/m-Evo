@@ -4,6 +4,7 @@ import naru from '../data/naru.json';
 import { DYES, setOf, type Dye, type SetId, type Slot } from '../data/costume';
 import type { FurnId } from '../data/furniture';
 import type { Look } from './doll';
+import { along, openShape, type Shape } from '../data/clay';
 import { canvas, type Ctx } from './pen';
 import { gloss, type Shine } from './gloss';
 
@@ -55,6 +56,24 @@ export function putRim(g: Ctx, id: FurnId, r: number, stars: number) { const k =
 /** The two and three star versions. They turn the way the plain piece does; `b` is the view from behind. */
 export function putCrafted(g: Ctx, id: FurnId, r: number, stars: number) {
   const back = !!FURN_AT[id + '_r1'], k = `${id}_s${stars}${back && (r === 1 || r === 2) ? 'b' : ''}`, a = FURN_AT[k]; if (!a || !has('f_' + k)) return false; g.save(); if (back ? r > 1 : r % 2) g.scale(-1, 1); put(g, 'f_' + k, ...a); g.restore(); return true;
+}
+
+/** How the painted pot and vase are built, in pixels of their pictures: the middle line for each star, the rows from rim to foot, how wide the painted body is between them, and how far 1 on the potter's wheel reaches. The plant above the pot stays as painted. */
+const THROWN: Partial<Record<FurnId, { mid: number[]; top: number; foot: number[]; unit: number; plant?: number; body: number[] }>> = {
+  pot: { mid: [63.5, 64, 71], top: 97, foot: [150, 150, 150], unit: 47, plant: 30, body: [41.5, 38.5, 37, 36.5, 36, 35.5, 34.5] },
+  vase: { mid: [60, 60, 60], top: 12, foot: [150, 152, 158], unit: 66, body: [26, 23, 25, 37, 46.5, 53, 57.5, 59.5, 60, 58, 55.5, 51.5, 46, 38.5, 36] },
+};
+const POT_W = 176;
+/** A pot or vase in the shape it was cut to: every row of the painting is made wider or narrower, so paint, light and pattern follow the clay. */
+export function putShaped(g: Ctx, id: FurnId, r: number, stars: number, shape: Shape) {
+  const T = THROWN[id], k = `${id}_${stars > 1 ? 's' + stars : 'r0'}`, box = FURN_AT[k], a = AT['f_' + k], m = a && img.get(a[0]); if (!T || !box || !m) return false;
+  const [, X, Y, W, H] = a, mid = T.mid[stars - 1], foot = T.foot[stars - 1], key = `thrown${k}${shape}`; let c = scratch.get(key);
+  if (!c) {
+    c = canvas(POT_W * 3, H * 3); const q = c.getContext('2d')!, cut = openShape(shape), wide = (t: number) => (along(cut, t) * T.unit) / along(T.body, t); q.imageSmoothingQuality = 'high'; q.scale(3, 3);
+    for (let y = 0; y < H; y += 0.25) { let s = wide((y - T.top) / (foot - T.top)); if (T.plant) s = 1 + (s - 1) * Math.max(0, Math.min(1, (y - T.top + 9 + T.plant) / T.plant)); q.drawImage(m, X, Y + Math.min(y, H - 1), W, 1, POT_W / 2 - mid * s, y, W * s, Math.min(0.5, H - y)); }
+    if (scratch.size > 90) scratch.delete(scratch.keys().next().value!); scratch.set(key, c);
+  }
+  const u = box[2] / W; g.save(); if (r % 2) g.scale(-1, 1); g.drawImage(c, box[0] + (mid - POT_W / 2) * u, box[1], POT_W * u, box[3]); g.restore(); return true;
 }
 
 // ---- Naru

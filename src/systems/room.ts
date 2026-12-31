@@ -1,8 +1,9 @@
 import { FURN, goes, type FurnId } from '../data/furniture';
+import type { Shape } from '../data/clay';
 import { BENCHES, benchSize } from '../data/workshop';
 import { YARD_N, yardAt, yardOpen } from '../data/yard';
 /** A placed thing. Floor: x,y is the corner cell. Wall: r 0 = left wall, 1 = right wall, x = cell along it. */
-export interface Placed { id: FurnId; x: number; y: number; r: number }
+export interface Placed { id: FurnId; x: number; y: number; r: number; /** The shape it was cut to on the potter's wheel, if any. */ s?: Shape }
 
 export const size = (id: FurnId, r: number) => { const f = FURN[id]; return f.layer === 'wall' ? { w: f.w, d: 1 } : r % 2 ? { w: f.d, d: f.w } : { w: f.w, d: f.d }; };
 export const turn = (p: Placed): Placed => ({ ...p, r: FURN[p.id].layer === 'wall' ? 1 - (p.r % 2) : (p.r + 1) % 4 });

@@ -7,6 +7,7 @@ import { HOUR, isNight, MORNING, SLEEP, WAKE } from '../data/day';
 import type { L } from '../data/lang';
 import { PET_IDS, PETS, type PetId } from '../data/pets';
 import { CRITTER_IDS, isSpot, PLOTS, reach, ROOM, SPOT_IDS, SPOTS, ZONES, type CritterId, type Place, type SpotId, type Zone } from '../data/places';
+import { keepsShape, type Shape } from '../data/clay';
 import { RECIPE, RECIPES, type Kind, type Recipe } from '../data/recipes';
 import { weatherAt, type Weather } from '../data/weather';
 import { nextLevel, type Stars, type Tier } from './mini';
@@ -40,7 +41,7 @@ export interface State {
   plots: (Plot | null)[]; packets: CropId[];
   made: string[]; stars: Record<string, Stars>; /** How hard each crafting game is just now. It goes up and down. */ skill: Record<string, number>; /** Points in each skill. They only grow. */ xp: Record<CraftId, number>;
   pieces: PieceId[]; worn: Worn; dyes: Partial<Record<PieceId, Dye>>;
-  furn: Partial<Record<FurnId, number>>; room: { items: Placed[]; wall: number; floor: number }; /** The workshop, decorated like the home. */ work: { items: Placed[]; wall: number; floor: number }; /** What stands in the front yard, in yard cells. */ yard: Placed[]; cozyPaid: number;
+  furn: Partial<Record<FurnId, number>>; /** Pieces in the store that have a shape of their own. They are counted in `furn` too. */ clay: { id: FurnId; s: Shape }[]; room: { items: Placed[]; wall: number; floor: number }; /** The workshop, decorated like the home. */ work: { items: Placed[]; wall: number; floor: number }; /** What stands in the front yard, in yard cells. */ yard: Placed[]; cozyPaid: number;
   critters: Partial<Record<CritterId, number>>; missed: number; /** The hardest exploring level open at each spot, and rare things ever found. */ tier: Partial<Record<SpotId, number>>; finds: Partial<Record<ItemId, number>>;
   /** Fairies that have lent their double, what it does (null = resting) and how often it has helped. */ doubles: Partial<Record<SpotId, { job: Job | null; n: number }>>; dust: { at: number; list: Dust[] };
   /** The double helping right now and when it leaves; or nobody, and when the next one comes. */ visit: { who: SpotId | null; at: number; last: SpotId | null };
@@ -66,7 +67,7 @@ export const fresh = (seed = Math.floor(Math.random() * 1e9)): State => ({
   pets: Object.fromEntries(PET_IDS.map((p) => [p, { bond: 0, evo: false }])) as State['pets'], pal: 'slime', ask: {}, cared: {},
   plots: Array(12).fill(null), packets: ['carrot', 'cotton'], made: [], stars: {}, skill: { sew: 0, fire: 0, wood: 0 }, xp: { wood: 0, carve: 0, paint: 0, clay: 0, sew: 0, cook: 0 },
   pieces: SLOTS.map((k) => `fox_${k}` as PieceId), worn: Object.fromEntries(SLOTS.map((k) => [k, `fox_${k}`])) as Worn, dyes: {},
-  furn: {}, room: { items: [], wall: 0, floor: 0 }, work: { items: [], wall: 1, floor: 2 }, yard: [], cozyPaid: 0, critters: {}, missed: 0, tier: {}, finds: {}, doubles: {}, dust: { at: 0, list: [] }, visit: { who: null, at: 0, last: null },
+  furn: {}, clay: [], room: { items: [], wall: 0, floor: 0 }, work: { items: [], wall: 1, floor: 2 }, yard: [], cozyPaid: 0, critters: {}, missed: 0, tier: {}, finds: {}, doubles: {}, dust: { at: 0, list: [] }, visit: { who: null, at: 0, last: null },
   shop: { day: 0, bought: [] }, giftAt: 0, showAt: 0, seed, clock: 0, times: {},
 });
 
@@ -167,7 +168,7 @@ export class Game {
   firstTime(id: string) { return !this.s.made.includes(id); }
   /** Who does the work when the player would rather not, and how well. */
   helper(kind: Kind): { pet: PetId; stars: Stars } {
-    const by: Record<Kind, PetId> = { sew: 'slime', wood: 'mandro', fire: 'purr' }, p = by[kind], s = this.s;
+    const by: Record<Kind, PetId> = { sew: 'slime', wood: 'mandro', clay: 'mandro', fire: 'purr' }, p = by[kind], s = this.s;
     if (this.petHere('loto') && s.pets.loto.evo) return { pet: 'loto', stars: 3 };
     return this.petHere(p) && s.pets[p].evo ? { pet: p, stars: 2 } : { pet: s.pal, stars: 1 };
   }
@@ -182,19 +183,20 @@ export class Game {
   /** What the last piece of work or trip taught, for the screen to show. */
   gains: Gain[] = [];
   private learn(ks: CraftId[], n: number) { const shut = !this.zoneOpen('workshop'); this.gains = ks.map((k) => { const was = this.lv(k); this.s.xp[k] += n; const lv = this.lv(k); if (lv > was) this.news.push({ craft: k, lv }); return { k, n, was, lv }; }); if (shut && this.zoneOpen('workshop')) this.news.push({ zone: 'workshop' }); }
-  private scored(r: Recipe, stars: Stars) { this.s.stars[r.id] = Math.max(this.s.stars[r.id] ?? 0, stars) as Stars; this.s.skill[r.kind] = nextLevel(this.s.skill[r.kind], stars); }
-  practise(id: string, stars: Stars) { const r = RECIPE[id]; if (!r || !this.owned(r)) return false; this.gains = []; const eased = this.s.skill[r.kind]; this.scored(r, Math.max(stars, this.least(r)) as Stars); this.s.skill[r.kind] = nextLevel(eased, stars); this.changed(null); return true; }
+  /** Remembers the best stars. `played` is how the round really went, and sets how hard the next one is; pottery goes by its LV alone. */
+  private scored(r: Recipe, stars: Stars, played = stars) { this.s.stars[r.id] = Math.max(this.s.stars[r.id] ?? 0, stars) as Stars; if (r.kind !== 'clay') this.s.skill[r.kind] = nextLevel(this.s.skill[r.kind], played); }
+  practise(id: string, stars: Stars) { const r = RECIPE[id]; if (!r || !this.owned(r)) return false; this.gains = []; this.scored(r, Math.max(stars, this.least(r)) as Stars, stars); this.changed(null); return true; }
 
   /** Materials are taken here, at the end, so leaving a mini-game half way costs nothing. Returns how many were made. `stars` is how the round went; a practised hand never ends below `least`. */
-  craft(id: string, stars: Stars = 1, byPet = false, dye: BedDye = 'rose'): number {
+  craft(id: string, stars: Stars = 1, byPet = false, dye: BedDye = 'rose', shape?: Shape): number {
     const r = RECIPE[id], s = this.s;
     if (!this.canCraft(id) || (byPet && this.firstTime(id) && this.free) || !BED_DYES.includes(dye) || !this.take(this.cost(r))) return 0;
-    this.gains = []; const eased = s.skill[r.kind], least = this.least(r); if (!byPet && stars < least) { this.scored(r, least); s.skill[r.kind] = nextLevel(eased, stars); stars = least; } else if (byPet) s.stars[id] = Math.max(s.stars[id] ?? 0, stars) as Stars; else this.scored(r, stars);
+    this.gains = []; const least = this.least(r); if (!byPet && stars < least) { this.scored(r, least, stars); stars = least; } else if (byPet) s.stars[id] = Math.max(s.stars[id] ?? 0, stars) as Stars; else this.scored(r, stars);
     if (!byPet && this.free) this.learn(craftsOf(r), WORK_XP[stars] + (this.firstTime(id) ? FIRST_XP : 0));
     if (!s.made.includes(id)) s.made.push(id);
     const o = r.out; let n = 1;
     if ('item' in o) { n = o.n * (stars === 3 ? 2 : 1); s.inv[o.item] += n; if (stars > 1) { const f = (s.fine[o.item] ??= [0, 0]); f[stars - 2] += n; } } // three stars: a second helping
-    if ('furn' in o) s.furn[o.furn] = (s.furn[o.furn] ?? 0) + 1;
+    if ('furn' in o) { s.furn[o.furn] = (s.furn[o.furn] ?? 0) + 1; if (shape && !byPet && keepsShape(o.furn)) s.clay.push({ id: o.furn, s: shape }); }
     if ('piece' in o) { s.pieces.push(o.piece); this.setNews(o.piece); }
     if ('story' in o) { if (o.story === 'bed') s.bed = { dye, fire: false, at: null }; else if (o.story === 'bed_fire') s.bed!.fire = true; else { s.lamp = true; if (!s.night) this.setHour(SLEEP); } }
     if (stars === 2 && !this.at('craftBed', 'craftHood')) s.coins += 5;
@@ -315,12 +317,14 @@ export class Game {
   roomAt(at: Spot) { return at === 'work' ? this.s.work : this.s.room; }
   sizeOf(at: Spot) { return at === 'work' ? WORK_N : this.roomSize; }
   stock(id: FurnId) { return (this.s.furn[id] ?? 0) - [...this.s.room.items, ...this.s.work.items, ...this.s.yard].filter((i) => i.id === id).length; }
+  /** Of those, the ones that look like the picture, without a shape of their own. */
+  plain(id: FurnId) { return this.stock(id) - this.s.clay.filter((c) => c.id === id).length; }
   fits(p: Placed, at: Spot, skip = -1) { return at === 'yard' ? yardFits(this.s.yard, p, this.s.bed?.at ?? undefined, skip) : fits(this.placedAt(at), p, this.sizeOf(at), skip) && !(at === 'work' && onBench(p)); }
-  put(p: Placed, at: Spot = 'home') { if (this.stock(p.id) < 1 || !goes(p.id, at) || !this.fits(p, at)) return false; this.placedAt(at).push({ ...p }); this.changed(null); return true; }
+  put(p: Placed, at: Spot = 'home') { const k = this.s.clay.findIndex((c) => c.id === p.id && c.s === p.s); if ((p.s ? k < 0 : this.plain(p.id) < 1) || !goes(p.id, at) || !this.fits(p, at)) return false; if (p.s) this.s.clay.splice(k, 1); this.placedAt(at).push({ ...p }); this.changed(null); return true; }
   freeSpot(id: FurnId, at: Spot = 'home') { return freeSpot(this.placedAt(at), id, this.sizeOf(at), at === 'work' ? onBench : undefined); }
   yardSpot(id: FurnId, px: number, py: number) { return yardSpot(this.s.yard, id, px, py, this.s.bed?.at ?? undefined); }
-  move(i: number, p: Placed, at: Spot = 'home') { const l = this.placedAt(at), o = l[i]; if (!o || o.id !== p.id || !this.fits(p, at, i)) return false; l[i] = { ...p }; this.changed(null); return true; }
-  store(i: number, at: Spot = 'home') { const l = this.placedAt(at); if (!l[i]) return false; l.splice(i, 1); this.changed(null); return true; }
+  move(i: number, p: Placed, at: Spot = 'home') { const l = this.placedAt(at), o = l[i]; if (!o || o.id !== p.id || o.s !== p.s || !this.fits(p, at, i)) return false; l[i] = { ...p }; this.changed(null); return true; }
+  store(i: number, at: Spot = 'home') { const l = this.placedAt(at); const p = l[i]; if (!p) return false; l.splice(i, 1); if (p.s) this.s.clay.push({ id: p.id, s: p.s }); this.changed(null); return true; }
   paintRoom(k: 'wall' | 'floor', n: number, at: Spot = 'home') { this.roomAt(at)[k] = n; this.changed(null); }
   /** A coin gift each time the home gets clearly cozier. */
   cozyGift(score: number) { const next = COZY_STEPS[this.s.cozyPaid]; if (next === undefined || score < next) return 0; const n = 30 + this.s.cozyPaid * 20; this.s.cozyPaid++; this.s.coins += n; this.changed(null); return n; }
