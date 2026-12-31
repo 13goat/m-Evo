@@ -245,9 +245,26 @@ def crafted():
 def craft_rows(name, at): ids = name.split('_'); return [(p, v) for p in ids for v in ('r0', 'r1') if f'{p}_{v}' in at]
 
 
+# the garden: one, two and three stars side by side, a row for each view. How wide the plain piece is drawn, and how far below its corner cell it touches the ground.
+GARDEN = {'garden_bench': [('bench', 'r0'), ('bench', 'r1')], 'garden_swing': [('swing', 'r0'), ('swing', 'r1')], 'garden_fence_stones': [('fence', 'r0'), ('stones', 'r0')], 'garden_campfire_birdhouse': [('campfire', 'r0'), ('birdhouse', 'r0')], 'garden_arch_fountain': [('arch', 'r0'), ('fountain', 'r0')]}
+STANDS = {'bench': (112, 58), 'swing': (116, 58), 'fence': (86, 52), 'stones': (108, 57), 'campfire': (64, 37), 'birdhouse': (44, 30), 'arch': (104, 55), 'fountain': (150, 78)}
+
+
+def garden():
+    it = {}; at = META['furn']
+    for name, rows in GARDEN.items():
+        if not (RAW / f'{name}.png').exists(): continue
+        im = cells(name, 3, 2)
+        for i, (p, view) in enumerate(rows):
+            box = [solid(q) for q in im[i * 3:i * 3 + 3]]; wide, foot = STANDS[p]; u = wide / (box[0][2] - box[0][0]); mid = 0 if p in ('campfire', 'birdhouse', 'fountain') else 20; mid = -mid if view == 'r1' else mid
+            for s, (q, b) in enumerate(zip(im[i * 3:i * 3 + 3], box), 1): # one scale for all three, so better work may be a little larger
+                w, h = (b[2] - b[0]) * u, (b[3] - b[1]) * u; k = f'{p}_{view}' if s == 1 else f"{p}_s{s}{'b' if view == 'r1' else ''}"; it['f_' + k] = size(q.crop(b), w * 2.6, h * 2.6); at[k] = [round(mid - w / 2, 1), round(foot - h, 1), round(w, 1), round(h, 1)]
+    if it: pack('garden', it, 1700, 88)
+
+
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted]
+    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden]
     if sys.argv[1:]: old = json.loads((APP / 'src/data/atlas.json').read_text()); ATLAS.update(old['at']); META.update(old['meta']); parts = [f for f in parts if f.__name__ in sys.argv[1:]]
     for f in parts: f()
     (APP / 'src/data/atlas.json').write_text(json.dumps({'at': ATLAS, 'meta': META}, separators=(',', ':')) + '\n')
