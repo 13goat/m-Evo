@@ -3,6 +3,9 @@ import type { Kind } from '../data/recipes';
 import { CRITTER_IDS, SPOTS, type CritterId, type SpotId } from '../data/places';
 import { type Form, type Shape, type Ware } from '../data/clay';
 import { Basket, Clay, Echo, Fire, Fish, GRACE, Match, MAX_LEVEL, Nail, Pop, Ring, Sew, HEARTS, type Stars, type Tier } from '../systems/mini';
+import { Carve, Paint } from '../systems/handwork';
+import { MOTIFS, PAINTS, SCENES } from '../data/hand';
+import { area, carved, figure, hint, painting, trace } from '../draw/handwork';
 import { aidOf, SKILLS } from '../data/skills';
 import { PETS, type PetId } from '../data/pets';
 import { drawCritter } from '../draw/critter';
@@ -19,10 +22,12 @@ const GOLD = '#ffc83a', INK = '#5a3318';
 interface Bit { x: number; y: number; vx: number; vy: number; t: number; life: number; c: string; r: number }
 
 type Trips = Basket | Pop | Fish | Match | Echo;
-type Rules = Sew | Fire | Nail | Clay | Basket | Pop | Fish | Match | Echo | Ring;
+type Rules = Sew | Fire | Nail | Clay | Carve | Paint | Basket | Pop | Fish | Match | Echo | Ring;
 const M = {
   level: ['ระดับ', 'Level'], hard: ['ความยาก', 'Difficulty'], combo: ['ต่อเนื่อง', 'Combo'], keys: ['หรือใช้ Space', 'or use Space'], perfect: ['เป๊ะ!', 'Perfect!'], good: ['ดี', 'Good'], miss: ['หลุด', 'Missed'], stray: ['เร็วไป', 'Too soon'], hot: ['กำลังดี', 'Just right'], cold: ['เบาไป', 'Too low'], burn: ['แรงไป', 'Too hot'], off: ['พลาดนิดเดียว', 'Just off'],
   clay: ['กดค้างเพื่อกรีดดินเข้าหารูปทรง ปล่อยเพื่อถอยออก แค่ใกล้เคียงก็พอ', 'Hold to press in towards the shape, let go to draw back. Close is good enough'], deep: ['ลึกไป', 'Too deep'], thick: ['ยังหนา', 'Still thick'],
+  carve: ['กดค้างตรงหินที่อยากกะเทาะ แล้วปล่อย ยิ่งค้างยิ่งหลุดก้อนใหญ่ ใกล้รูปให้แตะเบา', 'Hold on the stone and let go. Longer takes a bigger piece; near the figure, just a light tap'], nick: ['โดนรูปแล้ว', 'Into the figure'], bigger: ['ค้างต่อได้', 'Hold on'],
+  paint: ['เลือกสี แล้วปาดให้เต็มช่องก่อนสีแห้ง', 'Pick a colour, then brush the area full before the paint dries'], choose: ['เลือกสี', 'Pick a colour'], full: ['เต็มพอดี', 'All filled'], dried: ['สีแห้งแล้ว', 'It dried'],
   sew: ['แตะตอนรอยเย็บมาถึงเข็ม', 'Tap when a stitch mark reaches the needle'], fire: ['กดค้างเพื่อเป่าไฟ ให้เปลวอยู่ในช่องสีทอง', 'Hold to blow. Keep the flame in the gold band'], wood: ['แตะตอนค้อนอยู่ตรงหัวตะปู', 'Tap when the hammer is right over the nail'],
   basket: ['เลื่อนตะกร้าไปรับของที่ตกลงมา', 'Slide the basket under what falls'], pop: ['แตะของที่โผล่มาให้ทัน', 'Tap things as they pop up'], fish: ['กดค้างให้ทุ่นลอยขึ้น ปล่อยให้จมลง ตามตัวปลาไว้', 'Hold to rise, let go to sink. Stay with the fish'], match: ['เปิดทีละ 2 ใบ หาคู่ที่เหมือนกัน', 'Turn over two at a time and find the pairs'], echo: ['ดูดอกไม้เรืองแสง แล้วแตะตามลำดับ', 'Watch the flowers glow, then tap them in order'], ring: ['แตะตอนวงแหวนแตะหัวใจ ครบ 3 ครั้งได้เพื่อนใหม่', 'Tap when the ring meets the heart. Three times makes a friend'],
   bee: ['หลบผึ้ง อย่าให้ตกใส่ตะกร้า', 'Keep the bees out of the basket'], spiky: ['อย่าแตะเห็ดหนาม', 'Leave the spiky ones alone'], urchin: ['หลบเม่นทะเลในราง', 'Keep the float off the urchins'], spider: ['จำตำแหน่งตอนเปิดให้ดู แล้วเลี่ยงแมงมุม', 'Remember the first look and avoid the spiders'], redbud: ['ดอกที่เรืองแสงสีแดงคือกับดัก ให้ข้ามไป', 'Skip the flowers that glow red'],
@@ -32,7 +37,7 @@ const M = {
 const STAR: L[] = [['', ''], ['เสร็จแล้ว ใช้ได้ดีเหมือนกัน', 'Done, and it works just as well'], ['ฝีมือดีมาก', 'Lovely work'], ['งานประณีต!', 'Masterwork!']];
 /** Names of the exploring levels. */
 export const TIER: Record<Tier, L> = { 0: ['ปกติ', 'Normal'], 1: ['ยาก', 'Hard'], 2: ['ยากมาก', 'Expert'] };
-export interface CraftJob { /** What these stars did, in words. */ note?: (s: Stars, shape?: Shape) => string | null; /** For the potter's wheel: the shape to aim for and the pottery LV. */ clay?: { ware: Ware; form: Form; lv: number }; /** The finished thing as these stars made it. */ shine?: (c: HTMLCanvasElement, s: Stars, shape?: Shape) => void; title: string; kind: Kind; level: number; /** How much wider the perfect mark is, and the fewest stars, thanks to the player's skill. */ ease: number; least: Stars; dye: string; use: string; auto: string | null; autoStars: Stars; paint: (c: HTMLCanvasElement) => void; bare?: (c: HTMLCanvasElement) => void; done: (s: Stars, byPet: boolean, shape?: Shape) => void }
+export interface CraftJob { /** For the chisel and for the brush: the design, and the LV of that skill. */ carve?: { motif: number; lv: number }; brush?: { scene: number; lv: number }; /** What these stars did, in words. */ note?: (s: Stars, shape?: Shape) => string | null; /** For the potter's wheel: the shape to aim for and the pottery LV. */ clay?: { ware: Ware; form: Form; lv: number }; /** The finished thing as these stars made it. */ shine?: (c: HTMLCanvasElement, s: Stars, shape?: Shape) => void; title: string; kind: Kind; level: number; /** How much wider the perfect mark is, and the fewest stars, thanks to the player's skill. */ ease: number; least: Stars; dye: string; use: string; auto: string | null; autoStars: Stars; paint: (c: HTMLCanvasElement) => void; bare?: (c: HTMLCanvasElement) => void; done: (s: Stars, byPet: boolean, shape?: Shape) => void }
 
 /** How far down its picture the point of the potter's knife is. */
 const TIP = 0.52;
@@ -69,7 +74,7 @@ export class MiniGame {
     $('mGo').onclick = () => { sfx.tap(); this.done(this.raw, this.byPet, this.shape); };
   }
 
-  private clear() { Object.assign(this, { t: 0, beats: 0, shown: 0, hold: false, word: null, bits: [], kick: 0, shake: 0, joy: 0, cool: 0, px: 0.5, pressed: -1 }); }
+  private clear() { Object.assign(this, { t: 0, beats: 0, shown: 0, hold: false, word: null, bits: [], kick: 0, shake: 0, joy: 0, cool: 0, px: 0.5, pressed: -1, layerOf: null, charging: false, keyed: false }); }
   private begin(game: Rules, sample: () => Rules, title: string, sub: string, hint: L, auto: string | null, use: string, done: (s: Stars, byPet: boolean, shape?: Shape) => void) {
     this.clear(); Object.assign(this, { real: game, sample, game: sample(), use, done, byPet: false, stars: 0, phase: 'guide', guideT: 0, pause: 0.5, hand: { x: $('mView').clientWidth * 0.6, y: $('mView').clientHeight * 0.8, down: 0 } }); hushAll(true);
     $('mTitle').textContent = title; $('mLevel').textContent = sub; $('mHint').textContent = `${tr(hint).replace(/ +([·.])/g, ' $1').replace(/ \./g, '.').trim()}${this.trip && !this.critter ? '' : ' ' + tr(M.keys)}`;
@@ -83,6 +88,8 @@ export class MiniGame {
     if (j.bare) j.bare(this.under); else this.flood(this.under, this.item, j.kind === 'fire' ? 'rgba(74,54,70,.8)' : 'rgba(236,216,180,.86)');
     this.flood(this.white, this.item, '#fffdf0');
     if (j.clay) { const { form, lv } = j.clay, make = () => new Clay(form, lv, j.ease); this.begin(make(), make, j.title, `LV ${lv} · ${tr(form.name)}`, M.clay, j.auto, j.use, j.done); return; }
+    if (j.carve) { const { motif, lv } = j.carve; this.begin(new Carve(motif, lv, j.ease), () => new Carve(motif, lv, j.ease), j.title, `LV ${lv} · ${tr(MOTIFS[motif].name)}`, M.carve, j.auto, j.use, j.done); return; }
+    if (j.brush) { const { scene, lv } = j.brush; this.begin(new Paint(scene, lv, j.ease), () => new Paint(scene, lv, j.ease), j.title, `LV ${lv} · ${tr(SCENES[scene].name)}`, M.paint, j.auto, j.use, j.done); return; }
     const make = (l: number) => (j.kind === 'sew' ? new Sew(l, j.ease) : j.kind === 'fire' ? new Fire(l, j.ease) : new Nail(l, j.ease)); this.begin(make(j.level), () => make(0), j.title, `${tr(M.hard)} ${j.level + 1}/${MAX_LEVEL + 1}`, M[j.kind as 'sew'], j.auto, j.use, j.done);
   }
   /** The same picture in one flat colour. */
@@ -103,7 +110,8 @@ export class MiniGame {
   /** The tap that ends the guide. It only starts the round, it never counts as a move. */
   private start() { if (this.guideT < READY) return; this.clear(); this.game = this.real; this.phase = 'play'; hushAll(false); sfx.tap(); $('mAuto').hidden = !$('mAuto').textContent; }
   private strike(pointer: boolean) {
-    this.hold = true; const g = this.game;
+    this.hold = true; this.keyed = !pointer; const g = this.game;
+    if (g instanceof Paint && g.choosing) { const c = pointer ? this.pots().findIndex((q) => Math.hypot(this.px * this.w - q.x, this.py * this.h - q.y) < q.r * 1.3) : g.cur; this.hold = false; if (c >= 0 && g.pick(c)) { sfx.bell(c); this.kick = 1; } return; }
     if (g instanceof Sew) {
       const now = this.t + Math.min(0.1, (performance.now() - this.last) / 1000);
       if (now < 0.6) return; // the tap that opened the game
@@ -140,8 +148,8 @@ export class MiniGame {
   private burst(x: number, y: number, n: number, c: string, power = 190) {
     for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = power * (0.35 + Math.random()); this.bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - power * 0.4, t: 0, life: 0.5 + Math.random() * 0.6, c, r: 3 + Math.random() * 4 }); }
   }
-  /** What was cut on the potter's wheel by the player's own hand. */
-  private get shape(): Shape | undefined { return this.game instanceof Clay && !this.byPet ? this.game.shape : undefined; }
+  /** What the player's own hand made: the cut shape, the carving or the painting. */
+  private get shape(): Shape | undefined { const q = this.game; return this.byPet ? undefined : q instanceof Clay ? q.shape : q instanceof Carve || q instanceof Paint ? q.mark : undefined; }
   private finish(stars: Stars) {
     if (this.phase === 'guide') { this.clear(); this.game = this.sample(); this.pause = 0.5; return; } // show it again until the player is ready
     this.raw = stars; if (!this.trip && !this.byPet) stars = Math.max(stars, this.job?.least ?? 1) as Stars; // a practised hand never ends below its least
@@ -163,7 +171,7 @@ export class MiniGame {
     const g = v.getContext('2d')!; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.imageSmoothingQuality = 'high';
     if (this.phase === 'guide') this.coach(dt); this.t += dt; this.kick = Math.max(0, this.kick - dt * 6); this.shake = Math.max(0, this.shake - dt * 3); this.joy = Math.max(0, this.joy - dt * 1.1);
     if (this.phase === 'reveal') this.reveal(g);
-    else { const q = this.game; if (q instanceof Sew) this.sew(g, q); else if (q instanceof Fire) this.fire(g, q, dt); else if (q instanceof Nail) this.nail(g, q, dt); else if (q instanceof Clay) this.wheel(g, q, dt); else this.play(g, q, dt); }
+    else { const q = this.game; if (q instanceof Sew) this.sew(g, q); else if (q instanceof Fire) this.fire(g, q, dt); else if (q instanceof Nail) this.nail(g, q, dt); else if (q instanceof Clay) this.wheel(g, q, dt); else if (q instanceof Carve) this.chisel(g, q, dt); else if (q instanceof Paint) this.easel(g, q, dt); else this.play(g, q, dt); }
     this.over(g, dt); if (this.phase === 'guide') this.lesson(g);
   };
 
@@ -175,6 +183,8 @@ export class MiniGame {
     else if (q instanceof Nail) { x = w / 2 + 46; y = this.laneY() + 6; if (this.pause <= 0 && Math.abs(q.pos) < 0.09) tap(0.5); }
     else if (q instanceof Fire) { x = w * 0.36; y = h * 0.58; this.hold = q.heat + q.v * 0.25 < q.zone; if (this.hold) hand.down = 0.06; }
     else if (q instanceof Clay) { x = w * 0.78; y = h * 0.72; this.hold = q.x > q.goal(q.y + 0.02) + 0.02; if (this.hold) hand.down = 0.06; if (q.over && this.kick === 0) this.finish(3); }
+    else if (q instanceof Carve) { const { cx, cy, R } = this.slab(), [a, b] = this.charging ? this.spotAt : q.aim(); x = cx + a * R; y = cy + b * R; glide = 14; if (this.charging) { this.px = x / w; this.py = y / h; this.hold = !q.ripe(a, b); hand.down = 0.06; if (!this.hold) this.pause = 0.25; } else if (this.pause <= 0 && Math.hypot(hand.x - x, hand.y - y) < 12) { this.px = x / w; this.py = y / h; this.hold = true; hand.down = 0.06; } }
+    else if (q instanceof Paint) { if (q.over) { /* the finished picture stays a moment */ } else if (q.choosing) { const p = this.pots()[[0, 4, 2, 5, 7][q.i] ?? 0]; x = p.x; y = p.y + p.r * 0.3; this.hold = false; if (this.pause <= 0 && Math.hypot(hand.x - x, hand.y - y) < 10) { tap(0.35); } } else { const { x: X, y: Y, w: W, h: H } = this.board(), [a, b] = q.auto(this.pause > 0 ? 0 : dt); x = X + a * W; y = Y + b * H; this.px = x / w; this.py = y / h; this.hold = this.pause <= 0; if (this.hold) hand.down = 0.06; glide = 40; } }
     else if (q instanceof Fish) { x = w * 0.3; y = h * 0.52; this.hold = q.y + q.v * 0.3 < q.fish; if (this.hold) hand.down = 0.06; }
     else if (q instanceof Basket) { const d = q.drops.find((k) => k.hit === null); if (d) this.px += ((d.trap ? (q.pos(d).x > 0.5 ? 0.2 : 0.8) : q.pos(d).x) - this.px) * Math.min(1, dt * 5); x = q.x * w; y = h * 0.84; glide = 30; hand.down = 0.1; }
     else if (q instanceof Pop) { const u = q.ups.find((k) => !k.hit && !k.trap && q.t < k.at + q.stay); if (u) { const c = this.cells(3, 3)[u.hole]; x = c.x + c.w / 2; y = c.y + c.h * 0.5; if (q.t > u.at + 0.5) tap(); } }
@@ -187,16 +197,16 @@ export class MiniGame {
   /** Dims the sample round except the part to watch, and lays the hand and the invitation on top. */
   private lesson(g: Ctx) {
     const { w, h, hand } = this, q = this.game, lane = this.laneY(), gw = Math.min(64, w * 0.15), half = Math.min(w * 0.4, 280);
-    const see: [number, number, number, number] | null = q instanceof Sew ? [6, lane - 48, w - 12, 96] : q instanceof Nail ? [w / 2 - half - 20, lane - 104, half * 2 + 40, 160] : q instanceof Fire ? [w - gw - 70, 6, gw + 64, h - 12] : q instanceof Fish ? [w * 0.62 - 12, 6, Math.min(110, w * 0.24) + 54, h - 12] : q instanceof Clay ? [8, 8, w - 16, h - 72] : null;
+    const see: [number, number, number, number] | null = q instanceof Sew ? [6, lane - 48, w - 12, 96] : q instanceof Nail ? [w / 2 - half - 20, lane - 104, half * 2 + 40, 160] : q instanceof Fire ? [w - gw - 70, 6, gw + 64, h - 12] : q instanceof Fish ? [w * 0.62 - 12, 6, Math.min(110, w * 0.24) + 54, h - 12] : q instanceof Clay ? [8, 8, w - 16, h - 72] : q instanceof Carve ? [8, 8, w - 16, h - 16] : q instanceof Paint ? [4, 4, w - 8, h - 8] : null;
     g.fillStyle = see ? 'rgba(24,12,20,.62)' : 'rgba(24,12,20,.42)'; g.beginPath(); g.rect(0, 0, w, h); if (see) g.roundRect(...see, 16); g.fill('evenodd');
     putHand(g, hand.x, hand.y, Math.min(96, h * 0.3), hand.down > 0);
-    if (this.guideT < READY) return; const beside = q instanceof Fire || q instanceof Fish, room = beside ? see![0] : w, s = tr(M.start), beat = 1 + (calm.matches ? 0 : Math.sin(this.guideT * 5) * 0.03), low = q instanceof Clay || (!see && !(q instanceof Basket));
+    if (this.guideT < READY) return; const beside = q instanceof Fire || q instanceof Fish, room = beside ? see![0] : w, s = tr(M.start), beat = 1 + (calm.matches ? 0 : Math.sin(this.guideT * 5) * 0.03), low = q instanceof Clay || q instanceof Carve || (!see && !(q instanceof Basket));
     g.font = '600 24px Mitr, sans-serif'; const k = Math.min(1, (room - 44) / g.measureText(s).width) * beat, W = g.measureText(s).width + 36; g.save(); g.translate(room / 2, low ? h - 32 : h * 0.26); g.scale(k, k); g.fillStyle = '#ff3b5c'; g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.roundRect(-W / 2, -23, W, 46, 23); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, 0, 1); g.restore();
   }
   private back(g: Ctx, a: string, b: string) { const q = g.createRadialGradient(this.w / 2, this.h * 0.4, 10, this.w / 2, this.h * 0.4, Math.max(this.w, this.h) * 0.75); q.addColorStop(0, a); q.addColorStop(1, b); g.fillStyle = q; g.fillRect(0, 0, this.w, this.h); }
   /** The painted workshop behind a craft game. A veil keeps the item easy to see. */
   private room(g: Ctx, k: string, a: string, b: string, veil: string, at = 0.5) {
-    const m = sheet('scene_' + k); if (!m) return this.back(g, a, b); const z = Math.max(this.w / m.width, this.h / m.height);
+    const m = sheet('scene_' + k) ?? (k === 'carve' || k === 'paint' ? sheet('scene_wood') : undefined); if (!m) return this.back(g, a, b); const z = Math.max(this.w / m.width, this.h / m.height);
     g.drawImage(m, (this.w - m.width * z) / 2, (this.h - m.height * z) * at, m.width * z, m.height * z); g.fillStyle = veil; g.fillRect(0, 0, this.w, this.h);
   }
   /** The item, unfinished except for the part already worked on. */
@@ -309,6 +319,57 @@ export class MiniGame {
     if (on && Math.floor(this.t * 5) !== this.beats) { this.beats = Math.floor(this.t * 5); sfx.blow(q.progress * 0.7); if (this.phase === 'play' && Math.random() < 0.5) this.burst(tx, ty, 2, GOLD, 90); }
     if (q.y >= 0 && !on) this.text(g, tr(off < 0 ? M.deep : M.thick), 16, 34, 21, off < 0 ? '#d02f3c' : '#8a5a30', 'left'); else if (on) this.text(g, tr(M.hot), 16, 34, 21, '#d07a00', 'left');
   }
+  /** What has been chipped or painted so far, kept as a picture so that only what is new has to be drawn. */
+  private layer = document.createElement('canvas'); private layerOf: Rules | null = null; private charging = false; private keyed = false; private spotAt: [number, number] = [0, 0]; private seen = 0;
+  private slab() { const { w, h } = this, R = Math.min(w * 0.42, h * 0.43); return { cx: w / 2, cy: h * 0.5, R }; }
+  /** Carving: the stone lies over the figure, and every strike opens a hole in it. */
+  private chisel(g: Ctx, q: Carve, dt: number) {
+    const { w, h } = this, { cx, cy, R } = this.slab(), S = 720, c = this.layer, stone = '#cdbfae';
+    if (this.layerOf !== q) { this.layerOf = q; this.seen = 0; this.charging = false; c.width = c.height = S; const k = c.getContext('2d')!, r = S / 2; k.translate(r, r); k.scale(r * 0.98, r * 0.98); k.beginPath(); for (let i = 0; i < 40; i++) { const a = (i / 40) * 6.2832, d = 0.965 + 0.035 * Math.sin(i * 7.3); k.lineTo(Math.cos(a) * d, Math.sin(a) * d); } k.closePath(); const f = k.createRadialGradient(-0.35, -0.4, 0.05, 0, 0, 1.1); f.addColorStop(0, light(stone, 0.4)); f.addColorStop(0.6, stone); f.addColorStop(1, dark(stone, 0.3)); k.fillStyle = f; k.fill(); k.lineWidth = 0.035; k.strokeStyle = dark(stone, 0.55); k.stroke(); k.save(); k.clip(); for (let i = 0; i < 150; i++) { const a = i * 2.4, d = Math.sqrt(i / 150); k.fillStyle = i % 2 ? '#fff6e640' : '#6d5a4838'; k.beginPath(); k.ellipse(Math.cos(a) * d, Math.sin(a) * d, 0.03 + (i % 5) * 0.012, 0.018 + (i % 3) * 0.008, a, 0, 7); k.fill(); } k.restore(); k.setTransform(1, 0, 0, 1, 0, 0); }
+    q.update(dt, this.hold && this.charging);
+    if (this.phase === 'play' || this.phase === 'guide') {
+      if (this.hold && !this.charging && !q.over) { this.charging = true; q.power = 0; }
+      if (this.charging) { if (this.keyed) { if (q.power === 0) this.spotAt = q.aim(); } else this.spotAt = [(this.px * w - cx) / R, (this.py * h - cy) / R]; }
+      if (this.charging && !this.hold) { this.charging = false; const [x, y] = this.spotAt, r = q.strike(x, y), X = cx + x * R, Y = cy + y * R; if (r === 'nick') { this.shake = 1; sfx.nope(); this.say(tr(M.nick), '#d02f3c'); } else if (r) { this.kick = 1; sfx.hit(q.hits.length, r > 60); this.burst(X, Y, 8 + Math.min(14, r / 8), light(stone, 0.2), 230); this.burst(X, Y, 3, GOLD); if (this.phase === 'play') navigator.vibrate?.(10); } }
+    }
+    const k = c.getContext('2d')!; for (; this.seen < q.hits.length; this.seen++) { const o = q.hits[this.seen], X = S / 2 + (o.x * S * 0.98) / 2, Y = S / 2 + (o.y * S * 0.98) / 2, r = (o.r * S * 0.98) / 2, path = (e: number) => { k.beginPath(); for (let i = 0; i < 14; i++) { const a = (i / 14) * 6.2832, d = r * e * (1 + 0.07 * Math.sin(i * 5.1 + this.seen * 2)), out = Math.hypot(X + Math.cos(a) * d - S / 2, Y + Math.sin(a) * d - S / 2) > S * 0.44 ? 1.18 : 1; k.lineTo(X + Math.cos(a) * d * out, Y + Math.sin(a) * d * out); } k.closePath(); }; k.globalCompositeOperation = 'source-atop'; path(1.09); k.fillStyle = '#5b493aa0'; k.fill(); k.globalCompositeOperation = 'destination-out'; path(1); k.fillStyle = '#000'; k.fill(); k.globalCompositeOperation = 'source-over'; }
+    this.room(g, 'carve', '#fffef8', '#d9c9b0', '#fff4dc8c', 0.8);
+    g.save(); g.translate(cx + (calm.matches ? 0 : Math.sin(this.t * 60) * this.shake * 4), cy);
+    g.fillStyle = '#3a1d1040'; g.beginPath(); g.ellipse(0, R * 0.1, R * 1.08, R * 1.05, 0, 0, 7); g.fill(); dot(g, '#7c6654', 0, 0, R * 1.06); dot(g, '#a08a74', 0, 0, R); g.save(); g.scale(R, R); figure(g, q.motif, '#f1ddb8'); g.restore(); g.drawImage(c, -R / 0.98, -R / 0.98, (R * 2) / 0.98, (R * 2) / 0.98);
+    g.save(); g.scale(R, R); g.globalAlpha = q.progress ** 2; figure(g, q.motif, '#f1ddb8'); g.globalAlpha = 1; if (!q.over) hint(g, q.motif, 3 / R); g.restore(); // the figure comes out of the stone as the work goes on
+    if (this.charging) { const [x, y] = this.spotAt, r = q.r * R, ok = q.safe(x, y), C = ok ? GOLD : '#ff3b5c'; g.fillStyle = C + '55'; g.strokeStyle = C; g.lineWidth = 4; g.beginPath(); g.arc(x * R, y * R, r, 0, 7); g.fill(); g.stroke(); }
+    else if (this.phase === 'play' && !q.over && (this.keyed || q.hits.length === 0)) { const [x, y] = q.aim(); g.setLineDash([6, 6]); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x * R, y * R, 0.14 * R, 0, 7); g.stroke(); g.setLineDash([]); }
+    // the chisel stands on the spot, leaning away, and the mallet comes down on it
+    if (this.charging || this.kick > 0) { const [x, y] = this.spotAt; g.translate(x * R, y * R); g.rotate(0.62); const L = Math.max(64, R * 0.55), up = this.charging ? 10 + q.power * 34 : 0; if (!put(g, 'p_chisel', -L * 0.16, -L, L * 0.32, L)) { poly(g, '#c9d2de', [0, 0, -7, -14, -6, -L * 0.5, 6, -L * 0.5, 7, -14], 2); box(g, '#c48a4e', -9, -L, 18, L * 0.52, 7); } if (!put(g, 'p_mallet', -L * 0.42, -L - L * 0.55 - up, L * 1.15, L * 0.62)) { box(g, '#a9713f', 8, -L - 26 - up, L * 0.75, 12, 5); box(g, '#8a5a34', -26, -L - 40 - up, 46, 38, 9); } }
+    g.restore();
+    if (this.charging) { const ok = q.safe(...this.spotAt); this.text(g, tr(!ok ? M.deep : q.power < 1 ? M.bigger : M.hot), 16, 34, 21, ok ? '#8a5a30' : '#d02f3c', 'left'); }
+    this.bar(g, q.progress, w); if (q.over && this.kick === 0) this.finish(q.stars);
+  }
+  /** How far along the piece is, at the lower edge. */
+  private bar(g: Ctx, p: number, w: number) { const W = Math.min(260, w * 0.5), x = (w - W) / 2, y = this.h - 16; g.fillStyle = '#5a331860'; g.beginPath(); g.roundRect(x, y, W, 9, 5); g.fill(); g.fillStyle = GOLD; g.beginPath(); g.roundRect(x, y, Math.max(9, W * p), 9, 5); g.fill(); }
+  private pots() { const { w, h } = this, n = PAINTS.length, side = w > h * 1.75, r = side ? Math.min(h * 0.12, 30) : Math.min((w - 16) / n / 2.25, 30); return PAINTS.map((_, i) => (side ? { x: w - r * 1.6 - (2 - (i % 3)) * r * 2.45, y: h / 2 + (Math.floor(i / 3) - 1) * r * 2.5, r } : { x: w / 2 + (i - (n - 1) / 2) * r * 2.22, y: h - r - 10, r })); }
+  /** Where the paper is. */
+  private board() { const { w, h } = this, p = this.pots()[0], side = w > h * 1.75, W = Math.min(side ? p.x - p.r - 60 : w - 44, ((side ? h - 46 : p.y - p.r - 50) * 4) / 3), H = W * 0.75; return { x: (side ? (p.x - p.r) / 2 : w / 2) - W / 2, y: (side ? h / 2 + 10 : 34 + (p.y - p.r - 34) / 2) - H / 2, w: W, h: H }; }
+  /** Painting: one area after the other, from the back of the picture to the front. */
+  private easel(g: Ctx, q: Paint, dt: number) {
+    const { w, h } = this, b = this.board(), c = this.layer, W = 960, H = 720, k = c.getContext('2d')!;
+    if (this.layerOf !== q) { this.layerOf = q; c.width = W; c.height = H; k.clearRect(0, 0, W, H); }
+    const A = SCENES[q.scene].areas, X = (x: number) => b.x + x * b.w, Y = (y: number) => b.y + y * b.h;
+    if (this.phase !== 'reveal' && !q.choosing && !q.over) {
+      if (this.hold) { const [x, y] = this.keyed && this.phase === 'play' ? q.auto(dt) : [(this.px * w - b.x) / b.w, (this.py * h - b.y) / b.h], from = q.brush ?? { x, y }; q.stroke(x, y); k.save(); k.scale(W, H); k.beginPath(); for (const o of A[q.i].b) trace(k, o); k.clip(); k.scale(1 / W, 1 / H); k.lineCap = 'round'; k.lineJoin = 'round'; const C = PAINTS[q.cols[q.i]]; for (const [o, col, l] of [[0, C, 2], [-0.45, light(C, 0.45) + '30', 0.5], [0.4, dark(C, 0.25) + '26', 0.4]] as const) { k.strokeStyle = col; k.lineWidth = q.r * W * l; k.beginPath(); k.moveTo(from.x * W, (from.y + o * q.r) * H); k.lineTo(x * W + 0.1, (y + o * q.r) * H); k.stroke(); } k.restore(); if (Math.floor(this.t * 6) !== this.beats) { this.beats = Math.floor(this.t * 6); sfx.blow(q.share * 0.6); } } else q.lift();
+    }
+    const i = q.i, end = q.update(dt); if (end) { this.hold = false; if (end === 'full') { k.save(); k.scale(W, H); area(k, q.scene, i, PAINTS[q.cols[i]]); k.restore(); } if (this.phase === 'play' || end === 'full') { this.scored(end === 'full', i, b.x + b.w / 2, b.y + b.h / 2); this.say(tr(end === 'full' ? M.full : M.dried), end === 'full' ? '#e07a00' : '#8a5a30'); } }
+    this.room(g, 'paint', '#fffef8', '#e6d3ae', '#fff4dc8c', 0.7);
+    if (!put(g, 'p_easel', b.x - b.w * 0.06, b.y - b.h * 0.08, b.w * 1.12, b.h * 1.16)) box(g, '#c08a52', b.x - 12, b.y - 12, b.w + 24, b.h + 24, 8); g.fillStyle = '#fffaf0'; g.fillRect(b.x, b.y, b.w, b.h); g.drawImage(c, b.x, b.y, b.w, b.h);
+    // the lines of the drawing: what is still to come is faint, the area to fill now is bright
+    g.save(); g.beginPath(); g.rect(b.x, b.y, b.w, b.h); g.clip(); g.translate(b.x, b.y); g.scale(b.w, b.h); g.lineJoin = 'round';
+    for (let n = q.i; n < q.areas; n++) for (const o of A[n].b) { g.beginPath(); trace(g, o); g.setLineDash(n > q.i ? [0.012, 0.012] : []); g.lineWidth = n > q.i ? 0.005 : 0.013; g.strokeStyle = n > q.i ? '#8a644070' : `rgba(255,122,40,${0.65 + 0.35 * Math.sin(this.t * 5)})`; g.stroke(); } g.restore(); g.setLineDash([]);
+    if (!q.over && !q.choosing) { const p = q.left / q.dry; g.fillStyle = '#5a331850'; g.beginPath(); g.roundRect(b.x, b.y - 25, b.w, 10, 5); g.fill(); g.fillStyle = p < 0.3 ? '#ff3b5c' : '#4aa8e0'; g.beginPath(); g.roundRect(b.x, b.y - 25, Math.max(10, b.w * p), 10, 5); g.fill(); }
+    this.pots().forEach((o, n) => { const on = !q.choosing && q.cols[q.i] === n, aim = q.choosing && (this.keyed || this.phase === 'play') && q.cur === n && this.keyed, bob = q.choosing && !calm.matches ? Math.sin(this.t * 4 + n * 0.7) * 2 : 0, r = o.r * (on || aim ? 1.12 : 0.96); g.globalAlpha = q.choosing || on ? 1 : 0.55; dot(g, '#5a331850', o.x, o.y + 4 + bob, r); if (!putMid(g, 'p_pot', o.x, o.y + bob, r * 2.1)) { dot(g, '#8a5a34', o.x, o.y + bob, r); dot(g, '#f3dcb4', o.x, o.y + bob, r * 0.88); } dot(g, PAINTS[n], o.x, o.y + bob, r * 0.7); g.fillStyle = '#ffffff80'; g.beginPath(); g.ellipse(o.x - r * 0.22, o.y - r * 0.28 + bob, r * 0.2, r * 0.11, -0.5, 0, 7); g.fill(); if (on || aim) { g.lineWidth = 4; g.strokeStyle = '#fff'; g.beginPath(); g.arc(o.x, o.y + bob, r, 0, 7); g.stroke(); } g.globalAlpha = 1; });
+    if (q.brush) { const x = X(q.brush.x), y = Y(q.brush.y), L = Math.max(70, b.w * 0.24); g.save(); g.translate(x, y); g.rotate(0.6); if (!put(g, 'p_brush', -L * 0.14, -L, L * 0.28, L)) { box(g, '#c48a4e', -5, -L, 10, L * 0.66, 5); box(g, '#d5dbe6', -8, -L * 0.42, 16, L * 0.16, 3); } g.fillStyle = PAINTS[q.cols[q.i]] ?? '#fff'; g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-9, -L * 0.27); g.quadraticCurveTo(-13, -8, 0, 4); g.quadraticCurveTo(13, -8, 9, -L * 0.27); g.closePath(); g.fill(); g.stroke(); g.restore(); }
+    if (!q.over) this.text(g, `${tr(A[q.i].name)}${q.choosing ? ' · ' + tr(M.choose) : ''}`, 14, 28, 20, '#8a5a30', 'left');
+    if (q.over && this.kick === 0) this.finish(this.phase === 'guide' ? 3 : q.stars);
+  }
   private get ware(): Ware { return this.job?.clay?.ware ?? 'pot'; }
   /** A painted upright bar around the box a game measures in. */
   private gauge(g: Ctx, id: string, x: number, y: number, w: number, h: number) { return putFrame(g, id, x - 10, y - 12, w + 20, h + 24, 44, 20); }
@@ -378,6 +439,8 @@ export class MiniGame {
     const q = t - OPEN, turn = calm.matches ? 0 : t * 0.35;
     g.save(); g.translate(cx, cy); g.rotate(turn); g.fillStyle = '#ffffff70'; for (let i = 0; i < 12; i++) { g.rotate(Math.PI / 6); g.beginPath(); g.moveTo(0, 0); g.lineTo(-w * 0.08, -w); g.lineTo(w * 0.08, -w); g.fill(); } g.restore();
     const z = k * (1 + Math.exp(-q * 5) * Math.cos(q * 16) * 0.28); g.drawImage(this.item, cx - 260 * z, cy - 220 * z, 520 * z, 440 * z);
+    // what the hand made, seen from close by
+    if (!this.byPet && (this.game instanceof Carve || this.game instanceof Paint)) { const r = Math.min(w * 0.15, h * 0.18) * Math.min(1, q * 4), x = w - r - 16, y = r + 16, s = this.game.mark; g.save(); g.translate(x, y); if (this.game instanceof Carve) { g.scale(r, r); carved(g, s, '#d9c3a0'); } else { box(g, '#c08a52', -r - 5, -r * 0.75 - 5, r * 2 + 10, r * 1.5 + 10, 6); g.translate(-r, -r * 0.75); g.scale(r * 2, r * 1.5); painting(g, s); } g.restore(); }
     if (q < 0.22) { g.globalAlpha = 1 - q / 0.22; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.globalAlpha = 1; }
     const sy = h - 40, r = Math.min(26, h * 0.08);
     for (let i = 0; i < 3; i++) {

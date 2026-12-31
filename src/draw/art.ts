@@ -7,6 +7,7 @@ import type { Look } from './doll';
 import { along, openShape, type Shape } from '../data/clay';
 import { canvas, type Ctx } from './pen';
 import { gloss, type Shine } from './gloss';
+import { carved, painting } from './handwork';
 
 const AT = atlas.at as unknown as Record<string, [string, number, number, number, number]>;
 const FURN_AT = atlas.meta.furn as unknown as Record<string, [number, number, number, number]>;
@@ -58,6 +59,34 @@ export function putRim(g: Ctx, id: FurnId, r: number, stars: number) { const k =
 /** The two and three star versions. They turn the way the plain piece does; `b` is the view from behind. */
 export function putCrafted(g: Ctx, id: FurnId, r: number, stars: number) {
   const back = !!FURN_AT[id + '_r1'], k = `${id}_s${stars}${back && (r === 1 || r === 2) ? 'b' : ''}`, a = FURN_AT[k]; if (!a || !has('f_' + k)) return false; g.save(); if (back ? r > 1 : r % 2) g.scale(-1, 1); put(g, 'f_' + k, ...a); g.restore(); return true;
+}
+
+/** Which picture shows a piece at this turn and with these stars, where it goes and whether it is mirrored. */
+function pose(id: FurnId, r: number, stars: number) { const back = !!FURN_AT[id + '_r1'], b = back && (r === 1 || r === 2), k = stars > 1 && FURN_AT[`${id}_s${stars}`] ? `s${stars}${b ? 'b' : ''}` : b ? 'r1' : 'r0', a = FURN_AT[`${id}_${k}`], m = AT[`f_${id}_${k}`]; return a && m ? { k, a, W: m[3], H: m[4], flip: back ? r > 1 : r % 2 === 1 } : null; }
+/** Where a carving sits, in pixels of each picture: its middle, how wide and high it is, and how much it leans. */
+const CARVED: Partial<Record<FurnId, { c: string; at: Record<string, [x: number, y: number, w: number, h: number, lean?: number]> }>> = {
+  mailbox: { c: '#e8cfa0', at: { r0: [74, 40, 27, 16], r1: [82, 42, 27, 16], s2: [74, 40, 27, 16], s3: [76, 40, 26, 15], s2b: [82, 42, 27, 16], s3b: [86, 44, 26, 15] } },
+  clock: { c: '#e3b56c', at: { r0: [49, 95, 13, 13], s2: [50, 95, 13, 13], s3: [50, 96, 12, 12] } },
+  fountain: { c: '#d8c4ab', at: { r0: [194, 219, 25, 19], s2: [196, 220, 25, 19], s3: [194, 230, 25, 18] } },
+  shelfc: { c: '#d9a263', at: { r0: [126, 121, 19, 20, 0.45], s2: [120, 104, 19, 20, 0.45], s3: [130, 86, 23, 25, 0.45], r1: [155, 205, 27, 30, -0.45], s2b: [155, 205, 27, 30, -0.45], s3b: [152, 212, 27, 30, -0.45] } },
+};
+type Pane = { /** The share of the picture that shows here. */ from: number; to: number; /** Top left, the way to the top right, and the height. */ q: [x: number, y: number, dx: number, dy: number, h: number]; /** What is not covered by the frame. */ cut: number[] };
+const pane = (from: number, to: number, q: Pane['q'], cut?: number[]): Pane => ({ from, to, q, cut: cut ?? [q[0], q[1], q[0] + q[2], q[1] + q[3], q[0] + q[2], q[1] + q[3] + q[4], q[0], q[1] + q[4]] });
+const PAINTED: Partial<Record<FurnId, Record<string, Pane[]>>> = {
+  picture: { r0: [pane(0, 1, [14, 58, 69.5, -38.5, 67])], s2: [pane(0, 1, [14, 60, 69, -40, 65])], s3: [pane(0, 1, [15.7, 61, 65.6, -38.4, 62.5], [19.5, 59, 79.5, 23.7, 81.3, 25, 81.3, 82, 78, 87.5, 19, 121.5, 16, 122, 16, 66])] },
+  screen: {
+    r0: [pane(0, 0.36, [16, 23, 77.5, 46, 215]), pane(0.36, 0.7, [117.5, 77, 80, -5, 212]), pane(0.7, 1, [207, 79, 69.5, 40, 214])],
+    s2: [pane(0, 0.36, [15, 26, 80, 40, 215], [15, 26, 30, 26, 45, 30, 60, 39, 75, 51, 95, 64, 95, 284, 15, 239]), pane(0.36, 0.7, [118.5, 77, 79.5, -4, 212], [118.5, 77, 140, 74, 160, 70, 180, 69, 198, 72, 198, 285, 118.5, 289]), pane(0.7, 1, [207, 80, 70, 40, 212], [207, 80, 225, 88, 245, 102, 260, 112, 277, 120, 277, 331, 207, 292])],
+    s3: [pane(0, 0.36, [15, 32, 98, 53, 200], [15, 78, 57, 41, 72, 45, 88, 55, 103, 72, 113, 88, 113, 281, 15, 230]), pane(0.36, 0.7, [136, 84, 75, 0, 207], [136, 97, 155, 96, 172, 91, 190, 85, 211, 86, 211, 289, 136, 292]), pane(0.7, 1, [219, 86, 58, 36, 204], [219, 86, 236, 97, 252, 118, 266, 140, 277, 158, 277, 326, 219, 290])],
+  },
+};
+/** What the player's own hand left on a carved or painted piece, over the picture of it. The back of a screen stays as it is. */
+export function putMark(g: Ctx, id: FurnId, r: number, stars: number, s: Shape) {
+  const o = pose(id, r, stars); if (!o) return; const { a, W, H, k, flip } = o, C = CARVED[id], c = C?.at[k], P = PAINTED[id]?.[k]; if (!c && !P) return;
+  g.save(); if (flip) g.scale(-1, 1); g.translate(a[0], a[1]); g.scale(a[2] / W, a[3] / H);
+  if (c) { g.transform(c[2], c[2] * (c[4] ?? 0), 0, c[3], c[0], c[1]); carved(g, s, C!.c); }
+  for (const { from, to, q, cut } of P ?? []) { g.save(); g.beginPath(); for (let i = 0; i < cut.length; i += 2) g.lineTo(cut[i], cut[i + 1]); g.closePath(); g.clip(); g.save(); g.transform(q[2] / (to - from), q[3] / (to - from), 0, q[4], q[0], q[1]); g.translate(-from, 0); painting(g, s); g.restore(); g.beginPath(); for (let i = 0; i < cut.length; i += 2) g.lineTo(cut[i], cut[i + 1]); g.closePath(); g.lineWidth = 5; g.strokeStyle = '#5a331830'; g.stroke(); g.restore(); }
+  g.restore();
 }
 
 /** How the painted pot and vase are built, in pixels of their pictures: the middle line for each star, the rows from rim to foot, how wide the painted body is between them, and how far 1 on the potter's wheel reaches. The plant above the pot stays as painted. */

@@ -7,8 +7,9 @@ import { HOUR, isNight, MORNING, SLEEP, WAKE } from '../data/day';
 import type { L } from '../data/lang';
 import { PET_IDS, PETS, type PetId } from '../data/pets';
 import { CRITTER_IDS, isSpot, PLOTS, reach, ROOM, SPOT_IDS, SPOTS, ZONES, type CritterId, type Place, type SpotId, type Zone } from '../data/places';
-import { keepsShape, type Shape } from '../data/clay';
-import { RECIPE, RECIPES, type Kind, type Recipe } from '../data/recipes';
+import type { Shape } from '../data/clay';
+import { okMark } from '../data/hand';
+import { handmade, RECIPE, RECIPES, type Kind, type Recipe } from '../data/recipes';
 import { weatherAt, type Weather } from '../data/weather';
 import { nextLevel, type Stars, type Tier } from './mini';
 import { SCENT } from '../data/skills';
@@ -168,10 +169,12 @@ export class Game {
   firstTime(id: string) { return !this.s.made.includes(id); }
   /** Who does the work when the player would rather not, and how well. */
   helper(kind: Kind): { pet: PetId; stars: Stars } {
-    const by: Record<Kind, PetId> = { sew: 'slime', wood: 'mandro', clay: 'mandro', fire: 'purr' }, p = by[kind], s = this.s;
+    const by: Record<Kind, PetId> = { sew: 'slime', wood: 'mandro', clay: 'mandro', carve: 'mandro', paint: 'loto', fire: 'purr' }, p = by[kind], s = this.s;
     if (this.petHere('loto') && s.pets.loto.evo) return { pet: 'loto', stars: 3 };
     return this.petHere(p) && s.pets[p].evo ? { pet: p, stars: 2 } : { pet: s.pal, stars: 1 };
   }
+  /** Handicraft moves to the workshop when that opens. Until then it is made anywhere, so nobody loses a design. */
+  workshopOnly(r: Recipe) { return handmade(r) && this.zoneOpen('workshop'); }
   // ---- skills: they grow by doing
   lv(k: CraftId) { return lvOf(this.s.xp[k]); }
   /** The skills that are not good enough yet for a design. */
@@ -183,8 +186,8 @@ export class Game {
   /** What the last piece of work or trip taught, for the screen to show. */
   gains: Gain[] = [];
   private learn(ks: CraftId[], n: number) { const shut = !this.zoneOpen('workshop'); this.gains = ks.map((k) => { const was = this.lv(k); this.s.xp[k] += n; const lv = this.lv(k); if (lv > was) this.news.push({ craft: k, lv }); return { k, n, was, lv }; }); if (shut && this.zoneOpen('workshop')) this.news.push({ zone: 'workshop' }); }
-  /** Remembers the best stars. `played` is how the round really went, and sets how hard the next one is; pottery goes by its LV alone. */
-  private scored(r: Recipe, stars: Stars, played = stars) { this.s.stars[r.id] = Math.max(this.s.stars[r.id] ?? 0, stars) as Stars; if (r.kind !== 'clay') this.s.skill[r.kind] = nextLevel(this.s.skill[r.kind], played); }
+  /** Remembers the best stars. `played` is how the round really went, and sets how hard the next one is; pottery, carving and painting go by their LV alone. */
+  private scored(r: Recipe, stars: Stars, played = stars) { this.s.stars[r.id] = Math.max(this.s.stars[r.id] ?? 0, stars) as Stars; if (r.kind in this.s.skill) this.s.skill[r.kind] = nextLevel(this.s.skill[r.kind], played); }
   practise(id: string, stars: Stars) { const r = RECIPE[id]; if (!r || !this.owned(r)) return false; this.gains = []; this.scored(r, Math.max(stars, this.least(r)) as Stars, stars); this.changed(null); return true; }
 
   /** Materials are taken here, at the end, so leaving a mini-game half way costs nothing. Returns how many were made. `stars` is how the round went; a practised hand never ends below `least`. */
@@ -196,7 +199,7 @@ export class Game {
     if (!s.made.includes(id)) s.made.push(id);
     const o = r.out; let n = 1;
     if ('item' in o) { n = o.n * (stars === 3 ? 2 : 1); s.inv[o.item] += n; if (stars > 1) { const f = (s.fine[o.item] ??= [0, 0]); f[stars - 2] += n; } } // three stars: a second helping
-    if ('furn' in o) { s.furn[o.furn] = (s.furn[o.furn] ?? 0) + 1; if (shape && !byPet && keepsShape(o.furn)) s.clay.push({ id: o.furn, s: shape }); }
+    if ('furn' in o) { s.furn[o.furn] = (s.furn[o.furn] ?? 0) + 1; if (shape && !byPet && okMark(o.furn, shape)) s.clay.push({ id: o.furn, s: shape }); }
     if ('piece' in o) { s.pieces.push(o.piece); this.setNews(o.piece); }
     if ('story' in o) { if (o.story === 'bed') s.bed = { dye, fire: false, at: null }; else if (o.story === 'bed_fire') s.bed!.fire = true; else { s.lamp = true; if (!s.night) this.setHour(SLEEP); } }
     if (stars === 2 && !this.at('craftBed', 'craftHood')) s.coins += 5;

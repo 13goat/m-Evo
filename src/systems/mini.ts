@@ -8,7 +8,7 @@ const at = <T>(list: T[], level: number): T => list[Math.min(level, list.length 
 /** Gets harder after a good result and eases off after a rough one, so the pressure stays just above comfortable. */
 export const nextLevel = (level: number, stars: Stars) => Math.max(0, Math.min(MAX_LEVEL, level + (stars === 1 ? -1 : 1)));
 
-const toStars = (score: number): Stars => (score >= 0.82 ? 3 : score >= 0.5 ? 2 : 1);
+export const toStars = (score: number): Stars => (score >= 0.82 ? 3 : score >= 0.5 ? 2 : 1);
 
 // Gaps between stitches in beats: steady first, then syncopated.
 const RHYTHM = [[1], [1, 1, 1, 0.5, 0.5], [1, 0.5, 0.5, 1, 1, 0.5, 0.5, 1], [0.5, 0.5, 1, 0.5, 0.5, 1, 1.5, 0.5]];

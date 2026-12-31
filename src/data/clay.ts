@@ -23,8 +23,6 @@ export const FORMS: Record<Ware, Form[]> = {
 };
 /** What each piece made on the wheel is. */
 export const WARE: Partial<Record<FurnId, Ware>> = { pot: 'pot', vase: 'vase', nestm: 'bowl' };
-/** Pieces that keep the shape they were cut to. Mandro has to fit in its bowl, so that one always looks the same. */
-export const keepsShape = (id: FurnId) => id === 'pot' || id === 'vase';
 
 /** Value between the points of a curve, `t` from 0 to 1, without corners. */
 export function along(l: readonly number[], t: number) { const p = Math.max(0, Math.min(1, t)) * (l.length - 1), i = Math.min(l.length - 2, Math.floor(p)), f = p - i, b = l[i], c = l[i + 1], m = (c - (l[i - 1] ?? b)) / 2, n = ((l[i + 2] ?? c) - b) / 2; return b + f * (m + f * (3 * (c - b) - 2 * m - n + f * (2 * (b - c) + m + n))); }
