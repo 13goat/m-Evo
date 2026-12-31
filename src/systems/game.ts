@@ -1,6 +1,7 @@
 import { BED_DYES, DYES, fullSet, PIECE_IDS, piecePrice, setOf, SLOTS, slotOf, type BedDye, type Dye, type PieceId, type Slot, type Worn } from '../data/costume';
 import { FURN, FURN_IDS, type FurnId } from '../data/furniture';
 import { CROP_IDS, CROPS, ITEM_IDS, ITEMS, RARE_IDS, WATER_CUT, type Bag, type CropId, type ItemId } from '../data/items';
+import { DUST_COINS, DUST_EVERY, DUST_MAX, GATHERS, GATHER_MAX, JOB_IDS, JOBS, type Job } from '../data/jobs';
 import type { L } from '../data/lang';
 import { PET_IDS, PETS, type PetId } from '../data/pets';
 import { CRITTER_IDS, isSpot, PLOTS, reach, ROOM, SPOT_IDS, SPOTS, ZONES, type CritterId, type Place, type SpotId, type Zone } from '../data/places';
@@ -19,6 +20,12 @@ export type Way = { do: 'deliver' } | { do: 'craft'; id: string; item: ItemId } 
 export interface Plot { crop: CropId; /** When it will be ripe, ms. */ ripe: number; start: number; wet: boolean }
 export type Offer = { kind: 'packet'; id: CropId } | { kind: 'furn'; id: FurnId } | { kind: 'piece'; id: PieceId } | { kind: 'item'; id: ItemId; n: number };
 export type News = { zone: Zone } | { spot: SpotId } | { pet: PetId } | { recipe: string } | { plots: number } | { room: number } | { set: string };
+/** One piece of work for a fairy's double. */
+export type Task = { do: 'harvest' | 'water'; i: number } | { do: 'gather'; item: ItemId; n: number } | { do: 'sweep'; id: number };
+/** What a piece of work brought home. */
+export interface Done { item: ItemId | null; n: number; coins: number }
+/** A patch of dust at home. `x` and `y` are shares of the room, 0 to 1. */
+export interface Dust { id: number; x: number; y: number }
 export interface State {
   v: 1; step: Step; picked: boolean[]; bed: { dye: BedDye; fire: boolean; at: [number, number] | null } | null; lamp: boolean; night: boolean;
   inv: Record<ItemId, number>; /** How many of what was cooked or woven are two-star and three-star work. */ fine: Partial<Record<ItemId, [two: number, three: number]>>; coins: number; orders: number;
@@ -28,6 +35,7 @@ export interface State {
   pieces: PieceId[]; worn: Worn; dyes: Partial<Record<PieceId, Dye>>;
   furn: Partial<Record<FurnId, number>>; room: { items: Placed[]; wall: number; floor: number }; cozyPaid: number;
   critters: Partial<Record<CritterId, number>>; missed: number; /** The hardest exploring level open at each spot, and rare things ever found. */ tier: Partial<Record<SpotId, number>>; finds: Partial<Record<ItemId, number>>;
+  /** Fairies that have lent their double, what it does (null = resting) and how often it has helped. */ doubles: Partial<Record<SpotId, { job: Job | null; n: number }>>; dust: { at: number; list: Dust[] };
   shop: { day: number; bought: number[] }; giftAt: number; showAt: number; seed: number;
   clock: number; times: Partial<Record<Step, number>>;
 }
@@ -43,7 +51,7 @@ export const fresh = (seed = Math.floor(Math.random() * 1e9)): State => ({
   pets: Object.fromEntries(PET_IDS.map((p) => [p, { bond: 0, evo: false }])) as State['pets'], pal: 'slime', ask: {},
   plots: Array(12).fill(null), packets: ['carrot', 'cotton'], made: [], stars: {}, skill: { sew: 0, fire: 0, wood: 0 },
   pieces: SLOTS.map((k) => `fox_${k}` as PieceId), worn: Object.fromEntries(SLOTS.map((k) => [k, `fox_${k}`])) as Worn, dyes: {},
-  furn: {}, room: { items: [], wall: 0, floor: 0 }, cozyPaid: 0, critters: {}, missed: 0, tier: {}, finds: {},
+  furn: {}, room: { items: [], wall: 0, floor: 0 }, cozyPaid: 0, critters: {}, missed: 0, tier: {}, finds: {}, doubles: {}, dust: { at: 0, list: [] },
   shop: { day: 0, bought: [] }, giftAt: 0, showAt: 0, seed, clock: 0, times: {},
 });
 
@@ -323,6 +331,47 @@ export class Game {
   double(loot: Bag) { this.add(loot); this.changed(null); }
   befriend(c: CritterId) { const first = !this.s.critters[c]; this.s.critters[c] = (this.s.critters[c] ?? 0) + 1; const coins = first ? 25 : 5; this.s.coins += coins; this.changed(null); return { first, coins }; }
 
+  // ---- friendship with the fairies
+  /** How close a fairy is to being impressed: every monster of its place met, and its game won with three stars on normal and on hard. Worked out from what was already done, so nothing is ever lost. */
+  friendship(k: SpotId) {
+    const all = [...SPOTS[k].critters, ...SPOTS[k].rare.map(([, c]) => c)], met = all.filter((c) => this.s.critters[c]).length, levels = this.tierOf(k);
+    return { met, all: all.length, levels, have: met + levels, need: all.length + 2 };
+  }
+  impressed(k: SpotId) { const f = this.friendship(k); return f.have >= f.need; }
+  /** An impressed fairy lends its double, once and for good. It starts on work nobody does yet. */
+  lend(k: SpotId): Job | null { if (!this.free || !this.spotOpen(k) || !this.impressed(k) || this.s.doubles[k]) return null; const job = JOB_IDS.find((j) => !this.doublesOn(j).length) ?? 'farm'; this.s.doubles[k] = { job, n: 0 }; this.changed(null); return job; }
+  doublesOn(job: Job) { return SPOT_IDS.filter((k) => this.s.doubles[k]?.job === job); }
+  setJob(k: SpotId, job: Job | null) { const d = this.s.doubles[k]; if (!d || d.job === job) return false; d.job = job; this.rest.delete(k); this.changed(null); return true; }
+  /** When each double is ready for its next piece of work. Not saved: doubles only work while the game is open. */
+  private rest = new Map<SpotId, number>();
+  /** Rested, and not told to rest? The first piece of work comes after a full pause. */
+  due(k: SpotId) { const d = this.s.doubles[k]; if (!d?.job) return false; const at = this.rest.get(k); if (at === undefined) { this.rest.set(k, this.now() + JOBS[d.job].every); return false; } return this.now() >= at; }
+  /** What there is to do for a job right now. `taken` leaves out what another double is already on its way to. */
+  task(job: Job, taken: (t: Task) => boolean = () => false): Task | null {
+    const s = this.s, first = (l: Task[]) => l.find((t) => !taken(t)) ?? null, plots = s.plots.slice(0, this.plotCount).map((p, i) => ({ p, i }));
+    if (job === 'farm') return first([...plots.filter(({ i }) => this.ripe(i)).map(({ i }): Task => ({ do: 'harvest', i })), ...plots.filter(({ p }) => p && !p.wet && this.now() < p.ripe).map(({ i }): Task => ({ do: 'water', i }))]);
+    if (job === 'gather') return first(GATHERS.filter(([i]) => s.inv[i] < GATHER_MAX).sort(([a], [b]) => s.inv[a] - s.inv[b]).map(([item, n]): Task => ({ do: 'gather', item, n })));
+    return first(s.dust.list.map((d): Task => ({ do: 'sweep', id: d.id })));
+  }
+  /** A double does one piece of work. Null when it is no longer there to do. */
+  work(k: SpotId, t: Task): Done | null {
+    const d = this.s.doubles[k]; if (!d?.job) return null; let done: Done | null = null;
+    if (t.do === 'harvest') { const h = this.harvest(t.i); done = h && { ...h, coins: 0 }; } else if (t.do === 'water') done = this.water(t.i) ? { item: null, n: 0, coins: 0 } : null;
+    else if (t.do === 'gather') { if (this.s.inv[t.item] < GATHER_MAX) { this.s.inv[t.item] += t.n; done = { item: t.item, n: t.n, coins: 0 }; } } else if (t.do === 'sweep') done = this.sweep(t.id);
+    if (!done) return null; d.n++; this.rest.set(k, this.now() + JOBS[d.job].every); this.changed(null); return done;
+  }
+  /** Lets dust settle at home. After a long time away there is only a little. */
+  settle() {
+    if (!this.zoneOpen('home')) return false; const q = this.s.dust, now = this.now(); if (!q.at || q.at > now + DUST_EVERY) { q.at = now + DUST_EVERY; return false; }
+    if (now < q.at) return false; const n = Math.min(3, 1 + Math.floor((now - q.at) / DUST_EVERY)), was = q.list.length; q.at = now + DUST_EVERY;
+    for (let i = 0; i < n && q.list.length < DUST_MAX; i++) { const r = this.roll(); q.list.push({ id: Math.max(0, ...q.list.map((d) => d.id)) + 1, x: 0.08 + r() * 0.84, y: 0.08 + r() * 0.84 }); }
+    if (q.list.length === was) return false; this.changed(null); return true;
+  }
+  sweep(id: number): Done | null {
+    const i = this.s.dust.list.findIndex((d) => d.id === id); if (i < 0) return null; const r = this.roll(), item = r() < 0.25 ? pick(['cotton', 'feather', 'fiber', 'wood', 'petal'] as ItemId[], r) : null;
+    this.s.dust.list.splice(i, 1); this.s.coins += DUST_COINS; if (item) this.s.inv[item]++; this.changed(null); return { item, n: item ? 1 : 0, coins: DUST_COINS };
+  }
+
   // ---- the optional gift box (a reward ad, mocked for now)
   get giftReady() { return this.free && this.now() >= this.s.giftAt; }
   openGift(): { coins: number; bag: Bag } | null {
@@ -334,7 +383,7 @@ export class Game {
   /** How much of everything has been found, for the book. */
   progress() {
     const s = this.s, n = (k: string, have: number, all: number) => ({ k, have, all });
-    return [n('pets', PET_IDS.filter((p) => s.pets[p].evo).length, PET_IDS.length), n('pieces', s.pieces.length, PIECE_IDS.length), n('critters', CRITTER_IDS.filter((c) => s.critters[c]).length, CRITTER_IDS.length), n('finds', RARE_IDS.filter((i) => s.finds[i]).length, RARE_IDS.length),
+    return [n('pets', PET_IDS.filter((p) => s.pets[p].evo).length, PET_IDS.length), n('pieces', s.pieces.length, PIECE_IDS.length), n('critters', CRITTER_IDS.filter((c) => s.critters[c]).length, CRITTER_IDS.length), n('finds', RARE_IDS.filter((i) => s.finds[i]).length, RARE_IDS.length), n('fairies', SPOT_IDS.filter((k) => s.doubles[k]).length, SPOT_IDS.length),
       n('furn', FURN_IDS.filter((f) => s.furn[f]).length, FURN_IDS.length), n('stars', Object.values(s.stars).reduce((a, b) => a + b, 0), RECIPES.length * 3)];
   }
 }

@@ -2,13 +2,13 @@
 import { oldFile, drawIcon } from '../draw/icons';
 import { drawCritter } from '../draw/critter';
 import { drawDoll, FH, FW, FY, type Look } from '../draw/doll';
-import { bedArt, BED_ART, has, PET_SHEET, putMid, putPiece, sheet } from '../draw/art';
+import { bedArt, BED_ART, FAIRY_CELL, has, PET_SHEET, putMid, putPiece, sheet } from '../draw/art';
 import { box, canvas, dot, line, oval, poly, type Ctx } from '../draw/pen';
 import { glint, type Shine } from '../draw/gloss';
 import { drawMade } from '../draw/adorn';
 import type { FurnId } from '../data/furniture';
 import { DYES, SETS, setOf, slotOf, type Dye, type PieceId, type Slot } from '../data/costume';
-import type { CritterId } from '../data/places';
+import { FAIRIES, type CritterId, type SpotId } from '../data/places';
 import type { PetId } from '../data/pets';
 
 const cache = new Map<string, string>();
@@ -20,6 +20,8 @@ export const cutUrl = (id: string, s = 96) => (has(id) ? made('x' + id, s, s, (g
 export const bedUrl = (d: Dye, fire: boolean) => { const b = bedArt(d, 'back'), f = bedArt(d, 'fire_front'); return b && f ? made(`bed${d}${fire}`, 200, 137, (g) => { g.imageSmoothingQuality = 'high'; g.drawImage(b, 0, 0, 200, (200 * BED_ART.h) / BED_ART.w); if (fire) g.drawImage(f, 0, 0, 200, 137); }) : `./art/bed_${d}_${fire ? 'fire_' : ''}front.webp`; };
 export const critterUrl = (id: CritterId) => made('c' + id, 144, 144, (g) => drawCritter(g, id, 144, true));
 export const petUrl = (p: PetId, evo: boolean, face = false) => (sheet(`pet_${p}`) ? made(`pet${p}${evo}${face}`, 200, 200, (g) => { const k = `pet_${p}${evo ? '_evo' : ''}`, [w, h] = PET_SHEET[k], q = 196 / (face ? h : Math.max(w, h)); g.drawImage(sheet(k)!, w * 3, 0, w, h, 100 - (w * q) / 2, 198 - h * q, w * q, h * q); }) : p === 'slime' ? `./art/slime${evo ? 2 : 1}_happy.webp` : `./art/m_${{ mandro: 'mandro', purr: 'purrpost', loto: 'lotopus' }[p]}.webp`);
+/** A fairy with its wings up. Its double is paler. */
+export const fairyUrl = (k: SpotId, double = false) => made(`fairy${k}${double}`, 200, 200, (g) => { const m = sheet('fairies'); if (!m) { drawIcon(g, FAIRIES[k].icon, 200); return; } g.globalAlpha = double ? 0.72 : 1; g.drawImage(m, 0, FAIRIES[k].row * FAIRY_CELL.h, FAIRY_CELL.w, FAIRY_CELL.h, 0, 0, 200, 200); });
 /** Which part of the character frame shows each slot. */
 const CROP: Record<Slot, [x: number, y: number, s: number]> = { hat: [35, 0, 185], body: [55, 165, 130], hands: [55, 165, 130], legs: [70, 225, 100], feet: [70, 235, 95], wings: [0, 90, 215], tail: [0, 150, 180] };
 /** Three-star work also carries a small glint, so it can be told apart in a list. */

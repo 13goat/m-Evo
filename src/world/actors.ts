@@ -156,6 +156,29 @@ export class Fairy {
 }
 /** How tall every fairy stands in the world. The size in `FAIRIES` is larger where wide wings make the drawing low. */
 const TALL = 86;
+/** What a fairy lends: the same spirit, smaller and see-through, that flies to its work. It has no balloon and casts no shadow on what it tends. */
+export class Double {
+  private sprite: Img; private halo: Img; private flame: Img; private trail: Phaser.GameObjects.Particles.ParticleEmitter; private tip = new Phaser.Math.Vector2(); private t = Math.random() * 6; private wait = 1 + Math.random() * 2; private goal: { x: number; y: number; then?: () => void } | null = null; private readonly row: number; private readonly art: boolean; private spin = 0;
+  constructor(scene: Scene, readonly id: SpotId, public x: number, public y: number, private roam: () => [number, number]) {
+    const [deep, pale] = AURA[id], fx = scene.textures.exists('fairy_fx'); flameTexture(scene); this.row = FAIRIES[id].row; this.art = scene.textures.exists('fairies');
+    this.halo = scene.add.image(x, y, 'p_glow').setTint(deep).setBlendMode('ADD').setAlpha(0.3).setScale(1.5); this.flame = scene.add.image(x, y, 'aura').setOrigin(0.5, 0.68).setTint(pale).setAlpha(0.4);
+    this.sprite = scene.add.image(x, y, this.art ? 'fairies' : 'p_glow', this.art ? this.row * 3 : undefined).setAlpha(0.82).setScale(this.art ? (FAIRIES[id].h * 0.68) / FAIRY_CELL.tall : 0.5);
+    this.trail = scene.add.particles(0, 0, fx ? 'fairy_fx' : 'p_star', { ...(fx ? { frame: FAIRIES[id].fx } : { tint: deep }), lifespan: { min: 700, max: 1200 }, frequency: 170, speedX: { min: -12, max: 12 }, speedY: { min: 8, max: 24 }, scale: { start: 0.22, end: 0.04 }, alpha: { start: 0.9, end: 0 }, rotate: { min: 0, max: 360 } }).startFollow(this.tip);
+  }
+  /** On its way to a piece of work? */ get busy() { return !!this.goal?.then; }
+  hit(x: number, y: number) { return Math.abs(x - this.x) < 34 && Math.abs(y - (this.y - 62)) < 40; }
+  goTo(x: number, y: number, then?: () => void) { this.goal = { x, y, then }; }
+  twirl() { this.spin = 1; }
+  update(dt: number) {
+    this.t += dt; this.spin = Math.max(0, this.spin - dt * 1.8); const g = this.goal, t = this.t;
+    if (g) { const d = Math.hypot(g.x - this.x, g.y - this.y), m = Math.min(d, (g.then ? 230 : 70) * dt); if (d > 1) { this.x += ((g.x - this.x) / d) * m; this.y += ((g.y - this.y) / d) * m; if (Math.abs(g.x - this.x) > 4) this.sprite.setFlipX(g.x < this.x); } if (d <= 2) { this.goal = null; this.wait = 1.5 + Math.random() * 3; g.then?.(); } }
+    else if ((this.wait -= dt) <= 0) this.goTo(...this.roam());
+    const up = this.y - 62 + Math.sin(t * 2) * 5, d = this.y + 1; if (this.art) this.sprite.setFrame(this.row * 3 + (t % 4.3 < 0.17 ? 2 : Math.floor(t * 5) % 2));
+    this.sprite.setPosition(this.x, up).setDepth(d).setAngle(this.spin * 360); this.halo.setPosition(this.x, up).setDepth(d - 0.6); this.flame.setPosition(this.x, up + 8).setDepth(d - 0.5).setScale(0.8 + Math.sin(t * 6) * 0.03, 0.78 + Math.sin(t * 7.3) * 0.05);
+    this.tip.set(this.x + Phaser.Math.Between(-16, 16), up + Phaser.Math.Between(4, 20)); this.trail.setDepth(d - 0.2);
+  }
+  destroy() { for (const o of [this.sprite, this.halo, this.flame, this.trail]) o.destroy(); }
+}
 /** Flame colours of each fairy: the outer flame and its bright middle. */
 const AURA: Record<SpotId, [number, number]> = { meadow: [0xff6fae, 0xfff0d8], river: [0x22a6f5, 0xd8fbff], cave: [0xff8a1e, 0xffe6a0], hill: [0x7c5cff, 0xf0e6ff], forest: [0x58c832, 0xf2ffc8] };
 /** A soft round flame that narrows upwards, white so that it can take any colour. */

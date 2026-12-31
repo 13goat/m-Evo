@@ -3,6 +3,7 @@ import { FLOORS, FURN, FURN_IDS, WALLS, type FurnId } from '../data/furniture';
 import { CROPS, ITEM_IDS, ITEMS, RARE_IDS, type Bag, type CropId, type ItemId } from '../data/items';
 import { getLang, setLang, t as tr, type L } from '../data/lang';
 import { PET_IDS, PETS, type PetId } from '../data/pets';
+import { JOB_IDS, JOBS, type Job } from '../data/jobs';
 import { hms } from '../data/time';
 import { WEATHER, weatherLeft, type Weather } from '../data/weather';
 import { CRITTERS, FAIRIES, habitat, SPOT_IDS, SPOTS, ZONES, type CritterId, type SpotId, type Zone } from '../data/places';
@@ -19,7 +20,7 @@ import { EMOJI, ZOOM, type World } from '../world/World';
 import { EMOTE } from '../world/actors';
 import { has, PET_SHEET, sheet } from '../draw/art';
 import { MiniGame, TIER } from './minigame';
-import { bedUrl, critterUrl, cutUrl, dollInto, furnInto, furnUrl, iconUrl, mapUrl, petUrl, pieceUrl } from './art';
+import { bedUrl, critterUrl, cutUrl, dollInto, fairyUrl, furnInto, furnUrl, iconUrl, mapUrl, petUrl, pieceUrl } from './art';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 type Kid = Node | string | null | false | undefined;
@@ -55,7 +56,7 @@ export class Hud {
   world!: World; speaker: PetId | null = null; platform: Platform = mock((why) => this.showAd(why));
   private muted = pref('mute') === '1'; private mini = new MiniGame((k) => this.img(k)); private page: (() => Kid[]) | null = null; private title: L = T.bag;
   private back: HTMLElement | null = null; private lineTimer = 0; private toastTimer = 0; private bannerTimer = 0;
-  private pick = 'bed'; private tab: Tab = 'story'; private dye: BedDye = 'rose'; private slot: Slot | 'sets' = 'hat'; private bookTab: 'critters' | 'progress' | 'furn' | 'finds' = 'progress'; private seen: CritterId | PetId | FurnId | ItemId | null = null; private tier: Partial<Record<SpotId, Tier>> = {}; private dim: FurnId | null = null; private trackItem: ItemId | null = null; /** The pet whose order the guide is following. */ track: PetId | null = null; private onClose: (() => void) | null = null;
+  private pick = 'bed'; private tab: Tab = 'story'; private dye: BedDye = 'rose'; private slot: Slot | 'sets' = 'hat'; private bookTab: 'critters' | 'progress' | 'furn' | 'finds' | 'fairies' = 'progress'; private seen: CritterId | PetId | FurnId | ItemId | null = null; private tier: Partial<Record<SpotId, Tier>> = {}; private dim: FurnId | null = null; private trackItem: ItemId | null = null; /** The pet whose order the guide is following. */ track: PetId | null = null; private onClose: (() => void) | null = null;
 
   constructor(private g: Game) {
     setLang(pref('lang') === 'en' ? 'en' : 'th'); setMuted(this.muted);
@@ -174,9 +175,9 @@ export class Hud {
   /** How many of a stack are two-star and three-star work. */
   private fineRow(i: ItemId): Kid { const f = this.s.fine[i]; return f ? h('span', 'fine', ...([[2, f[0]], [3, f[1]]] as const).filter(([, n]) => n).map(([k, n]) => h('span', '', starRow(k), `×${n}`))) : null; }
   openBook() {
-    if (this.blocked()) return; const NAME: Record<string, L> = { pets: ['Pet ที่วิวัฒนาการ', 'Pets evolved'], pieces: ['ชิ้นส่วนชุด', 'Costume pieces'], critters: ['Monster ที่เจอแล้ว', 'Monsters met'], furn: ['เฟอร์นิเจอร์', 'Furniture'], stars: ['ดาวฝีมือ', 'Craft stars'], finds: ['ของหายาก', 'Rare finds'] };
-    this.seen = null; this.open(T.book, () => [this.tabs([['progress', ['ภาพรวม', 'Overview']], ['critters', ['Monster', 'Monsters']], ['furn', ['ของแต่งบ้าน', 'Furniture']], ['finds', ['ของหายาก', 'Rare finds']]], this.bookTab, (k) => { this.bookTab = k; this.seen = null; }),
-      this.bookTab === 'critters' ? this.monsterPage() : this.bookTab === 'furn' ? this.furnPage() : this.bookTab === 'finds' ? this.findsPage()
+    if (this.blocked()) return; const NAME: Record<string, L> = { pets: ['Pet ที่วิวัฒนาการ', 'Pets evolved'], pieces: ['ชิ้นส่วนชุด', 'Costume pieces'], critters: ['Monster ที่เจอแล้ว', 'Monsters met'], furn: ['เฟอร์นิเจอร์', 'Furniture'], stars: ['ดาวฝีมือ', 'Craft stars'], finds: ['ของหายาก', 'Rare finds'], fairies: ['ร่างแยกของภูติ', 'Fairy doubles'] };
+    this.seen = null; this.open(T.book, () => [this.tabs([['progress', ['ภาพรวม', 'Overview']], ['critters', ['Monster', 'Monsters']], ['furn', ['ของแต่งบ้าน', 'Furniture']], ['finds', ['ของหายาก', 'Rare finds']], ['fairies', ['ภูติ', 'Fairies']]], this.bookTab, (k) => { this.bookTab = k; this.seen = null; }),
+      this.bookTab === 'critters' ? this.monsterPage() : this.bookTab === 'furn' ? this.furnPage() : this.bookTab === 'finds' ? this.findsPage() : this.bookTab === 'fairies' ? this.fairyPage()
         : h('div', 'bars', ...this.g.progress().map(({ k, have, all }) => { const f = h('i'); f.style.width = (have / all) * 100 + '%'; return h('div', '', h('span', '', tr(NAME[k])), h('div', 'meter', f), h('b', '', `${have}/${all}`)); }), h('p', 'hint', tr([`ส่งออเดอร์แล้ว ${this.s.orders} ครั้ง`, `${this.s.orders} orders delivered`])))], 'wide');
   }
   /** Every monster. The ones not met yet are black shapes; tapping one tells where and when to look. */
@@ -194,6 +195,31 @@ export class Hud {
     return h('div', '', x && k ? h('div', 'about', pic(iconUrl(x), known ? '' : 'black'), h('div', '', h('b', '', known ? tr(ITEMS[x].name) : '???'), h('p', '', `${this.g.spotOpen(k) ? tr(SPOTS[k].name) : '???'} · ${tr(M_LEVEL)}${tr(TIER[SPOTS[k].finds.indexOf(x) === 1 ? 2 : 1])}${known ? tr([` · เคยได้ ${s.finds[x]} ชิ้น`, ` · found ${s.finds[x]}`]) : ''}`))) : h('p', 'hint', tr(['ได้จากมินิเกมสำรวจระดับยากและยากมาก ยิ่งยากยิ่งหายาก', 'From the hard and expert exploring games. The harder, the rarer'])),
       h('div', 'grid', ...SPOT_IDS.flatMap((q) => SPOTS[q].finds).map((i) => btn('tile' + (x === i ? ' on' : '') + (s.finds[i] ? '' : ' shade'), [icon(i, ''), h('small', '', s.finds[i] ? tr(ITEMS[i].name) : '???'), s.inv[i] ? h('em', '', String(s.inv[i])) : null], () => { this.seen = i; this.drawSheet(); }))));
   }
+  /** Every fairy: how close it is to being impressed, or what its double is doing. */
+  private fairyPage() {
+    return h('div', '', h('p', 'hint next', tr(['ทำให้ภูติประทับใจ แล้วเขาจะให้ยืมร่างแยกมาช่วยงาน ร่างแยกทำงานตอนเปิดเกมอยู่', 'Impress a fairy and it lends you its double. Doubles work while the game is open'])),
+      ...SPOT_IDS.map((k) => { const open = this.g.spotOpen(k), lent = !!this.s.doubles[k]; return h('article', 'pet fairy', pic(fairyUrl(k), 'face' + (open ? '' : ' black')), h('div', '', h('h3', '', open ? tr(FAIRIES[k].name) : '???'), ...(lent ? this.jobs(k) : open ? this.friendRow(k) : [h('p', '', tr([`อีก ${SPOTS[k].at - this.s.orders} ออเดอร์จะได้พบกัน`, `${SPOTS[k].at - this.s.orders} more orders until you meet`]))]))); }));
+  }
+  /** What a fairy still waits for, as hearts and a list. */
+  private friendRow(k: SpotId): Kid[] {
+    const f = this.g.friendship(k), row = h('div', 'hearts', ...Array.from({ length: f.need }, (_, i) => h('i', i < f.have ? 'on' : ''))); row.role = 'img'; row.ariaLabel = `${tr(['ความประทับใจ', 'Friendship'])} ${f.have}/${f.need}`;
+    const line = (done: boolean, l: L) => h('div', done ? 'ok' : '', done ? icon('check') : null, tr(l));
+    return [row, h('div', 'need', line(f.met >= f.all, [`เจอ Monster ที่นี่ ${f.met}/${f.all} ตัว`, `Monsters met here ${f.met}/${f.all}`]), line(f.levels > 0, ['3 ดาวระดับปกติ', 'Three stars on Normal']), line(f.levels > 1, ['3 ดาวระดับยาก', 'Three stars on Hard']))];
+  }
+  /** What the double of a fairy does, with the other jobs to choose from. */
+  private jobs(k: SpotId): Kid[] {
+    const d = this.s.doubles[k]!, tile = (j: Job | null, ic: Kid, l: L) => { const b = btn('tile' + (d.job === j ? ' on' : ''), [ic, h('small', '', tr(l))], () => this.g.setJob(k, j)); b.ariaPressed = String(d.job === j); return b; };
+    return [h('div', 'levels jobs', ...JOB_IDS.map((j) => tile(j, icon(JOBS[j].icon), JOBS[j].name)), tile(null, has('fx_z') ? pic(cutUrl('fx_z'), 'ic') : icon('moon'), ['พัก', 'Rest'])), h('p', 'hint', (d.job ? tr(JOBS[d.job].about) : tr(['กำลังพักอยู่', 'Taking a rest'])) + (d.n ? tr([` · ช่วยไปแล้ว ${d.n} ครั้ง`, ` · helped ${d.n} times`]) : ''))];
+  }
+  /** Tapping a double at work. */
+  openDouble(k: SpotId) { if (this.blocked()) return; this.open(['ร่างแยก' + FAIRIES[k].name[0], `${FAIRIES[k].name[1]}'s double`], () => [h('div', 'center', pic(fairyUrl(k, true), 'big'), ...this.jobs(k), btn('go', tr(T.nice), () => this.close()))]); }
+  /** The moment an impressed fairy shares its double. */
+  private borrow(k: SpotId) {
+    this.close(); if (this.modal || !this.g.lend(k)) return;
+    this.world.splitScene(k, () => { sfx.reveal(); this.open(['ได้ร่างแยกมาช่วยงาน!', 'A double to help you!'], () => [h('div', 'center', pic(fairyUrl(k, true), 'big'), h('p', '', tr([`${FAIRIES[k].name[0]}ประทับใจคุณมาก เลือกงานให้ร่างแยกได้เลย เปลี่ยนทีหลังได้ในสมุดสะสม`, `The ${FAIRIES[k].name[1]} is so fond of you. Choose a job for its double. You can change it later in the collection`])), ...this.jobs(k), btn('go', tr(T.nice), () => this.close()))]); });
+  }
+  /** Shown after a trip once the fairy has something to give. */
+  private thanks(k: SpotId): Kid { return this.g.impressed(k) && !this.s.doubles[k] ? h('div', 'about', pic(fairyUrl(k)), h('div', '', h('b', '', tr([`${FAIRIES[k].name[0]}ประทับใจแล้ว!`, `The ${FAIRIES[k].name[1]} is impressed!`])), btn('go small', tr(['ไปรับร่างแยก', 'Meet its double']), () => this.borrow(k)))) : null; }
   /** Furniture the player may see in full: its recipe is known, or one is already owned. */
   private seenFurn(f: FurnId) { return this.g.known(RECIPE['f_' + f]) || !!this.s.furn[f]; }
   /** What a locked piece tells: its shape and what it is made from. No name, no amounts, no way to get it. */
@@ -366,7 +392,7 @@ export class Hud {
   }
   /** After a trip: stay with the fairy if Naru is standing there. */
   private leaveSpot(k: SpotId) { this.close(); if (!this.modal && this.world.zone !== k) this.openMap(); }
-  openSpot(k: SpotId) { if (this.blocked()) return; const S = SPOTS[k]; this.open(FAIRIES[k].name, () => [h('div', 'center', h('p', '', tr(S.about)), ...this.levels(k), h('div', 'need', ...S.loot.map(([i]) => h('div', '', icon(i), tr(ITEMS[i].name)))), h('div', 'grid', ...[...S.critters.map((c) => [null, c] as [Weather | null, CritterId]), ...S.rare].map(([w, c]) => h('div', 'tile' + (this.s.critters[c] ? '' : ' shade') + (w && w === this.g.weather ? ' can' : ''), pic(critterUrl(c)), h('small', '', this.s.critters[c] ? tr(CRITTERS[c]) : '???'), w ? icon('w_' + w, 'tag') : null))), h('p', 'hint', tr([`ตอนนี้: ${tr(WEATHER[this.g.weather])} ตัวที่มีไอคอนอากาศจะออกมาเฉพาะอากาศนั้น`, `Now: ${tr(WEATHER[this.g.weather])}. Those with a weather icon only come out in that weather`])), h('div', 'row', btn('go', tr(['เล่นมินิเกม', 'Play']), () => this.trip(k)), btn('alt', tr(T.back), () => this.leaveSpot(k))))]); }
+  openSpot(k: SpotId) { if (this.blocked()) return; const S = SPOTS[k]; this.open(FAIRIES[k].name, () => [h('div', 'center', this.thanks(k), ...(this.s.doubles[k] ? [h('p', 'perk on', tr(['สนิทกันแล้ว ร่างแยกกำลังช่วยงานคุณ', 'You are friends. Its double is helping you']))] : this.g.impressed(k) ? [] : this.friendRow(k)), h('p', '', tr(S.about)), ...this.levels(k), h('div', 'need', ...S.loot.map(([i]) => h('div', '', icon(i), tr(ITEMS[i].name)))), h('div', 'grid', ...[...S.critters.map((c) => [null, c] as [Weather | null, CritterId]), ...S.rare].map(([w, c]) => h('div', 'tile' + (this.s.critters[c] ? '' : ' shade') + (w && w === this.g.weather ? ' can' : ''), pic(critterUrl(c)), h('small', '', this.s.critters[c] ? tr(CRITTERS[c]) : '???'), w ? icon('w_' + w, 'tag') : null))), h('p', 'hint', tr([`ตอนนี้: ${tr(WEATHER[this.g.weather])} ตัวที่มีไอคอนอากาศจะออกมาเฉพาะอากาศนั้น`, `Now: ${tr(WEATHER[this.g.weather])}. Those with a weather icon only come out in that weather`])), h('div', 'row', btn('go', tr(['เล่นมินิเกม', 'Play']), () => this.trip(k)), btn('alt', tr(T.back), () => this.leaveSpot(k))))]); }
   private level(k: SpotId): Tier { return Math.min(this.tier[k] ?? 0, this.g.tierOf(k)) as Tier; }
   /** The three levels of a mini-game, and what the chosen one is like. */
   private levels(k: SpotId): Kid[] {
@@ -378,11 +404,11 @@ export class Hud {
   private miniOff() { this.mini.stop(); $('mini').hidden = true; this.unfocus(); }
   private trip(k: SpotId) { const sky = this.g.weather, lv = this.level(k); this.miniOn(); this.mini.explore(k, lv, tr(T.take), (st) => { this.miniOff(); const r = this.g.explore(k, st, sky, lv); if (r) this.tripEnd(k, r.loot, r.critter, r.find, r.opened); }); $('mView').focus({ preventScroll: true }); }
   private tripEnd(k: SpotId, loot: Bag, c: CritterId | null, find: ItemId | null, opened: Tier | null) {
-    let doubled = false; sfx.pick(); this.open(SPOTS[k].name, () => [h('div', 'center', h('p', '', tr(['ได้ของกลับมา', 'You brought home'])), need(doubled ? (Object.fromEntries(Object.entries(loot).map(([i, n]) => [i, n! * 2])) as Bag) : loot), find ? h('div', 'about', icon(find, ''), h('div', '', h('b', '', tr(['ของหายาก! ', 'Rare find! ']) + tr(ITEMS[find].name)), h('p', '', tr(['ให้ Pet เป็นของขวัญ หรือขายที่ตลาดก็ได้', 'Give it to a pet, or sell it at the market'])))) : null, opened ? h('p', 'perk on', tr([`เปิดระดับ${tr(TIER[opened])}แล้ว!`, `${tr(TIER[opened])} is now open!`])) : null, c ? h('div', 'rustle', pic(critterUrl(c), this.s.critters[c] ? 'big' : 'big dark'), h('p', '', tr(T.rustle))) : null,
+    let doubled = false; sfx.pick(); this.open(SPOTS[k].name, () => [h('div', 'center', this.thanks(k), h('p', '', tr(['ได้ของกลับมา', 'You brought home'])), need(doubled ? (Object.fromEntries(Object.entries(loot).map(([i, n]) => [i, n! * 2])) as Bag) : loot), find ? h('div', 'about', icon(find, ''), h('div', '', h('b', '', tr(['ของหายาก! ', 'Rare find! ']) + tr(ITEMS[find].name)), h('p', '', tr(['ให้ Pet เป็นของขวัญ หรือขายที่ตลาดก็ได้', 'Give it to a pet, or sell it at the market'])))) : null, opened ? h('p', 'perk on', tr([`เปิดระดับ${tr(TIER[opened])}แล้ว!`, `${tr(TIER[opened])} is now open!`])) : null, c ? h('div', 'rustle', pic(critterUrl(c), this.s.critters[c] ? 'big' : 'big dark'), h('p', '', tr(T.rustle))) : null,
       h('div', 'row', c ? btn('go', tr(T.meet), () => this.critter(k, c)) : btn('go', tr(['เล่นอีกครั้ง', 'Play again']), () => this.trip(k)), opened ? btn('alt', tr([`ลองระดับ${tr(TIER[opened])}`, `Try ${tr(TIER[opened])}`]), () => { this.tier[k] = opened; this.trip(k); }) : null, doubled ? null : btn('alt ad', tr(T.double), async () => { if (await this.platform.rewardedAd(tr(T.double))) { doubled = true; this.g.double(loot); sfx.coin(); } }), btn('alt', tr(c ? T.letgo : T.back), () => this.leaveSpot(k))))]);
   }
   private critter(k: SpotId, c: CritterId) {
-    this.miniOn(); this.mini.endLine = ''; this.mini.meet(c, k, this.s.critters[c] ? tr(CRITTERS[c]) : '???', tr(T.nice), (caught) => { this.miniOff(); if (!caught) { this.leaveSpot(k); return; } const r = this.g.befriend(c); sfx.love(); this.open(CRITTERS[c], () => [h('div', 'center', pic(critterUrl(c), 'big'), h('p', '', tr(r.first ? ['เพื่อนใหม่! ไปเจอกันได้ที่คอกในฟาร์ม', 'A new friend! Meet it in the pen on your farm'] : ['ดีใจที่ได้เจอกันอีก', 'Good to see you again'])), h('div', 'pay', icon('coin'), `+${r.coins}`), h('div', 'row', btn('go', tr(['เล่นมินิเกม', 'Play']), () => this.trip(k)), btn('alt', tr(T.back), () => this.leaveSpot(k))))]); });
+    this.miniOn(); this.mini.endLine = ''; this.mini.meet(c, k, this.s.critters[c] ? tr(CRITTERS[c]) : '???', tr(T.nice), (caught) => { this.miniOff(); if (!caught) { this.leaveSpot(k); return; } const r = this.g.befriend(c); sfx.love(); this.open(CRITTERS[c], () => [h('div', 'center', this.thanks(k), pic(critterUrl(c), 'big'), h('p', '', tr(r.first ? ['เพื่อนใหม่! ไปเจอกันได้ที่คอกในฟาร์ม', 'A new friend! Meet it in the pen on your farm'] : ['ดีใจที่ได้เจอกันอีก', 'Good to see you again'])), h('div', 'pay', icon('coin'), `+${r.coins}`), h('div', 'row', btn('go', tr(['เล่นมินิเกม', 'Play']), () => this.trip(k)), btn('alt', tr(T.back), () => this.leaveSpot(k))))]); });
     this.mini.endLine = tr(['ได้เจอกันแล้ว', 'You met']); $('mView').focus({ preventScroll: true });
   }
 
