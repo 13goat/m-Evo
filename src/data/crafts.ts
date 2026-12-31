@@ -6,12 +6,12 @@ import type { Recipe } from './recipes';
 export type CraftId = 'wood' | 'carve' | 'paint' | 'clay' | 'sew' | 'cook';
 export interface Craft { name: L; /** Things it is about. */ about: L; /** The exploring place that also trains it. */ spot?: SpotId; icon: string }
 export const CRAFTS: Record<CraftId, Craft> = {
-  wood: { name: ['งานไม้', 'Woodwork'], about: ['เก้าอี้ โต๊ะ ชั้น รั้ว', 'Chairs, tables, shelves, fences'], spot: 'forest', icon: 'k_wood' },
-  carve: { name: ['แกะสลัก', 'Carving'], about: ['ตู้จดหมาย นาฬิกา หินทางเดิน น้ำพุ', 'Mailbox, clock, stepping stones, fountain'], spot: 'cave', icon: 'k_carve' },
+  wood: { name: ['งานไม้', 'Woodwork'], about: ['เก้าอี้ โต๊ะ ชั้น รั้ว ตู้ปลา', 'Chairs, tables, shelves, fences, tanks'], spot: 'forest', icon: 'k_wood' },
+  carve: { name: ['แกะสลัก', 'Carving'], about: ['ตู้จดหมาย นาฬิกา เตาผิง น้ำพุ', 'Mailbox, clock, fireplace, fountain'], spot: 'cave', icon: 'k_carve' },
   paint: { name: ['วาดรูป', 'Painting'], about: ['กรอบรูป และงานวาดลาย', 'Pictures and painted patterns'], spot: 'hill', icon: 'k_paint' },
-  clay: { name: ['งานปั้น', 'Pottery'], about: ['กระถาง เตาผิง โคมไฟ ตู้ปลา', 'Pots, fireplaces, lamps, tanks'], icon: 'k_clay' },
+  clay: { name: ['งานปั้น', 'Pottery'], about: ['กระถาง แจกัน ชามดิน', 'Pots, vases, earth bowls'], icon: 'k_clay' },
   sew: { name: ['เย็บผ้า', 'Sewing'], about: ['ผ้า เบาะ พรม โซฟา และชุด', 'Cloth, cushions, rugs, sofas and costumes'], spot: 'meadow', icon: 'k_sew' },
-  cook: { name: ['ทำอาหาร', 'Cooking'], about: ['ซุป ขนมปัง แยม พาย', 'Soup, bread, jam, pie'], spot: 'river', icon: 'k_cook' },
+  cook: { name: ['ทำอาหาร', 'Cooking'], about: ['ซุป ขนมปัง แยม พาย กองไฟ', 'Soup, bread, jam, pie, campfire'], spot: 'river', icon: 'k_cook' },
 };
 export const CRAFT_IDS = Object.keys(CRAFTS) as CraftId[];
 /** The skill an exploring place trains. */
@@ -38,10 +38,10 @@ export const LV_GIFT: L[] = [
   ['จังหวะ "เป๊ะ" กว้างขึ้น 20%', 'Perfect marks 20% wider'],
 ];
 
-const FURNITURE: Record<Exclude<CraftId, 'cook'>, string[]> = {
-  wood: ['stool', 'table', 'shelf', 'window', 'planter', 'fence', 'bench', 'birdhouse', 'arch', 'swing'],
-  carve: ['mailbox', 'clock', 'stones', 'fountain', 'nestl'], paint: ['picture'], clay: ['pot', 'hearth', 'lampf', 'tank', 'lotusl', 'campfire', 'nestm'],
-  sew: ['cushion', 'mat', 'rug', 'garland', 'sofa', 'bed', 'carrotc', 'nestp'],
+const FURNITURE: Record<CraftId, string[]> = {
+  wood: ['stool', 'table', 'shelf', 'window', 'planter', 'fence', 'bench', 'birdhouse', 'arch', 'swing', 'lampf', 'tank'],
+  carve: ['mailbox', 'clock', 'stones', 'fountain', 'nestl', 'hearth'], paint: ['picture'], clay: ['pot', 'nestm'], cook: ['campfire'],
+  sew: ['cushion', 'mat', 'rug', 'garland', 'sofa', 'bed', 'carrotc', 'nestp', 'lotusl'],
 };
 /** The skills a recipe trains, the main one first. The first-minute things at camp train none. */
 export function craftsOf(r: Recipe): CraftId[] {
