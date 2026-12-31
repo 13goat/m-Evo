@@ -421,7 +421,10 @@ export class Game {
   settle() {
     if (!this.zoneOpen('home')) return false; const q = this.s.dust, now = this.now(); if (!q.at || q.at > now + DUST_EVERY) { q.at = now + DUST_EVERY; return false; }
     if (now < q.at) return false; const n = Math.min(3, 1 + Math.floor((now - q.at) / DUST_EVERY)), was = q.list.length; q.at = now + DUST_EVERY;
-    for (let i = 0; i < n && q.list.length < DUST_MAX; i++) { const r = this.roll(); q.list.push({ id: Math.max(0, ...q.list.map((d) => d.id)) + 1, x: 0.08 + r() * 0.84, y: 0.08 + r() * 0.84 }); }
+    for (let i = 0; i < n && q.list.length < DUST_MAX; i++) { // a new patch keeps clear of the others, so that two never look like one torn cloud
+      const r = this.roll(), gap = (p: { x: number; y: number }) => Math.min(9, ...q.list.map((d) => Math.hypot(d.x - p.x, d.y - p.y))), at = Array.from({ length: 8 }, () => ({ x: 0.08 + r() * 0.84, y: 0.08 + r() * 0.84 })).reduce((a, b) => (gap(a) >= 0.25 || gap(a) >= gap(b) ? a : b));
+      q.list.push({ id: Math.max(0, ...q.list.map((d) => d.id)) + 1, ...at });
+    }
     if (q.list.length === was) return false; this.changed(null); return true;
   }
   sweep(id: number): Done | null {

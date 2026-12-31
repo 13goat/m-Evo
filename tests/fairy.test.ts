@@ -39,6 +39,7 @@ describe('visits', () => {
 });
 describe('dust', () => {
   it('stays little, also after a long time away', () => { const g = open(); expect(g.settle()).toBe(false); g.skip(DUST_EVERY * 500); g.settle(); expect(g.s.dust.list.length).toBe(3); for (let i = 0; i < 20; i++) { g.skip(DUST_EVERY); g.settle(); } expect(g.s.dust.list.length).toBe(DUST_MAX); expect(new Set(g.s.dust.list.map((d) => d.id)).size).toBe(DUST_MAX); });
+  it('never lies on top of other dust', () => { for (let s = 0; s < 60; s++) { const g = open(); g.s.seed = s * 31; g.settle(); for (let i = 0; i < 8; i++) { g.skip(DUST_EVERY); g.settle(); } const l = g.s.dust.list; expect(l.length).toBe(DUST_MAX); for (const a of l) for (const b of l) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(0.15); } });
   it('waits until the house is open', () => { const g = open(); g.s.orders = 0; g.settle(); g.skip(DUST_EVERY * 5); expect(g.settle()).toBe(false); });
 });
 it('a damaged save keeps only what makes sense', () => { const g = open(), d = JSON.parse(JSON.stringify(g.s)); d.doubles = { meadow: { job: 'dance', n: -4 }, river: 5, moon: { job: 'farm', n: 1 }, cave: { job: 'clean', n: 7 } }; d.dust = { at: 'x', list: [null, { id: 1, x: 9, y: 0 }, { id: 2, x: 0.5, y: 0.5 }] }; const s = restore(d); expect(s.doubles).toEqual({ meadow: { job: null, n: 0 }, cave: { job: 'clean', n: 7 } }); expect(s.dust).toEqual({ at: 0, list: [{ id: 2, x: 0.5, y: 0.5 }] }); });

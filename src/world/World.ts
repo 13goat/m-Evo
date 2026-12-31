@@ -34,7 +34,7 @@ const DYE = ['cream', 'olive', 'rose', 'navy'] as const;
 /** The painted bed is twice as large as the first one and a little taller, so it hangs from the same ground line. */
 const BED = () => (has('bed_back') ? 0.215 : 0.43), BED_Y = () => (has('bed_back') ? 0.57 : 0.5);
 /** Pictures that now come from the atlas: name in the game, name in the atlas, size. */
-const REDONE: [string, string, number, number][] = [['plant_cotton', 'gr_cotton', 240, 240], ['plant_picked', 'gr_picked', 240, 240], ['p_star', 'fx_spark', 64, 64], ['p_heart', 'fx_heart', 64, 64], ['p_z', 'fx_z', 64, 64], ['p_flame', 'fx_flame', 64, 96]];
+const REDONE: [string, string, number, number][] = [['plant_cotton', 'gr_cotton', 240, 240], ['plant_picked', 'gr_picked', 240, 240], ['p_star', 'fx_spark', 64, 64], ['p_heart', 'fx_heart', 64, 64], ['p_z', 'fx_z', 64, 64], ['p_flame', 'fx_flame', 80, 96]];
 export const IMAGES = ['bg', 'farm', 'plaza', 'lamp', 'plant_cotton', 'plant_picked', 'stall', 'sign', 'bench', 'house', 'm_mandro', 'm_purrpost', 'm_lotopus', 'p_flame', 'p_heart', 'p_star', 'p_glow', 'p_z', ...new Set(Object.values(PAINTED) as string[]), ...['open', 'sleep', 'happy'].flatMap((m) => [`slime1_${m}`, `slime2_${m}`]), ...DYE.flatMap((d) => [`bed_${d}_back`, `bed_${d}_front`, `bed_${d}_fire_front`])];
 export const EMOJI = ['😊', '👋', '❤️', '✨', '😂', '🎉', '👍', '🌸'], REPLIES = ['😊', '😄', '🥰', '👋', '❤️', '✨', '🎉', '😆', '🌸', '🍓', '🎵', '😮', '🥕', '⭐', '🫶'];
 const HAIR = ['#f3dcc0', '#6b4630', '#3f3244', '#e58aa0', '#d98a4a', '#8fb7d8', '#b89ae0', '#f2c86a'], SKIN = ['#ffe3cc', '#fbd3b0', '#e8b48c', '#c68a5e', '#8f5c3c'];
@@ -112,7 +112,7 @@ export class World extends Phaser.Scene {
     for (const e of Object.values(EMOTE)) if (has('em_' + e)) bake('em_' + e, 128, 128, (g) => put(g, 'em_' + e, 0, 0, 128, 128));
     if (has('em_sulk')) bake('em_sulk', 128, 128, (g) => put(g, 'em_sulk', 0, 0, 128, 128)); else bake('em_sulk', 128, 128, drawSulk); for (const k of ['fly_0', 'fly_1']) if (has(k)) bake(k, 96, 54, (g) => put(g, k, 0, 0, 96, 54)); bake('pointer', 168, 144, drawPointer);
     if (has('ui_bubble')) bake('balloon', 180, 189, (g) => { g.scale(3, 3); putBalloon(g, 2, 0, 56, 54); });
-    bake('dust', 96, 64, (g) => { if (putMid(g, 'fx_dust', 48, 32, 92)) return; for (const [x, y, w, c] of [[30, 42, 24, '#b9a890'], [66, 42, 24, '#b9a890'], [48, 34, 28, '#cbbca4'], [38, 30, 15, '#e2d6c2'], [60, 36, 12, '#e2d6c2']] as const) { const q = g.createRadialGradient(x, y, 2, x, y, w); q.addColorStop(0, c); q.addColorStop(0.65, c + 'cc'); q.addColorStop(1, c + '00'); g.fillStyle = q; g.beginPath(); g.ellipse(x, y, w, w * 0.72, 0, 0, 7); g.fill(); } });
+    bake('dust', 132, 116, (g) => { if (putMid(g, 'fx_dust', 66, 58, 128)) return; g.scale(1.375, 1.375); g.translate(0, 10); for (const [x, y, w, c] of [[30, 42, 24, '#b9a890'], [66, 42, 24, '#b9a890'], [48, 34, 28, '#cbbca4'], [38, 30, 15, '#e2d6c2'], [60, 36, 12, '#e2d6c2']] as const) { const q = g.createRadialGradient(x, y, 2, x, y, w); q.addColorStop(0, c); q.addColorStop(0.65, c + 'cc'); q.addColorStop(1, c + '00'); g.fillStyle = q; g.beginPath(); g.ellipse(x, y, w, w * 0.72, 0, 0, 7); g.fill(); } });
     if (has('bed_back')) for (const d of DYE) for (const f of ['back', 'front', 'fire_front'] as const) bake(`bed_${d}_${f}`, 800, 548, (g) => g.drawImage(bedArt(d, f)!, 0, 0));
     if (has('fx_mist')) bake('mist', 300, 196, (g) => put(g, 'fx_mist', 0, 0, 300, 196)); if (has('fx_stage')) bake('stage', 299, 300, (g) => put(g, 'fx_stage', 0, 0, 299, 300));
     const f = sheet('fairies'), fx = sheet('fairy_fx'); if (f) this.textures.addSpriteSheet('fairies', f, { frameWidth: FAIRY_CELL.w, frameHeight: FAIRY_CELL.h }); if (fx) this.textures.addSpriteSheet('fairy_fx', fx, { frameWidth: FAIRY_CELL.fx, frameHeight: FAIRY_CELL.fx });
@@ -522,7 +522,7 @@ export class World extends Phaser.Scene {
   /** Dust on the floor at home, moved aside when furniture stands on it. */
   private drawDust() {
     if (this.zone !== 'home') return; const list = this.g.s.dust.list, n = this.g.roomSize; for (const [id, d] of this.dust) if (!list.some((q) => q.id === id)) { d.img.destroy(); this.dust.delete(id); }
-    for (const q of list) { const [x, y] = this.ground.near(...iso(q.x * n, q.y * n)); let d = this.dust.get(q.id); if (!d) { this.dust.set(q.id, (d = { x, y, img: this.add.image(x, y, 'dust').setOrigin(0.5, 0.8).setScale(0.5) })); } d.x = x; d.y = y; d.img.setPosition(x, y).setDepth(y - 1).setAlpha(this.editing ? 0.25 : 1); }
+    for (const q of list) { const [x, y] = this.ground.near(...iso(q.x * n, q.y * n)); let d = this.dust.get(q.id); if (!d) { this.dust.set(q.id, (d = { x, y, img: this.add.image(x, y, 'dust').setOrigin(0.5, 0.8).setScale(0.36) })); } d.x = x; d.y = y; d.img.setPosition(x, y).setDepth(y - 1).setAlpha(this.editing ? 0.25 : 1); }
   }
   private goDust(id: number) { const [x, y] = this.dustAt(id); sfx.tap(); this.naru.walkTo(...this.ground.near(x + (this.naru.x < x ? -26 : 26), y + 6), 14, () => { this.naru.lookAt(x); this.takeDust(id); }); }
   private takeDust(id: number) { const [x, y] = this.dustAt(id), r = this.g.sweep(id); if (!r) return; this.naru.pop(); sfx.coin(); this.show(r, x, y); if (r.item) this.hud.toast([`เจอ${tr(ITEMS[r.item].name)}ใต้ฝุ่น!`, `${tr(ITEMS[r.item].name)} under the dust!`]); }
