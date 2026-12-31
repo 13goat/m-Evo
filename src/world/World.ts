@@ -333,7 +333,7 @@ export class World extends Phaser.Scene {
     const list = this.items; while (this.furn.length > list.length) this.furn.pop()!.destroy();
     list.forEach((p, i) => { this.furn[i] = this.placeImg(this.furn[i] ?? null, p).setAlpha(this.edit?.index === i ? 0 : 1); });
     const down = list.flatMap((p, i) => { const t = this.edit?.index === i ? null : shadowOf(this.textures, p.id, p.r); return t ? [{ p, t }] : []; }), out = this.zone === 'camp'; while (this.shades.length > down.length) this.shades.pop()!.destroy();
-    down.forEach(({ p, t }, i) => { const [x, y] = this.cell(p.x, p.y); (this.shades[i] ??= this.add.image(0, 0, t.key)).setTexture(t.key).setOrigin(t.ox, t.oy).setScale(t.scale).setPosition(x, y).setTint(out ? 0x2f3a1c : 0x43241c).setAlpha(out ? 0.52 : 0.38).setDepth(-4); });
+    down.forEach(({ p, t }, i) => { const [x, y] = this.cell(p.x, p.y); (this.shades[i] ??= this.add.image(0, 0, t.key)).setTexture(t.key).setOrigin(t.ox, t.oy).setScale(t.scale).setPosition(x, y).setTint(out ? 0x2f3a1c : 0x43241c).setAlpha(out ? 0.26 : 0.19).setDepth(-4); });
     if (this.built && !this.editing) for (const a of [this.naru, ...this.folk.map((f) => f.p), ...[...this.pets.values()].filter((p) => !p.inBed && !p.held)]) if (!this.ground.free(a.x, a.y)) [a.x, a.y] = this.ground.near(a.x, a.y);
   }
   /** What stands on the lawns at camp: light round the lamps at night, and the open grass while decorating. */
