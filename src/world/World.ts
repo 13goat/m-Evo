@@ -72,7 +72,7 @@ export class World extends Phaser.Scene {
   private keys!: Record<string, Phaser.Input.Keyboard.Key>; private zoomed = 1; private dragging = false; private heartWait = 0; private shine = 0; private asks = new Map<PetId, Phaser.GameObjects.Container>();
   /** Where the pets stroll and when their balloons are up. Kept while changing zones. */
   private strolls = new Roam(); private balloons = new Balloons(); private asked = ''; private ready: Set<PetId> | null = null;
-  private furn: Img[] = []; private yardGlow: Img[] = []; private yardLights: Light[] = []; private night: Night | null = null; private shades: Img[] = []; /** Shadows of the big bed and its lamp. */ private under: Img[] = []; private lawn: Phaser.GameObjects.Graphics | null = null; private room: Img | null = null; private cursor: Img | null = null; private cells: Phaser.GameObjects.Graphics | null = null; private roomKey = ''; private chores: { i: number; do: 'harvest' | 'plant' | 'water' }[] = []; private animals: { c: CritterId; img: Img; tx: number; ty: number; t: number }[] = []; private look = ''; private built = false; private leaving = false;
+  private furn: Img[] = []; private yardGlow: Img[] = []; private yardLights: Light[] = []; private night: Night | null = null; private shades: Img[] = []; private lawn: Phaser.GameObjects.Graphics | null = null; private room: Img | null = null; private cursor: Img | null = null; private cells: Phaser.GameObjects.Graphics | null = null; private roomKey = ''; private chores: { i: number; do: 'harvest' | 'plant' | 'water' }[] = []; private animals: { c: CritterId; img: Img; tx: number; ty: number; t: number }[] = []; private look = ''; private built = false; private leaving = false;
   /** The garden behind the room, always filling the screen. */ private view: Img | null = null;
   frames = { n: 0, t: 0, worst: 0 };
   /** Which step of ZOOM the player chose. */
@@ -239,7 +239,7 @@ export class World extends Phaser.Scene {
     this.bedBack = this.add.image(0, 0, 'bed_rose_back').setOrigin(0.5, BED_Y()).setScale(BED()).setVisible(false); this.bedFront = this.add.image(0, 0, 'bed_rose_front').setOrigin(0.5, BED_Y()).setScale(BED()).setVisible(false);
     this.lamp = this.add.image(0, 0, 'lamp').setOrigin(0.4, 0.95).setScale(0.32).setVisible(false); this.lampGlow = this.add.image(0, 0, 'p_glow').setTint(0xffc060).setBlendMode('ADD').setVisible(false);
     this.ghost = this.add.container(BED_AT[0], BED_AT[1], [this.add.ellipse(0, 6, 190, 104).setStrokeStyle(5, 0xffffff, 0.95).setFillStyle(0xffffff, 0.22), this.add.image(0, 0, 'bed_rose_back').setOrigin(0.5, BED_Y()).setScale(BED()), this.add.image(0, 0, 'bed_rose_front').setOrigin(0.5, BED_Y()).setScale(BED())]).setVisible(false).setDepth(5000).setAlpha(0.85);
-    this.dusk = this.add.rectangle(0, -PAST, this.map!.w, this.map!.h + PAST * 2, 0x6a68b4).setOrigin(0).setVisible(false).setAlpha(s.night ? 1 : 0); this.night = new Night(this, this.map!.w, -PAST, this.map!.h + PAST * 2, 9000); this.under = [0, 1].map(() => this.add.image(0, 0, 'pool').setTint(0x2a3310).setDepth(-4).setVisible(false));
+    this.dusk = this.add.rectangle(0, -PAST, this.map!.w, this.map!.h + PAST * 2, 0x6a68b4).setOrigin(0).setVisible(false).setAlpha(s.night ? 1 : 0); this.night = new Night(this, this.map!.w, -PAST, this.map!.h + PAST * 2, 9000);
     this.glows = [0, 1, 2].map(() => this.add.image(0, 0, 'p_glow').setTint(0xff9a40).setBlendMode('ADD').setDepth(9001).setAlpha(0));
     if (bed) { const m = this.pets.get('slime'); if (m) [m.x, m.y] = this.ground.near(bed[0] + 120, bed[1] + 60); [this.naru.x, this.naru.y] = this.ground.near(bed[0] - 60, bed[1] + 110); }
     this.thing({ x: HOUSE[0] - 20, y: HOUSE[1] - 20, w: 170, h: 200, stand: [HOUSE[0], HOUSE[1] + 6], on: () => this.g.free, go: () => { if (this.g.zoneOpen('home')) this.travel('home'); else this.hud.toast(['ส่งออเดอร์แรกก่อน แล้วบ้านจะเปิดให้เข้า', 'Deliver your first order to open the house']); } });
@@ -309,8 +309,8 @@ export class World extends Phaser.Scene {
   private drawPlaced() {
     const list = this.items; while (this.furn.length > list.length) this.furn.pop()!.destroy();
     list.forEach((p, i) => { this.furn[i] = this.placeImg(this.furn[i] ?? null, p).setAlpha(this.edit?.index === i ? 0 : 1); });
-    const down = list.filter((p, i) => FURN[p.id].layer !== 'wall' && (FURN[p.id].layer === 'floor' || p.id === 'stones') && this.edit?.index !== i), out = this.zone === 'camp'; while (this.shades.length > down.length) this.shades.pop()!.destroy();
-    down.forEach((p, i) => { const t = shadowOf(this.textures, p.id, p.r), [x, y] = this.cell(p.x, p.y); (this.shades[i] ??= this.add.image(0, 0, t.key)).setTexture(t.key).setOrigin(t.ox, t.oy).setScale(t.scale).setPosition(x, y).setTint(out ? 0x2a3310 : 0x4a2a22).setAlpha(out ? 0.72 : 0.5).setDepth(p.id === 'stones' ? -5.5 : -4); });
+    const down = list.flatMap((p, i) => { const t = this.edit?.index === i ? null : shadowOf(this.textures, p.id, p.r); return t ? [{ p, t }] : []; }), out = this.zone === 'camp'; while (this.shades.length > down.length) this.shades.pop()!.destroy();
+    down.forEach(({ p, t }, i) => { const [x, y] = this.cell(p.x, p.y); (this.shades[i] ??= this.add.image(0, 0, t.key)).setTexture(t.key).setOrigin(t.ox, t.oy).setScale(t.scale).setPosition(x, y).setTint(out ? 0x2f3a1c : 0x43241c).setAlpha(out ? 0.52 : 0.38).setDepth(-4); });
     if (this.built && !this.editing) for (const a of [this.naru, ...this.folk.map((f) => f.p), ...this.pets.values()]) if (!this.ground.free(a.x, a.y)) [a.x, a.y] = this.ground.near(a.x, a.y);
   }
   /** What stands on the lawns at camp: light round the lamps at night, and the open grass while decorating. */
@@ -381,7 +381,7 @@ export class World extends Phaser.Scene {
     if (this.bedBack && s.bed) {
       const [x, y] = s.bed.at ?? BED_AT, on = !!s.bed.at, d = s.bed.dye; this.bedBack.setTexture(`bed_${d}_back`).setPosition(x, y).setDepth(y - 25).setVisible(on); this.bedFront!.setTexture(`bed_${d}${s.bed.fire ? '_fire' : ''}_front`).setPosition(x, y).setDepth(y + 25).setVisible(on);
       (this.ghost.list[1] as Img).setTexture(`bed_${d}_back`); (this.ghost.list[2] as Img).setTexture(`bed_${d}_front`); const lx = x + (this.ground.free(x + 125, y + 12) ? 125 : -125);
-      const was = this.lamp!.visible; this.under[0].setPosition(x + 10, y + 26).setDisplaySize(390, 220).setAlpha(0.95).setVisible(on); this.under[1].setPosition(lx + 4, y + 10).setDisplaySize(150, 66).setAlpha(0.95).setVisible(s.lamp); this.lamp!.setPosition(lx, y + 12).setDepth(y + 12).setVisible(s.lamp); this.lampGlow!.setPosition(lx + 13, y - 60).setDepth(9002).setVisible(s.lamp); this.tweens.killTweensOf(this.dusk); this.tweens.add({ targets: this.dusk, alpha: s.night ? 1 : 0, duration: was ? 900 : 2200 });
+      const was = this.lamp!.visible; this.lamp!.setPosition(lx, y + 12).setDepth(y + 12).setVisible(s.lamp); this.lampGlow!.setPosition(lx + 13, y - 60).setDepth(9002).setVisible(s.lamp); this.tweens.killTweensOf(this.dusk); this.tweens.add({ targets: this.dusk, alpha: s.night ? 1 : 0, duration: was ? 900 : 2200 });
       if (on && !this.things.some((t) => t.w === 171)) { this.thing({ x, y: y + 40, w: 171, h: 90, on: () => this.g.free, stand: [x, y + 74], go: () => this.hud.openBed() }); }
       if (s.lamp && !this.things.some((t) => t.w === 71)) this.thing({ x: lx, y: y + 16, w: 71, h: 130, on: () => this.g.free, go: () => { this.g.toggleNight(); sfx.fire(); } });
     }
