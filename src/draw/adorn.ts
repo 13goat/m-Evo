@@ -21,7 +21,7 @@ const WORK: Partial<Record<FurnId, (g: Ctx, best: boolean) => void>> = {
       band(g, GOLD, -0.2, 3.2, 15.2, 3.4, 3.4); line(g, GOLD, 1.1, () => { g.ellipse(-0.2, 21.4, 11.4, 3.4, 0, 0.12, Math.PI - 0.12); });
       bloom(g, -0.2, 16, 4.4, CREAM); leaf(g, -7.2, 15.6, 2.6, 0.5); leaf(g, 6.8, 15.6, 2.6, -0.5);
     } else { band(g, CREAM, -0.2, 11.5, 12.2, 3.1, 3.4); for (const x of [-7.6, 0, 7.4]) dot(g, '#e8705a', x, 16 - Math.abs(x) * 0.1, 1.1); }
-    const spots: [number, number, number, string][] = best ? [[-16, -9, 5.2, PINK], [-6.5, -20, 5.6, CREAM], [7, -23.5, 5, PINK], [15.5, -12, 5.6, '#ffc65a'], [3.5, -10.5, 6.4, PINK], [-8, -4.5, 4.8, '#ffc65a'], [13, -1.5, 4.6, CREAM], [-18.5, 0.5, 3.8, CREAM]] : [[-13, -8, 4.3, PINK], [2, -21, 4.3, PINK], [13, -9, 4.3, PINK], [0, -6, 4.3, CREAM]];
+    const spots: [number, number, number, string][] = best ? [[-15.5, -8, 4.2, PINK], [5.5, -23, 3.8, CREAM], [15, -9, 4.2, '#ffc65a'], [-5, -1.5, 3.6, PINK]] : [[-13, -8, 3.8, PINK], [12.5, -11, 3.8, CREAM], [3, -2.5, 3.6, PINK]];
     for (const [x, y, r, c] of spots) { leaf(g, x + r * 0.9, y + r * 0.5, r * 0.6, 0.5); bloom(g, x, y, r, c); }
     if (best) { line(g, '#5a9a3c', 1.3, () => { g.moveTo(12.5, 2); g.quadraticCurveTo(18.5, 7, 15.4, 15); }); leaf(g, 17.6, 7.5, 2.5, 1); leaf(g, 14.6, 11.6, 2.3, 2.3); bloom(g, 15.2, 16.4, 2.9, PINK); }
   },
