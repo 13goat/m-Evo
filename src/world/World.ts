@@ -299,7 +299,7 @@ export class World extends Phaser.Scene {
       const key = `bench_${o.craft}_${o.r}`, q = benchSize(o); if (!this.textures.exists(key)) { const c = canvas(480, 440), g = c.getContext('2d')!; g.scale(2, 2); g.translate(120, 130); drawBench(g, o.craft, o.r); this.textures.addCanvas(key, c); }
       const [x, y] = iso(o.x, o.y), [mx, my] = iso(o.x + q.w / 2, o.y + q.d / 2); this.add.image(x, y, key).setOrigin(0.5, 130 / 220).setScale(0.5).setDepth(my);
       this.thing({ x: mx, y: my + 24, w: 112, h: 120, stand: o.r ? iso(o.x + 1.6, o.y + 1) : iso(o.x + 1, o.y + 1.6), reach: 20, go: () => this.hud.openBench(o.craft) });
-      return this.add.container(mx, my - 84, [this.balloon(48, false), this.icon(CRAFTS[o.craft].icon, 0, -24, 32)]).setDepth(9100);
+      return this.add.container(mx, my - 98, [this.balloon(48, false), this.icon(CRAFTS[o.craft].icon, 0, -24, 32)]).setDepth(9100);
     });
   }
   /** Naming a finished piece on show, with its stars. */

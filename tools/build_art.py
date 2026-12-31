@@ -328,9 +328,17 @@ def small():
     pack('small', {'em_sulk': fit(face, 128, 128, 3), **{f'fly_{i}': size(im.crop((x0, y0, x1, y1)), 96, (y1 - y0) * k) for i, im in enumerate((wide, half))}}, 400, 88)
 
 
+# ---- the benches of the workshop: front view only, mirrored for the other wall. All six keep one scale and one floor line (Design/prototype-art-v0.26)
+def benches():
+    it = {}; at = META['furn']; im = cells('workshop_benches', 3, 2); u = 114 / max(b[2] - b[0] for b in map(solid, im))
+    for k, q in zip(('wood', 'carve', 'paint', 'clay', 'sew', 'cook'), im):
+        b = solid(q); w, h = (b[2] - b[0]) * u, (b[3] - b[1]) * u; it['f_bench_' + k] = size(q.crop(b), w * 2.6, h * 2.6); at[f'bench_{k}_at'] = [round(20 - w / 2, 1), round(57 - h, 1), round(w, 1), round(h, 1)]
+    pack('benches', it, 1000, 88)
+
+
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests, sky, small]
+    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests, sky, small, benches]
     if sys.argv[1:]: old = json.loads((APP / 'src/data/atlas.json').read_text()); ATLAS.update(old['at']); META.update(old['meta']); parts = [f for f in parts if f.__name__ in sys.argv[1:]]
     for f in parts: f()
     (APP / 'src/data/atlas.json').write_text(json.dumps({'at': ATLAS, 'meta': META}, separators=(',', ':')) + '\n')
