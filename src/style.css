@@ -112,7 +112,7 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #2b6fd6;outline-offs
 #bTime svg{position:absolute;inset:0;transform:rotate(-90deg)}#bTime circle{fill:none;stroke:#e6c583;stroke-width:11}#bTime.night circle{stroke:#35336e}#bTime #tArc{stroke:#f58a1f;stroke-width:7;stroke-linecap:round}#bTime.night #tArc{stroke:#a9b8ff}
 #tFace{position:absolute;inset:12px;width:52px;height:52px;object-fit:contain}#bTime.night #tFace{animation:doze 3.4s ease-in-out infinite alternate;transform-origin:50% 90%}@keyframes doze{to{transform:scale(1.03,.95)}}
 #tBall{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;transform:rotate(var(--at)) translateY(-33px) rotate(calc(var(--at)*-1))}#tBall img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 1px 1px #0006)}
-#tNow{position:absolute;left:50%;bottom:-22px;translate:-50% 0;padding:0 8px;border-radius:9px;background:var(--ink);color:#fff8e6;font-size:13px;font-weight:600;line-height:18px}
+#tNow{position:absolute;left:50%;bottom:-27px;translate:-50% 0;padding:0 8px;border-radius:9px;background:var(--ink);color:#fff8e6;font-size:13px;font-weight:600;line-height:18px}
 @media(max-width:700px){#bTime{top:112px;right:10px;scale:.86;transform-origin:100% 0}}
 @media(max-height:460px){#bTime{top:64px;scale:.7;transform-origin:100% 0}}
 @media(prefers-reduced-motion:reduce){#bTime.night #tFace{animation:none}}
