@@ -11,7 +11,7 @@ export const CRAFTS: Record<CraftId, Craft> = {
   paint: { name: ['วาดรูป', 'Painting'], about: ['กรอบรูป และงานวาดลาย', 'Pictures and painted patterns'], spot: 'hill', icon: 'k_paint' },
   clay: { name: ['งานปั้น', 'Pottery'], about: ['กระถาง แจกัน ชามดิน', 'Pots, vases, earth bowls'], icon: 'k_clay' },
   sew: { name: ['เย็บผ้า', 'Sewing'], about: ['ผ้า เบาะ พรม โซฟา และชุด', 'Cloth, cushions, rugs, sofas and costumes'], spot: 'meadow', icon: 'k_sew' },
-  cook: { name: ['ทำอาหาร', 'Cooking'], about: ['ซุป ขนมปัง แยม พาย กองไฟ', 'Soup, bread, jam, pie, campfire'], spot: 'river', icon: 'k_cook' },
+  cook: { name: ['ทำอาหาร', 'Cooking'], about: ['ซุป ขนมปัง แยม พาย', 'Soup, bread, jam, pie'], spot: 'river', icon: 'k_cook' },
 };
 export const CRAFT_IDS = Object.keys(CRAFTS) as CraftId[];
 /** The skill an exploring place trains. */
@@ -40,10 +40,10 @@ export const LV_GIFT: L[] = [
 
 const FURNITURE: Record<CraftId, string[]> = {
   wood: ['stool', 'table', 'shelf', 'window', 'planter', 'fence', 'bench', 'birdhouse', 'arch', 'swing', 'lampf', 'tank'],
-  carve: ['mailbox', 'clock', 'stones', 'fountain', 'nestl', 'hearth'], paint: ['picture'], clay: ['pot', 'nestm'], cook: ['campfire'],
+  carve: ['mailbox', 'clock', 'stones', 'fountain', 'nestl', 'hearth'], paint: ['picture'], clay: ['pot', 'nestm'], cook: [],
   sew: ['cushion', 'mat', 'rug', 'garland', 'sofa', 'bed', 'carrotc', 'nestp', 'lotusl'],
 };
-/** The skills a recipe trains, the main one first. The first-minute things at camp train none. */
+/** The skills a recipe trains, the main one first. The first-minute things at camp and the campfire train none: anyone can make those. */
 export function craftsOf(r: Recipe): CraftId[] {
   if (r.needs) return Object.keys(r.needs) as CraftId[];
   const o = r.out; if ('story' in o) return []; if ('piece' in o || ('item' in o && o.item === 'cloth')) return ['sew']; if ('item' in o) return ['cook'];

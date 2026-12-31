@@ -11,7 +11,7 @@ const open = (orders = 40) => { const g = new Game(fresh(7), () => {}, () => 1_8
 const old = (g: Game) => { const d = JSON.parse(JSON.stringify(g.s)); delete d.xp; return d; };
 
 describe('skills', () => {
-  it('every design but the first ones at camp trains a skill', () => { for (const r of RECIPES) expect(craftsOf(r).length, r.id).toBe('story' in r.out ? 0 : r.needs ? Object.keys(r.needs).length : 1); });
+  it('every design but the first ones at camp and the campfire trains a skill', () => { for (const r of RECIPES) expect(craftsOf(r).length, r.id).toBe('story' in r.out || r.id === 'f_campfire' ? 0 : r.needs ? Object.keys(r.needs).length : 1); });
   it('costumes are sewing whatever game they use', () => { for (const r of RECIPES) if ('piece' in r.out) expect(craftsOf(r)).toEqual(['sew']); });
   it('five places train five different skills', () => { expect(new Set(SPOT_IDS.map(spotCraft)).size).toBe(5); expect(SPOT_IDS.map(spotCraft)).not.toContain('clay'); });
   it('LV follows the points', () => { expect([0, 7, 8, 21, 22, 44, 45, 79, 80, 999].map(lvOf)).toEqual([1, 1, 2, 2, 3, 3, 4, 4, 5, 5]); expect(LV_GIFT.length).toBe(LV_AT.length); });
