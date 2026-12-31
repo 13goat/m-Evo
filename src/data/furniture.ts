@@ -44,8 +44,8 @@ export const FURN = {
   screen: { name: ['ฉากกั้นห้องวาดลาย', 'Painted screen'], w: 2, d: 1, layer: 'floor', cozy: 9, price: 0 },
 } as const satisfies Record<string, Furn>;
 export type FurnId = keyof typeof FURN;
-/** Whose bed is which, and how far in front of its middle the pet sits. Ember Slime has the big bed at camp. */
-export const NEST: Partial<Record<PetId, { id: FurnId; seat: number }>> = { mandro: { id: 'nestm', seat: 20 }, purr: { id: 'nestp', seat: 17 }, loto: { id: 'nestl', seat: 17 } };
+/** Whose bed is which, and how far in front of its middle the pet sits, small and evolved. Ember Slime has the big bed at camp. */
+export const NEST: Partial<Record<PetId, { id: FurnId; seat: [number, number] }>> = { mandro: { id: 'nestm', seat: [11, 20] }, purr: { id: 'nestp', seat: [15, 17] }, loto: { id: 'nestl', seat: [15, 17] } };
 export const FURN_IDS = Object.keys(FURN) as FurnId[];
 export type Spot = 'home' | 'yard';
 /** May it be put down here? */

@@ -184,7 +184,7 @@ export class World extends Phaser.Scene {
   private nestOf(p: PetId) {
     const b = this.g.s.bed?.at; if (p === 'slime') return this.zone === 'camp' && b ? { x: b[0], y: b[1] + 30, z: b[1] + 18, out: [b[0], b[1] + 80] as Pt, q: null } : null;
     const n = NEST[p]; if (!n || (this.zone !== 'home' && this.zone !== 'camp')) return null; const i = this.items.findIndex((q) => q.id === n.id); if (i < 0 || this.edit?.index === i) return null;
-    const q = this.items[i], [x, y] = this.cell(q.x + 1, q.y + 1); return { x, y: y + n.seat, z: y + 0.3, out: [x, y + 56] as Pt, q };
+    const q = this.items[i], [x, y] = this.cell(q.x + 1, q.y + 1); return { x, y: y + n.seat[+this.g.s.pets[p].evo], z: y + 0.3, out: [x, y + 56] as Pt, q };
   }
   /** Lies down at once. */
   private tuck(m: PetActor, secs: number) { const n = this.nestOf(m.id); if (!n) return; m.stop(); m.x = n.x; m.y = n.y; m.bunk = n.z; m.inBed = true; m.mood = 'sleep'; this.naps.set(m.id, secs); this.tweens.add({ targets: m, puff: 0.92, yoyo: true, duration: 130 }); }
