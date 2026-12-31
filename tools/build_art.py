@@ -342,9 +342,15 @@ def clay():
     pack('clay', {n: trim(q) for n, q in zip(('p_clay', 'p_wheel', 'p_carver'), cells('clay_props', 3, 1))}, 1300, 88)
 
 
+# ---- the carver's and the painter's corners, their tools, and the framed sheet the picture is painted on (Design/prototype-art-v0.28)
+def handwork():
+    for s in ('carve', 'paint'): load(f'scene_{s}').convert('RGB').resize((1200, 800), Image.LANCZOS).save(OUT / f'scene_{s}.webp', quality=80, method=6)
+    pack('handwork', {n: trim(q) for n, q in zip(('p_chisel', 'p_mallet', 'p_brush', 'p_pot', 'p_easel'), cells('carve_paint_props', 3, 2))}, 1300, 88)
+
+
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests, sky, small, benches, clay]
+    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests, sky, small, benches, clay, handwork]
     if sys.argv[1:]: old = json.loads((APP / 'src/data/atlas.json').read_text()); ATLAS.update(old['at']); META.update(old['meta']); parts = [f for f in parts if f.__name__ in sys.argv[1:]]
     for f in parts: f()
     (APP / 'src/data/atlas.json').write_text(json.dumps({'at': ATLAS, 'meta': META}, separators=(',', ':')) + '\n')
