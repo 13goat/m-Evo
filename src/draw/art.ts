@@ -12,7 +12,7 @@ import { carved, painting } from './handwork';
 const AT = atlas.at as unknown as Record<string, [string, number, number, number, number]>;
 const FURN_AT = atlas.meta.furn as unknown as Record<string, [number, number, number, number]>;
 export const PET_SHEET = atlas.meta as unknown as Record<string, [w: number, h: number, ox: number, oy: number, tall: number]>;
-const SHEETS = ['icons', 'critters', 'furniture', 'crops', 'props', 'pieces', 'wear', 'room_wall', 'room_floor', 'naru_head', 'naru_hair', 'naru_big', 'naru_plain', 'naru_fox', 'naru_slime', 'naru_garden', 'naru_post', 'naru_lotus', 'pet_mandro', 'pet_mandro_evo', 'pet_purr', 'pet_purr_evo', 'pet_loto', 'pet_loto_evo', 'pet_slime', 'pet_slime_evo', 'extra', 'cloth', 'home', 'fairies', 'fairy_fx', 'guide_hand', 'rare', 'crafted', ...(AT.f_bench_r0 ? ['garden', 'benches'] : []), ...(AT.f_nestm_r0 ? ['nests'] : []), ...(AT.sky_open ? ['sky'] : []), 'skills', ...(AT.em_sulk ? ['small'] : []), ...(AT.p_clay ? ['clay'] : []), ...(AT.p_chisel ? ['handwork'] : []), ...(AT.f_table_r0_bare ? ['bare'] : [])];
+const SHEETS = ['icons', 'critters', 'furniture', 'crops', 'props', 'pieces', 'wear', 'room_wall', 'room_floor', 'naru_head', 'naru_hair', 'naru_big', 'naru_plain', 'naru_fox', 'naru_slime', 'naru_garden', 'naru_post', 'naru_lotus', 'pet_mandro', 'pet_mandro_evo', 'pet_purr', 'pet_purr_evo', 'pet_loto', 'pet_loto_evo', 'pet_slime', 'pet_slime_evo', 'extra', 'cloth', 'home', 'fairies', 'fairy_fx', 'guide_hand', 'rare', 'crafted', ...(AT.f_bench_r0 ? ['garden', 'benches'] : []), ...(AT.f_nestm_r0 ? ['nests'] : []), ...(AT.sky_open ? ['sky'] : []), 'skills', ...(AT.em_sulk ? ['small'] : []), ...(AT.p_clay ? ['clay'] : []), ...(AT.p_chisel ? ['handwork'] : []), ...(AT.f_table_r0_bare ? ['bare'] : []), ...(AT.w_lid ? ['pottery'] : [])];
 /** Cells of the fairy sheet (three across, one fairy a row) and of the trail strip; `tall` is how much of the cell a fairy fills. */
 export const FAIRY_CELL = { w: 260, h: 260, tall: 240, fx: 64 };
 const LATER = ['scene_meadow', 'scene_forest', 'scene_river', 'scene_cave', 'scene_hill', 'scene_sew', 'scene_cook', 'scene_wood', 'scene_clay', 'scene_carve', 'scene_paint'];
@@ -140,6 +140,8 @@ const scratch = new Map<string, HTMLCanvasElement>();
 function tinted(key: string, w: number, h: number, draw: (g: Ctx) => void, colour: string, what: Take) {
   key += colour; let c = scratch.get(key); if (!c) { c = canvas(w, h); draw(c.getContext('2d', { willReadFrequently: true })!); tint(c, colour, what); if (scratch.size > 90) scratch.delete(scratch.keys().next().value!); scratch.set(key, c); } return c;
 }
+/** A pale picture in a glaze. Gold, wood and tea keep their own colour. */
+export const glazed = (id: string, colour: string) => (has(id) ? tinted(id, AT[id][3], AT[id][4], (q) => put(q, id, 0, 0, AT[id][3], AT[id][4]), colour, 'pale') : null);
 /** One piece of clothing, dyed and polished. What may gleam is judged on the undyed picture, so skin stays skin under any dye. Null when there is nothing to change. */
 function worked(key: string, w: number, h: number, draw: (g: Ctx) => void, dye: string | null | undefined, what: Take, shine: Shine = 1) {
   const base = dye ? tinted(key, w, h, draw, dye, what) : null; if (shine < 2) return base; key += (dye ?? '') + '*' + shine; let c = scratch.get(key); if (c) return c;

@@ -33,3 +33,11 @@ describe('new pottery', () => {
   it('an order of saved things does not matter', () => { const g = open(); g.s.room.items = [p('teaset', 0, 0), p('table', 0, 0), p('stool', 0, 0)]; expect(restore(copy(g.s)).room.items.map((o) => o.id)).toEqual(['teaset', 'table']); });
   it('all furniture has a layer the room knows', () => { for (const f of FURN_IDS) expect(['floor', 'rug', 'wall', 'top']).toContain(FURN[f].layer); });
 });
+
+describe('the rain jar', () => {
+  const dawn = (at: 'yard' | 'home' | null, jars = 1) => { const g = open(), s = g.s; s.furn = { jar: 2 }; s.hour = 5.4; s.night = true; for (let n = 0; at && n < jars; n++) expect(g.put(at === 'yard' ? g.yardSpot('jar', 900, 560)! : g.freeSpot('jar', at)!, at)).toBe(true); s.packets = ['carrot']; s.coins = 999; for (const i of [0, 1]) expect(g.plant(i, 'carrot')).toBe(true); g.water(1); return g; };
+  const day = (g: Game) => { for (let k = 0; k < 60 && g.s.night; k++) g.pass(1); expect(g.s.night).toBe(false); };
+  it('waters what is thirsty at daybreak, once', () => { const g = dawn('yard'), other = g.s.plots[1]!.ripe, r = g.s.plots[0]!.ripe; day(g); expect(g.rained).toEqual([0]); expect(g.s.plots[0]!.wet).toBe(true); expect(g.s.plots[0]!.ripe).toBeLessThan(r); expect(g.s.plots[1]!.ripe).toBe(other); g.rained.length = 0; g.s.plots[0] = null; g.plant(0, 'carrot'); g.pass(30); expect(g.s.plots[0]!.wet).toBe(false); });
+  it('does the same when the lamp skips the night, and two jars do no more', () => { const g = dawn('yard', 2); g.s.lamp = true; g.skip(); expect(g.rained).toEqual([0]); });
+  it.each([null, 'home'] as const)('does nothing unless it stands in the garden: %s', (at) => { const g = dawn(at); day(g); expect(g.rained).toEqual([]); expect(g.s.plots[0]!.wet).toBe(false); });
+});

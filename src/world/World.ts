@@ -769,6 +769,7 @@ export class World extends Phaser.Scene {
       if (!this.gift && !this.editing && (this.giftWait -= dt) <= 0) { const p = pick([...this.pets.keys()]); this.giftWait = 16; if (p && s.inv[PETS[p].gift] < 12 && !this.pets.get(p)!.busy && !this.pets.get(p)!.held) this.dropGift(p); }
       this.box?.setVisible(g.giftReady).setAngle(Math.sin(time / 200) * 4);
     }
+    if (g.rained.length) { const l = g.rained.splice(0); sfx.water(); for (const i of l) { const q = this.plots[i]?.soil; if (q) this.hearts.explode(1, q.x, q.y - 30); } this.hud.toast([`เช้าแล้ว โอ่งน้ำฝนรดน้ำให้ ${l.length} แปลง`, `Good morning. The rain jar watered ${l.length} plot${l.length > 1 ? 's' : ''}`]); }
     this.plots.forEach((q, i) => {
       const p = s.plots[i], open = i < g.plotCount, f = p ? 1 - (p.ripe - now) / Math.max(1, p.ripe - p.start) : 0, st = !p ? -1 : now >= p.ripe ? 2 : f > 0.4 ? 1 : 0, key = `${open}${p?.crop}${st}${p?.wet}`;
       if (key !== q.key) { const grown = q.key && st > 0; q.key = key; q.soil.setTexture(p?.wet ? 'soil1' : 'soil0').setAlpha(open ? 1 : 0.35); q.badge.setVisible(!open); q.crop.setVisible(!!p); q.water.setVisible(!!p && !p.wet && st < 2); if (p) { q.crop.setTexture(`crop_${p.crop}_${st}`); if (grown) this.tweens.add({ targets: q.crop, scale: { from: 0.3, to: 0.5 }, duration: 350, ease: 'Back.easeOut' }); } this.hud.draw(); }

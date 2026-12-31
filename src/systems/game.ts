@@ -213,7 +213,11 @@ export class Game {
   private open() { this.fillOrders(); this.s.giftAt = this.now() + GIFT_EVERY; this.to('free'); }
   recolorBed(dye: BedDye) { if (!this.s.bed || !this.free) return false; this.s.bed.dye = dye; this.changed(null); return true; }
   // ---- the day
-  private setHour(h: number) { this.s.hour = h; this.s.night = isNight(h); }
+  /** The plots the rain jar has just watered. Whoever shows them empties the list. */
+  rained: number[] = [];
+  private setHour(h: number) { const was = this.s.night; this.s.hour = h; this.s.night = isNight(h); if (was && !this.s.night) this.jarWaters(); }
+  /** A water jar in the garden gathers rain overnight and waters every thirsty plot at daybreak, once a day. More jars do not water more. */
+  private jarWaters() { if (!this.s.yard.some((p) => p.id === 'jar')) return; for (let i = 0; i < this.plotCount; i++) if (this.water(i)) this.rained.push(i); }
   /** Time goes by once the game is open. `stay` holds the last moment of the night, so morning never comes while Naru is on the moonlit hill. */
   pass(secs: number, stay = false) {
     if (!this.free) return; const s = this.s, was = s.night, h = s.hour + secs / HOUR; if (stay && was && s.hour < WAKE && h >= WAKE) return;

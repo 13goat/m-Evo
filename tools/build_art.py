@@ -375,9 +375,17 @@ def bare():
     pack('bare', it, 1200, 88)
 
 
+# ---- glazed pottery: uncut bodies for each star, and what goes with the teapot (Design/prototype-art-v0.29). Nearly white: the game adds the glaze
+def pottery():
+    a, b = cells('pottery_parts', 3, 2), cells('pottery_fine', 3, 2); half = lambda im, x0, x1: im.crop((x0, 0, x1, im.height))
+    it = {f'w_{n}_{s}': trim(q) for s, row in ((1, a[:3]), (2, b[:3]), (3, b[3:])) for n, q in zip(('vased', 'jar', 'teaset'), row)}
+    it |= {'w_lid': trim(a[3]), 'w_spout': trim(half(a[4], 0, 256)), 'w_handle': trim(half(a[4], 256, 512)), 'w_tray': trim(a[5])}
+    pack('pottery', {k: size(q, q.width * 0.6, q.height * 0.6) for k, q in it.items()}, 1100, 88)
+
+
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests, sky, small, benches, clay, handwork, bare]
+    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests, sky, small, benches, clay, handwork, bare, pottery]
     if sys.argv[1:]: old = json.loads((APP / 'src/data/atlas.json').read_text()); ATLAS.update(old['at']); META.update(old['meta']); parts = [f for f in parts if f.__name__ in sys.argv[1:]]
     for f in parts: f()
     (APP / 'src/data/atlas.json').write_text(json.dumps({'at': ATLAS, 'meta': META}, separators=(',', ':')) + '\n')
