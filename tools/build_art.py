@@ -186,7 +186,7 @@ def extras():
 def scenes():
     for s in ('meadow', 'forest', 'river', 'cave', 'hill'): load(f'scene_{s}').convert('RGB').resize((1200, 800), Image.LANCZOS).save(OUT / f'scene_{s}.webp', quality=80, method=6)
     load('world_map').convert('RGB').crop((0, 51, 1536, 972)).resize((1400, 840), Image.LANCZOS).save(OUT / 'map.webp', quality=80, method=6)
-    load('farm_ground').convert('RGB').crop((0, 106, 1536, 918)).resize((1500, 793), Image.LANCZOS).save(OUT / 'farm.webp', quality=82, method=6)
+    load('farm_ground').convert('RGB').resize((1500, 793), Image.LANCZOS).save(OUT / 'farm.webp', quality=82, method=6)
     for s in ('wall', 'floor'): load(f'room_{s}').convert('RGB').resize((640, 640), Image.LANCZOS).save(OUT / f'room_{s}.webp', quality=82, method=6)
 
 
@@ -322,9 +322,15 @@ def sky(): # the little sky god by the clock: open, smile, blink / asleep, sun, 
     if it: pack('sky', it, 1000, 90)
 
 
+# ---- the pouting face, and the little butterfly round three-star flowers: wings open, wings half closed, cut alike so the body stays put (Design/prototype-art-v0.25)
+def small():
+    face, wide, half = cells('small_faces_butterfly', 3, 2)[:3]; x0, y0, x1, y1 = solid(wide); k = 96 / (x1 - x0)
+    pack('small', {'em_sulk': fit(face, 128, 128, 3), **{f'fly_{i}': size(im.crop((x0, y0, x1, y1)), 96, (y1 - y0) * k) for i, im in enumerate((wide, half))}}, 400, 88)
+
+
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests, sky]
+    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests, sky, small]
     if sys.argv[1:]: old = json.loads((APP / 'src/data/atlas.json').read_text()); ATLAS.update(old['at']); META.update(old['meta']); parts = [f for f in parts if f.__name__ in sys.argv[1:]]
     for f in parts: f()
     (APP / 'src/data/atlas.json').write_text(json.dumps({'at': ATLAS, 'meta': META}, separators=(',', ':')) + '\n')

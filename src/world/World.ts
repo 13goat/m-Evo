@@ -110,7 +110,7 @@ export class World extends Phaser.Scene {
     for (const [k, id, w, h] of REDONE) if (has(id)) bake(k, w, h, (g) => putMid(g, id, w / 2, h / 2, Math.max(w, h)));
     for (const id of ['feather', 'stone', 'wood', 'petal']) if (has('gr_' + id)) bake('gr_' + id, 240, 240, (g) => put(g, 'gr_' + id, 0, 0, 240, 240));
     for (const e of Object.values(EMOTE)) if (has('em_' + e)) bake('em_' + e, 128, 128, (g) => put(g, 'em_' + e, 0, 0, 128, 128));
-    bake('em_sulk', 128, 128, drawSulk); bake('pointer', 168, 144, drawPointer);
+    if (has('em_sulk')) bake('em_sulk', 128, 128, (g) => put(g, 'em_sulk', 0, 0, 128, 128)); else bake('em_sulk', 128, 128, drawSulk); for (const k of ['fly_0', 'fly_1']) if (has(k)) bake(k, 96, 54, (g) => put(g, k, 0, 0, 96, 54)); bake('pointer', 168, 144, drawPointer);
     if (has('ui_bubble')) bake('balloon', 180, 189, (g) => { g.scale(3, 3); putBalloon(g, 2, 0, 56, 54); });
     bake('dust', 96, 64, (g) => { if (putMid(g, 'fx_dust', 48, 32, 92)) return; for (const [x, y, w, c] of [[30, 42, 24, '#b9a890'], [66, 42, 24, '#b9a890'], [48, 34, 28, '#cbbca4'], [38, 30, 15, '#e2d6c2'], [60, 36, 12, '#e2d6c2']] as const) { const q = g.createRadialGradient(x, y, 2, x, y, w); q.addColorStop(0, c); q.addColorStop(0.65, c + 'cc'); q.addColorStop(1, c + '00'); g.fillStyle = q; g.beginPath(); g.ellipse(x, y, w, w * 0.72, 0, 0, 7); g.fill(); } });
     if (has('bed_back')) for (const d of DYE) for (const f of ['back', 'front', 'fire_front'] as const) bake(`bed_${d}_${f}`, 800, 548, (g) => g.drawImage(bedArt(d, f)!, 0, 0));
@@ -313,8 +313,8 @@ export class World extends Phaser.Scene {
         const [pool, glow, ...sparks] = c.list as (Phaser.GameObjects.Ellipse & Img)[], fl = 1 + Math.sin(t * 5) * 0.04 + Math.sin(t * 11) * 0.02; const soft = this.zone === 'camp' ? 0.3 : 1; pool.setScale(2.4 * fl, 1.2 * fl).setAlpha(0.5 * soft); glow.setScale(1.9 * fl).setAlpha(0.7 * soft); // outdoors the sun, or the pool of light at night, does most of it
         sparks.forEach((q, i) => { const u = (t * 0.35 + i / 4) % 1; q.setPosition(Math.sin(t * 1.6 + i * 2.1) * (6 + u * 12), -58 - u * 44).setAlpha(1 - u); });
       } else {
-        if (!c) { const wing = (s: number) => this.add.ellipse(s * 3.4, 0, 7, 9, 0xffc65a).setStrokeStyle(1, 0x9a5a20); this.life.set(k, (c = this.add.container(x, y, [wing(-1), wing(1), this.add.ellipse(0, 0, 2, 8, 0x6a4020)]))); }
-        const flap = 0.35 + Math.abs(Math.sin(t * 9)) * 0.65; (c.list as Img[]).forEach((q, i) => { if (i < 2) q.setScale(flap, 1).setX((i ? 1 : -1) * 3.4 * flap); });
+        if (!c) { const wing = (s: number) => this.add.ellipse(s * 3.4, 0, 7, 9, 0xffc65a).setStrokeStyle(1, 0x9a5a20); this.life.set(k, (c = this.add.container(x, y, this.textures.exists('fly_0') ? [this.add.image(0, 0, 'fly_0').setScale(24 / 96)] : [wing(-1), wing(1), this.add.ellipse(0, 0, 2, 8, 0x6a4020)]))); }
+        const flap = 0.35 + Math.abs(Math.sin(t * 9)) * 0.65; if (c.list.length === 1) (c.list[0] as Img).setTexture('fly_' + (Math.sin(t * 13) > -0.2 ? 0 : 1)); else (c.list as Img[]).forEach((q, i) => { if (i < 2) q.setScale(flap, 1).setX((i ? 1 : -1) * 3.4 * flap); });
         c.setPosition(x + Math.sin(t * 0.9) * 26, y - 46 + Math.sin(t * 1.9) * 11).setAngle(Math.cos(t * 0.9) * 22).setDepth(y + Math.cos(t * 0.9) * 8 + 4);
       }
     }
