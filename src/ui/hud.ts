@@ -1,7 +1,7 @@
 import { BED_DYES, DYES, SET_IDS, SETS, SLOTS, SLOT_NAME, pieceName, setOf, slotOf, type BedDye, type Dye, type PieceId, type SetId, type Slot } from '../data/costume';
 import { pickForm, WARE, type Shape } from '../data/clay';
 import { HANDMADE, MOTIFS, pickAt, SCENES } from '../data/hand';
-import { FLOORS, FURN, FURN_IDS, goes, WALLS, type FurnId } from '../data/furniture';
+import { FLOORS, FURN, FURN_IDS, goes, WALLS, type Furn, type FurnId } from '../data/furniture';
 import { CROPS, ITEM_IDS, ITEMS, RARE_IDS, type Bag, type CropId, type ItemId } from '../data/items';
 import { getLang, setLang, t as tr, type L } from '../data/lang';
 import { PET_IDS, PETS, type PetId } from '../data/pets';
@@ -271,7 +271,7 @@ export class Hud {
   private thanks(k: SpotId): Kid { return this.g.impressed(k) && !this.s.doubles[k] ? h('div', 'about', pic(fairyUrl(k)), h('div', '', h('b', '', tr([`${FAIRIES[k].name[0]}ประทับใจแล้ว!`, `The ${FAIRIES[k].name[1]} is impressed!`])), btn('go small', tr(['ไปรับร่างแยก', 'Meet its double']), () => this.borrow(k)))) : null; }
   /** Furniture the player may see in full: its recipe is known, or one is already owned. */
   /** Where a thing may stand. */
-  private where(f: FurnId) { return tr(goes(f, 'yard') ? (goes(f, 'home') ? ['วางได้ในบ้าน Workshop และสวน', 'For the home, the workshop and the garden'] : ['วางในสวนที่แคมป์', 'For the garden at camp']) : ['วางในบ้านและ Workshop', 'For the home and the workshop']); }
+  private where(f: FurnId) { return tr((FURN[f] as Furn).layer === 'top' ? ['วางบนโต๊ะหรือบนพื้นได้ ทั้งในบ้าน Workshop และสวน', 'On a table or on the floor: home, workshop and garden'] : goes(f, 'yard') ? (goes(f, 'home') ? ['วางได้ในบ้าน Workshop และสวน', 'For the home, the workshop and the garden'] : ['วางในสวนที่แคมป์', 'For the garden at camp']) : ['วางในบ้านและ Workshop', 'For the home and the workshop']); }
   private seenFurn(f: FurnId) { return this.g.known(RECIPE['f_' + f]) || !!this.s.furn[f]; }
   /** What a locked piece tells: its shape and what it is made from. No name, no amounts, no way to get it. */
   private shadow(f: FurnId): Kid { return h('div', 'about', pic(furnUrl(f), 'black'), h('div', '', h('b', '', '???'), h('p', '', tr(['ใช้: ', 'Made from: '])), this.parts(f))); }

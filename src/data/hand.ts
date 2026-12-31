@@ -4,7 +4,7 @@ import { isShape, SHAPE_N, type Shape } from './clay';
 /** What handicraft is made of: the figures to carve, the pictures to paint, and how each finished piece remembers the hand that made it. No drawing here. */
 
 /** Handicraft: made in the workshop, and no two pieces alike. Everything else is everyday craft, which always looks like its picture. */
-export const HANDMADE: Partial<Record<FurnId, 'clay' | 'carve' | 'paint'>> = { pot: 'clay', vase: 'clay', mailbox: 'carve', clock: 'carve', fountain: 'carve', shelfc: 'carve', picture: 'paint', screen: 'paint' };
+export const HANDMADE: Partial<Record<FurnId, 'clay' | 'carve' | 'paint'>> = { pot: 'clay', vase: 'clay', vased: 'clay', teaset: 'clay', jar: 'clay', mailbox: 'carve', clock: 'carve', fountain: 'carve', shelfc: 'carve', picture: 'paint', screen: 'paint' };
 
 /** One outline: an ellipse, or a closed line through points. */
 export type Blob = { e: readonly [cx: number, cy: number, rx: number, ry: number] } | { p: readonly (readonly [number, number])[] };

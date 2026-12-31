@@ -348,9 +348,36 @@ def handwork():
     pack('handwork', {n: trim(q) for n, q in zip(('p_chisel', 'p_mallet', 'p_brush', 'p_pot', 'p_easel'), cells('carve_paint_props', 3, 2))}, 1300, 88)
 
 
+# ---- the table without its little vase, for when something else stands on it: wood is taken from beside the vase, along the grain
+TABLES = {'r0': [(196, 30, 66, 45), (199, 84, 42, 36), (190, 110, 68, 44)], 's2': [(197, 34, 72, 46), (192, 90, 44, 40), (192, 114, 70, 44)], 's3': [(206, 34, 76, 46), (190, 108, 62, 58), (200, 128, 74, 46)]} # where the vase is
+def bare():
+    it = {}
+    for k, holes in TABLES.items():
+        s, x, y, w, h = ATLAS['f_table_' + k]; im = np.array(Image.open(OUT / f'{s}.webp').convert('RGBA').crop((x, y, x + w, y + h))).astype(float)
+        rim_y = (im[..., 3] > 128).argmax(0); (ml, cl), (mr, cr) = (np.polyfit(q, rim_y[q], 1) for q in (np.arange(25, 95), np.arange(w - 95, w - 25))); bx = (cr - cl) / (ml - mr); L, B, R = (3, 3 * ml + cl), (bx, bx * ml + cl), (w - 3, (w - 3) * mr + cr) # the two far edges
+        yy, xx = np.mgrid[0:h, 0:w].astype(float); U = np.array(B, float) - L; V = np.array(R, float) - B; det = U[0] * V[1] - U[1] * V[0]
+        A = ((xx - L[0]) * V[1] - (yy - L[1]) * V[0]) / det; C = (U[0] * (yy - L[1]) - U[1] * (xx - L[0])) / det
+        hole = np.zeros((h, w), bool)
+        for cx, cy, rx, ry in holes: hole |= ((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2 < 1
+        hole |= (yy < 60) & ((C < 0) | (A > 1))
+        def get(a, c):
+            px = L[0] + a * U[0] + c * V[0]; py = L[1] + a * U[1] + c * V[1]; x0 = np.clip(np.floor(px).astype(int), 0, w - 2); y0 = np.clip(np.floor(py).astype(int), 0, h - 2); fx = np.clip(px - x0, 0, 1)[:, None]; fy = np.clip(py - y0, 0, 1)[:, None]
+            return (im[y0, x0] * (1 - fx) + im[y0, x0 + 1] * fx) * (1 - fy) + (im[y0 + 1, x0] * (1 - fx) + im[y0 + 1, x0 + 1] * fx) * fy
+        out = im.copy(); ys, xs = np.nonzero(hole); a, c = A[ys, xs], C[ys, xs]
+        def edge(line, other, lo): # where the hole starts, for every line of the wood
+            b = np.round(line * 100).astype(int); d = {}
+            for q, o in zip(b, other): d[q] = (min if lo else max)(d.get(q, 9 if lo else -9), o)
+            return np.array([d[q] for q in b])
+        a0 = edge(c, a, True) - 0.02; a1 = edge(c, a, False) + 0.02; c1 = edge(a, c, False) + 0.02; rim = (a > 0.8) & (1 - a < c); back = lambda d, n: n - np.abs(d % (2 * n) - n)
+        one = get(np.where(rim, a, a0 - back(a - a0, np.clip(a0 - 0.2, 0.05, 0.22))), np.where(rim, c1 + back(c1 - c, 0.22), c)); two = get(a1 + back(a1 - a, 0.12), c); t = np.where(rim | (a1 > 0.76), 0, np.clip((a - a0) / (a1 - a0), 0, 1))[:, None]; out[ys, xs] = one * (1 - t) + two * t
+        tip = (np.abs(xx - bx) < 16) & (yy < B[1] + 5 + 0.012 * (xx - bx) ** 2); out[..., 3] = np.where(tip, 0, out[..., 3]) # the far corner is rounded
+        it['f_table_' + k + '_bare'] = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+    pack('bare', it, 1200, 88)
+
+
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests, sky, small, benches, clay, handwork]
+    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests, sky, small, benches, clay, handwork, bare]
     if sys.argv[1:]: old = json.loads((APP / 'src/data/atlas.json').read_text()); ATLAS.update(old['at']); META.update(old['meta']); parts = [f for f in parts if f.__name__ in sys.argv[1:]]
     for f in parts: f()
     (APP / 'src/data/atlas.json').write_text(json.dumps({'at': ATLAS, 'meta': META}, separators=(',', ':')) + '\n')

@@ -1,4 +1,4 @@
-import { FURN, goes, type FurnId } from '../data/furniture';
+import { FURN, goes, SURFACE, type FurnId } from '../data/furniture';
 import type { Shape } from '../data/clay';
 import { BENCHES, benchSize } from '../data/workshop';
 import { YARD_N, yardAt, yardOpen } from '../data/yard';
@@ -8,7 +8,7 @@ export interface Placed { id: FurnId; x: number; y: number; r: number; /** The s
 export const size = (id: FurnId, r: number) => { const f = FURN[id]; return f.layer === 'wall' ? { w: f.w, d: 1 } : r % 2 ? { w: f.d, d: f.w } : { w: f.w, d: f.d }; };
 export const turn = (p: Placed): Placed => ({ ...p, r: FURN[p.id].layer === 'wall' ? 1 - (p.r % 2) : (p.r + 1) % 4 });
 /** Does a thing on the floor stand where a bench of the workshop is? Rugs may lie under them. */
-export const onBench = (p: Placed) => { const a = size(p.id, p.r); return FURN[p.id].layer === 'floor' && BENCHES.some((o) => { const b = benchSize(o); return p.x < o.x + b.w && o.x < p.x + a.w && p.y < o.y + b.d && o.y < p.y + a.d; }); };
+export const onBench = (p: Placed) => { const a = size(p.id, p.r); return ['floor', 'top'].includes(FURN[p.id].layer) && BENCHES.some((o) => { const b = benchSize(o); return p.x < o.x + b.w && o.x < p.x + a.w && p.y < o.y + b.d && o.y < p.y + a.d; }); };
 /** Nearest position where the whole thing is inside the room. */
 export function clampTo(p: Placed, n: number): Placed {
   const { w, d } = size(p.id, p.r), c = (v: number, k: number) => Math.max(0, Math.min(n - k, v));
@@ -17,18 +17,25 @@ export function clampTo(p: Placed, n: number): Placed {
 export function fits(items: readonly Placed[], p: Placed, n: number, skip = -1): boolean {
   const q = clampTo(p, n); return q.x === p.x && q.y === p.y && !clash(items, p, skip);
 }
-/** Is something of the same layer already there? */
-function clash(items: readonly Placed[], p: Placed, skip: number): boolean {
-  const layer = FURN[p.id].layer, a = size(p.id, p.r);
+const meet = (p: Placed, o: Placed) => { const a = size(p.id, p.r), b = size(o.id, o.r); return p.x < o.x + b.w && o.x < p.x + a.w && p.y < o.y + b.d && o.y < p.y + a.d; };
+/** Do these two never share a place? Small things share it with a table only. */
+const rivals = (p: Placed, o: Placed) => { const a = FURN[p.id].layer, b = FURN[o.id].layer; return a === b || (a === 'top' && b === 'floor' && !SURFACE[o.id]) || (b === 'top' && a === 'floor' && !SURFACE[p.id]); };
+/** The table a small thing stands on, if any. */
+export const under = (items: readonly Placed[], p: Placed) => (FURN[p.id].layer === 'top' ? items.find((o) => SURFACE[o.id] && meet(p, o)) ?? null : null);
+/** What stands on this table, by index. It goes along when the table is moved. */
+export const riders = (items: readonly Placed[], i: number) => (items[i] && SURFACE[items[i].id] ? items.flatMap((o, k) => (FURN[o.id].layer === 'top' && meet(o, items[i]) ? [k] : [])) : []);
+/** Is something that needs the same place already there? */
+export function clash(items: readonly Placed[], p: Placed, skip: number): boolean {
+  const layer = FURN[p.id].layer;
   return items.some((o, i) => {
-    if (i === skip || FURN[o.id].layer !== layer || (layer === 'wall' && o.r % 2 !== p.r % 2)) return false;
-    const b = size(o.id, o.r);
-    return p.x < o.x + b.w && o.x < p.x + a.w && p.y < o.y + b.d && o.y < p.y + a.d;
+    if (i === skip || !rivals(p, o) || (layer === 'wall' && o.r % 2 !== p.r % 2)) return false;
+    return meet(p, o);
   });
 }
 /** First free position, searched from the middle outwards. */
 export function freeSpot(items: readonly Placed[], id: FurnId, n: number, shut: (p: Placed) => boolean = () => false): Placed | null {
   const m = (n - 1) / 2, cells = Array.from({ length: n * n }, (_, i) => ({ x: i % n, y: Math.floor(i / n) })).sort((a, b) => Math.hypot(a.x - m, a.y - m) - Math.hypot(b.x - m, b.y - m));
+  if (FURN[id].layer === 'top') { const on = (c: { x: number; y: number }) => +!under(items, { id, r: 0, ...c }); cells.sort((a, b) => on(a) - on(b)); } // a table first
   for (const r of [0, 1]) for (const c of cells) { const p = { id, r, x: c.x, y: FURN[id].layer === 'wall' ? 0 : c.y }; if (fits(items, p, n) && !shut(p)) return p; }
   return null;
 }

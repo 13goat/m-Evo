@@ -295,7 +295,7 @@ export class MiniGame {
   }
   /** The potter's wheel. The clay turns, so what the tool takes off one side is gone all round. */
   private wheel(g: Ctx, q: Clay, dt: number) {
-    q.update(dt, this.hold); const { w, h } = this, tall = { pot: 1.3, vase: 1.9, bowl: 0.85 }[this.ware], R = Math.min(w * 0.33, h * 0.44, (h * 0.62) / tall), H = R * tall, cx = w / 2, foot = h * 0.8, top = foot - H, tilt = 0.147, spin = calm.matches ? 0 : this.t * 5;
+    q.update(dt, this.hold); const { w, h } = this, tall = { pot: 1.3, vase: 1.9, bowl: 0.85, tea: 1, jar: 1.35 }[this.ware], R = Math.min(w * 0.33, h * 0.44, (h * 0.62) / tall), H = R * tall, cx = w / 2, foot = h * 0.8, top = foot - H, tilt = 0.147, spin = calm.matches ? 0 : this.t * 5;
     this.room(g, 'clay', '#fffef8', '#e8cf9c', '#fff4dc48', 0.8);
     // the wheel
     const disc = (y: number, r: number, c: string) => { g.fillStyle = c; g.beginPath(); g.ellipse(cx, y, r, r * 0.2, 0, 0, 7); g.fill(); }; const D = R * 1.32; if (!put(g, 'p_wheel', cx - D, foot - D * 0.16, D * 2, (D * 2) / ratio('p_wheel'))) disc(foot + 20, D, '#6d4526'); g.strokeStyle = '#ffffff48'; g.lineWidth = 3; for (const a of [0, 3.14]) { g.beginPath(); g.ellipse(cx, foot, D * 0.93, D * 0.93 * 0.147, 0, spin + a, spin + a + 0.7); g.stroke(); }

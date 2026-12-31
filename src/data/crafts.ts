@@ -9,7 +9,7 @@ export const CRAFTS: Record<CraftId, Craft> = {
   wood: { name: ['งานไม้', 'Woodwork'], about: ['เก้าอี้ โต๊ะ ชั้น รั้ว ตู้ปลา', 'Chairs, tables, shelves, fences, tanks'], spot: 'forest', icon: 'k_wood' },
   carve: { name: ['แกะสลัก', 'Carving'], about: ['ตู้จดหมาย นาฬิกา เตาผิง น้ำพุ', 'Mailbox, clock, fireplace, fountain'], spot: 'cave', icon: 'k_carve' },
   paint: { name: ['วาดรูป', 'Painting'], about: ['กรอบรูป และงานวาดลาย', 'Pictures and painted patterns'], spot: 'hill', icon: 'k_paint' },
-  clay: { name: ['งานปั้น', 'Pottery'], about: ['กระถาง แจกัน ชามดิน', 'Pots, vases, earth bowls'], icon: 'k_clay' },
+  clay: { name: ['งานปั้น', 'Pottery'], about: ['กระถาง แจกัน ชุดกาน้ำชา โอ่ง', 'Pots, vases, tea sets, water jars'], icon: 'k_clay' },
   sew: { name: ['เย็บผ้า', 'Sewing'], about: ['ผ้า เบาะ พรม โซฟา และชุด', 'Cloth, cushions, rugs, sofas and costumes'], spot: 'meadow', icon: 'k_sew' },
   cook: { name: ['ทำอาหาร', 'Cooking'], about: ['ซุป ขนมปัง แยม พาย', 'Soup, bread, jam, pie'], spot: 'river', icon: 'k_cook' },
 };
@@ -40,7 +40,7 @@ export const LV_GIFT: L[] = [
 
 const FURNITURE: Record<CraftId, string[]> = {
   wood: ['stool', 'table', 'shelf', 'window', 'planter', 'fence', 'bench', 'birdhouse', 'arch', 'swing', 'lampf', 'tank'],
-  carve: ['mailbox', 'clock', 'stones', 'fountain', 'nestl', 'hearth'], paint: ['picture'], clay: ['pot', 'nestm'], cook: [],
+  carve: ['mailbox', 'clock', 'stones', 'fountain', 'nestl', 'hearth'], paint: ['picture'], clay: ['pot', 'nestm', 'vased', 'teaset', 'jar'], cook: [],
   sew: ['cushion', 'mat', 'rug', 'garland', 'sofa', 'bed', 'carrotc', 'nestp', 'lotusl'],
 };
 /** The skills a recipe trains, the main one first. The first-minute things at camp and the campfire train none: anyone can make those. */

@@ -17,7 +17,7 @@ import { SCENT } from '../data/skills';
 import { pick, rng } from './rng';
 import { CARE } from './company';
 import { WORK_LV, WORK_N } from '../data/workshop';
-import { cozy, fits, freeSpot, onBench, yardFits, yardSpot, type Placed } from './room';
+import { clash, cozy, fits, freeSpot, onBench, riders, yardFits, yardSpot, type Placed } from './room';
 
 /** The first minute, in order. `free` is the open game after it. */
 export const STEPS = ['meet', 'gather', 'craftBed', 'placeBed', 'gift', 'craftHood', 'pet', 'evolve', 'flame', 'free'] as const;
@@ -323,7 +323,11 @@ export class Game {
   stock(id: FurnId) { return (this.s.furn[id] ?? 0) - [...this.s.room.items, ...this.s.work.items, ...this.s.yard].filter((i) => i.id === id).length; }
   /** Of those, the ones that look like the picture, without a shape of their own. */
   plain(id: FurnId) { return this.stock(id) - this.s.clay.filter((c) => c.id === id).length; }
-  fits(p: Placed, at: Spot, skip = -1) { return at === 'yard' ? yardFits(this.s.yard, p, this.s.bed?.at ?? undefined, skip, this.s.lampAt) : fits(this.placedAt(at), p, this.sizeOf(at), skip) && !(at === 'work' && onBench(p)); }
+  fits(p: Placed, at: Spot, skip = -1) {
+    const l = this.placedAt(at), up = riders(l, skip), rest = up.length ? l.filter((_, k) => !up.includes(k) && k !== skip) : l; if (up.some((k) => clash(rest, this.along(l[k], l[skip], p), -1))) return false; // what stands on the table comes along
+    return at === 'yard' ? yardFits(this.s.yard, p, this.s.bed?.at ?? undefined, skip, this.s.lampAt) : fits(this.placedAt(at), p, this.sizeOf(at), skip) && !(at === 'work' && onBench(p));
+  }
+  private along(o: Placed, from: Placed, to: Placed): Placed { return { ...o, x: o.x + to.x - from.x, y: o.y + to.y - from.y }; }
   put(p: Placed, at: Spot = 'home') { const k = this.s.clay.findIndex((c) => c.id === p.id && c.s === p.s); if ((p.s ? k < 0 : this.plain(p.id) < 1) || !goes(p.id, at) || !this.fits(p, at)) return false; if (p.s) this.s.clay.splice(k, 1); this.placedAt(at).push({ ...p }); this.changed(null); return true; }
   freeSpot(id: FurnId, at: Spot = 'home') { return freeSpot(this.placedAt(at), id, this.sizeOf(at), at === 'work' ? onBench : undefined); }
   yardSpot(id: FurnId, px: number, py: number) { return yardSpot(this.s.yard, id, px, py, this.s.bed?.at ?? undefined, this.s.lampAt); }
@@ -340,7 +344,7 @@ export class Game {
     if (!this.free || !this.s.bed?.at || (what === 'lamp' && !this.s.lamp) || !this.campFits(what, at, lamp)) return false; const to: [number, number] = [Math.round(at[0]), Math.round(at[1])];
     if (what === 'bed') { if (this.s.lamp) this.s.lampAt = [Math.round(lamp[0]), Math.round(lamp[1])]; this.s.bed.at = to; } else this.s.lampAt = to; this.changed(null); return true;
   }
-  move(i: number, p: Placed, at: Spot = 'home') { const l = this.placedAt(at), o = l[i]; if (!o || o.id !== p.id || o.s !== p.s || !this.fits(p, at, i)) return false; l[i] = { ...p }; this.changed(null); return true; }
+  move(i: number, p: Placed, at: Spot = 'home') { const l = this.placedAt(at), o = l[i]; if (!o || o.id !== p.id || o.s !== p.s || !this.fits(p, at, i)) return false; for (const k of riders(l, i)) l[k] = this.along(l[k], o, p); l[i] = { ...p }; this.changed(null); return true; }
   store(i: number, at: Spot = 'home') { const l = this.placedAt(at); const p = l[i]; if (!p) return false; l.splice(i, 1); if (p.s) this.s.clay.push({ id: p.id, s: p.s }); this.changed(null); return true; }
   paintRoom(k: 'wall' | 'floor', n: number, at: Spot = 'home') { this.roomAt(at)[k] = n; this.changed(null); }
   /** A coin gift each time the home gets clearly cozier. */

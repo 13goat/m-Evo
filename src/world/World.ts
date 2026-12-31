@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { MAPS, BED as BED_AT, BUY, GIFT, HOUSE, PEN, PLOT_AT, SELL, STAGE, type ZoneMap } from '../data/zones';
-import { FURN, FLOORS, WALLS, type FurnId, type Spot, NEST } from '../data/furniture';
+import { FURN, FLOORS, WALLS, SURFACE, type FurnId, type Spot, NEST } from '../data/furniture';
 import { YARD, YARD_N, yardOpen } from '../data/yard';
 import { hms } from '../data/time';
 import { WEATHER, type Weather } from '../data/weather';
@@ -10,7 +10,7 @@ import { PET_IDS, PETS, type PetId } from '../data/pets';
 import { CRITTER_IDS, FAIRIES, isSpot, SPOT_IDS, type CritterId, type Place, type SpotId } from '../data/places';
 import { PIECE_IDS, SETS, setOf, SLOTS, slotOf, type PieceId, type Worn } from '../data/costume';
 import { Ground, type Pt } from '../systems/walk';
-import { clampTo, size, turn, type Placed } from '../systems/room';
+import { clampTo, riders, size, turn, under, type Placed } from '../systems/room';
 import { around, Balloons, Roam, type Yard } from '../systems/company';
 import type { Done, Game, Step, Task } from '../systems/game';
 import { JOBS, type Job } from '../data/jobs';
@@ -316,10 +316,10 @@ export class World extends Phaser.Scene {
   private cell(x: number, y: number, z = 0): Pt { const [a, b] = iso(x, y, z); return this.zone === 'camp' ? [a + YARD[0], b + YARD[1]] : [a, b]; }
   private unCell(x: number, y: number): Pt { return this.zone === 'camp' ? unIso(x - YARD[0], y - YARD[1]) : unIso(x, y); }
   /** Does this thing stand in the way at a point? Rugs and stepping stones never do. */
-  private covers(p: Placed, sx: number, sy: number) { if (FURN[p.id].layer !== 'floor') return false; const [x, y] = this.unCell(sx, sy), q = size(p.id, p.r); return x > p.x - 0.12 && x < p.x + q.w + 0.12 && y > p.y - 0.12 && y < p.y + q.d + 0.12; }
-  private furnTex(id: Placed['id'], r: number, s?: Shape) {
-    const shine = this.g.shine('f_' + id), key = `f_${id}_${r}_${shine}${s ?? ''}`, { w, d } = size(id, r), pad = 40, W = (w + d + 1) * HW + pad * 2, H = (w + d + 1) * HH + 3 * HZ + pad * 2, ox = (Math.max(d, 1) + 0.5) * HW + pad, oy = 3 * HZ + pad;
-    if (!this.textures.exists(key)) { const c = canvas(W * 2, H * 2), g = c.getContext('2d')!; g.scale(2, 2); g.translate(ox, oy); drawMade(g, id, r, shine, s); this.textures.addCanvas(key, c); }
+  private covers(p: Placed, sx: number, sy: number) { if (FURN[p.id].layer !== 'floor' && FURN[p.id].layer !== 'top') return false; const [x, y] = this.unCell(sx, sy), q = size(p.id, p.r); return x > p.x - 0.12 && x < p.x + q.w + 0.12 && y > p.y - 0.12 && y < p.y + q.d + 0.12; }
+  private furnTex(id: Placed['id'], r: number, s?: Shape, laid = false) {
+    const shine = this.g.shine('f_' + id), key = `f_${id}_${r}_${shine}${s ?? ''}${laid ? '_laid' : ''}`, { w, d } = size(id, r), pad = 40, W = (w + d + 1) * HW + pad * 2, H = (w + d + 1) * HH + 3 * HZ + pad * 2, ox = (Math.max(d, 1) + 0.5) * HW + pad, oy = 3 * HZ + pad;
+    if (!this.textures.exists(key)) { const c = canvas(W * 2, H * 2), g = c.getContext('2d')!; g.scale(2, 2); g.translate(ox, oy); drawMade(g, id, r, shine, s, laid); this.textures.addCanvas(key, c); }
     return { key, ox: ox / W, oy: oy / H };
   }
   /** Three-star pieces that move: light and embers for the lamp, a butterfly round the flowers. */
@@ -341,9 +341,14 @@ export class World extends Phaser.Scene {
     for (const [k, c] of this.life) if (!on.has(k)) { c.destroy(); this.life.delete(k); }
   }
   private placeImg(m: Img | null, p: Placed, z = 0): Img {
-    const f = FURN[p.id], t = this.furnTex(p.id, p.r, p.s), wall = f.layer === 'wall', [x, y] = wall ? (p.r % 2 ? iso(p.x, 0) : iso(0, p.x)) : this.cell(p.x, p.y), q = size(p.id, p.r), [, cy] = this.cell(p.x + q.w / 2, p.y + q.d / 2);
-    m ??= this.add.image(0, 0, t.key); return m.setTexture(t.key).setOrigin(t.ox, t.oy).setScale(0.5).setPosition(x, y).setDepth((wall ? -6 : f.layer === 'rug' ? -5 : cy) + z);
+    const f = FURN[p.id], laid = !!SURFACE[p.id] && riders(this.items, p === this.edit?.p ? this.edit.index : this.items.indexOf(p)).length > 0, t = this.furnTex(p.id, p.r, p.s, laid), wall = f.layer === 'wall', [x, y] = wall ? (p.r % 2 ? iso(p.x, 0) : iso(0, p.x)) : this.cell(p.x, p.y), q = size(p.id, p.r), [, cy] = this.cell(p.x + q.w / 2, p.y + q.d / 2), on = this.tableOf(p), low = on ? this.cell(on.x + 1, on.y + 1)[1] + 0.2 + (p.x + p.y) * 0.01 : cy;
+    m ??= this.add.image(0, 0, t.key); return m.setTexture(t.key).setOrigin(t.ox, t.oy).setScale(0.5).setPosition(x, y - this.lift(p)).setDepth((wall ? -6 : f.layer === 'rug' ? -5 : low) + z);
   }
+  /** The table a small thing stands on. One that is in the hand counts where it is held. */
+  private tableOf(p: Placed) { if (FURN[p.id].layer !== 'top') return null; const e = this.edit; return under(e && e.index >= 0 ? this.items.filter((_, i) => i !== e.index) : this.items, p); }
+  private lift(p: Placed) { const t = this.tableOf(p); return t ? SURFACE[t.id]! * HZ : 0; }
+  /** Things on a table stay on it while it is carried. */
+  private carryRiders() { const e = this.edit; if (!e || e.index < 0) return; const from = this.items[e.index]; for (const k of riders(this.items, e.index)) { const o = this.items[k], m = this.furn[k]; if (m) this.placeImg(m, { ...o, x: o.x + e.p.x - from.x, y: o.y + e.p.y - from.y }).setDepth(9001 + (o.x + o.y) * 0.01).setAlpha(0.85); const [x, y] = this.cell(o.x + e.p.x - from.x, o.y + e.p.y - from.y); m?.setPosition(x, y - SURFACE[from.id]! * HZ); } }
   private buildRoom() {
     const s = this.g.roomAt(this.spot), n = this.cellsWide, key = `room_${n}_${s.wall}_${s.floor}_${this.editing}`;
     if (key !== this.roomKey) { this.roomKey = key; const W = n * HW * 2 + 60, H = n * HH * 2 + 3 * HZ + 60; if (!this.textures.exists(key)) { const c = canvas(W * 2, H * 2), g = c.getContext('2d')!; g.scale(2, 2); g.translate(W / 2, 3 * HZ + 24); drawRoom(g, n, WALLS[s.wall], FLOORS[s.floor], this.editing); this.textures.addCanvas(key, c); } this.room ??= this.add.image(0, 0, key); this.room.setTexture(key).setOrigin(0.5, (3 * HZ + 24) / H).setScale(0.5).setDepth(-10); this.fit(); }
@@ -351,7 +356,7 @@ export class World extends Phaser.Scene {
   }
   private drawPlaced() {
     const list = this.items; while (this.furn.length > list.length) this.furn.pop()!.destroy();
-    list.forEach((p, i) => { this.furn[i] = this.placeImg(this.furn[i] ?? null, p).setAlpha(this.edit?.index === i ? 0 : 1); });
+    list.forEach((p, i) => { this.furn[i] = this.placeImg(this.furn[i] ?? null, p).setAlpha(this.edit?.index === i ? 0 : 1); }); this.carryRiders();
     const down = list.flatMap((p, i) => { const t = this.edit?.index === i ? null : shadowOf(this.textures, p.id, p.r); return t ? [{ p, t }] : []; }), out = this.zone === 'camp'; while (this.shades.length > down.length) this.shades.pop()!.destroy();
     down.forEach(({ p, t }, i) => { const [x, y] = this.cell(p.x, p.y); (this.shades[i] ??= this.add.image(0, 0, t.key)).setTexture(t.key).setOrigin(t.ox, t.oy).setScale(t.scale).setPosition(x, y).setTint(out ? 0x2f3a1c : 0x43241c).setAlpha(out ? 0.26 : 0.19).setDepth(-4); });
     if (this.built && !this.editing) for (const a of [this.naru, ...this.folk.map((f) => f.p), ...[...this.pets.values()].filter((p) => !p.inBed && !p.held)]) if (!this.ground.free(a.x, a.y)) [a.x, a.y] = this.ground.near(a.x, a.y);
@@ -410,10 +415,10 @@ export class World extends Phaser.Scene {
     const m = this.furn[i], y = m.y; this.tweens.add({ targets: m, y: { from: y - 22, to: y }, duration: 340, ease: 'Bounce.easeOut' }); this.stars.explode(12, ...this.over(e.p, 0.5)); this.hud.cozyCheck();
   }
   /** A point over a piece of furniture, for its label. */
-  private over(p: Placed, up = 1): Pt { const q = size(p.id, p.r); if (FURN[p.id].layer === 'wall') return p.r % 2 ? iso(p.x + q.w / 2, 0, 2.7) : iso(0, p.x + q.w / 2, 2.7); const [x, y] = this.cell(p.x + q.w / 2, p.y + q.d / 2); return [x, y - (FURN[p.id].layer === 'rug' ? 34 : 92) * up]; }
+  private over(p: Placed, up = 1): Pt { const q = size(p.id, p.r); if (FURN[p.id].layer === 'wall') return p.r % 2 ? iso(p.x + q.w / 2, 0, 2.7) : iso(0, p.x + q.w / 2, 2.7); const [x, y] = this.cell(p.x + q.w / 2, p.y + q.d / 2); return [x, y - (FURN[p.id].layer === 'rug' ? 34 : 92) * up - this.lift(p)]; }
   editStore() { const e = this.edit; if (!e) return; const i = e.index; this.dropEdit(); if (i >= 0) this.g.store(i, this.spot); sfx.pick(); this.refresh(); }
   private drawEdit() {
-    const e = this.edit; if (!e) return; const ok = this.editFits(), f = FURN[e.p.id], q = size(e.p.id, e.p.r); this.cursor = this.placeImg(this.cursor, e.p).setDepth(9000).setTint(ok ? 0xffffff : 0xff9a90).setAlpha(0.85); this.cursor.setData('y', this.cursor.y);
+    const e = this.edit; if (!e) return; const ok = this.editFits(), f = FURN[e.p.id], q = size(e.p.id, e.p.r); this.cursor = this.placeImg(this.cursor, e.p).setDepth(9000).setTint(ok ? 0xffffff : 0xff9a90).setAlpha(0.85); this.cursor.setData('y', this.cursor.y); this.carryRiders();
     const g = (this.cells ??= this.add.graphics().setDepth(8999)); g.clear().fillStyle(ok ? 0x9fe070 : 0xff6a5a, 0.5).lineStyle(3, 0xffffff, 0.9);
     const P = f.layer === 'wall' ? [[e.p.x, 0], [e.p.x + q.w, 0], [e.p.x + q.w, 2.6], [e.p.x, 2.6]].map(([u, v]) => (e.p.r % 2 ? iso(u, 0, v) : iso(0, u, v))) : [this.cell(e.p.x, e.p.y), this.cell(e.p.x + q.w, e.p.y), this.cell(e.p.x + q.w, e.p.y + q.d), this.cell(e.p.x, e.p.y + q.d)];
     const v = P.map(([x, y]) => new Phaser.Math.Vector2(x, y)); g.fillPoints(v, true).strokePoints(v, true, true);
@@ -421,7 +426,7 @@ export class World extends Phaser.Scene {
   private editTo(x: number, y: number) { const e = this.edit!, f = FURN[e.p.id], q = size(e.p.id, e.p.r); let p: Placed; if (f.layer === 'wall') { const r = x > 0 ? 1 : 0; p = { ...e.p, r, x: Math.round(Math.abs(x) / HW - q.w / 2), y: 0 }; } else { const [cx, cy] = this.unCell(x, y); p = { ...e.p, x: Math.round(cx - q.w / 2), y: Math.round(cy - q.d / 2) }; } p = clampTo(p, this.cellsWide); if (p.x !== e.p.x || p.y !== e.p.y || p.r !== e.p.r) { e.p = p; this.drawEdit(); this.hud.draw(); } }
   private pickFurn(x: number, y: number) {
     const [cx, cy] = this.unCell(x, y), items = this.items; let best = -1, score = -1e9;
-    items.forEach((p, i) => { const f = FURN[p.id], q = size(p.id, p.r); let ok: boolean, k = 0; if (f.layer === 'wall') { const u = Math.abs(x) / HW, v = (u * HH - y) / HZ; ok = x > 0 === (p.r % 2 === 1) && u >= p.x && u <= p.x + q.w && v > 0.8 && v < 2.6; } else { const tall = f.layer === 'rug' ? 0 : 1; ok = false; for (let z = 0; z <= tall; z += 0.25) if (cx + z >= p.x && cx + z <= p.x + q.w && cy + z >= p.y && cy + z <= p.y + q.d) ok = true; k = f.layer === 'rug' ? -100 : p.x + p.y; } if (ok && k > score) { score = k; best = i; } }); return best;
+    items.forEach((p, i) => { const f = FURN[p.id], q = size(p.id, p.r); let ok: boolean, k = 0; if (f.layer === 'wall') { const u = Math.abs(x) / HW, v = (u * HH - y) / HZ; ok = x > 0 === (p.r % 2 === 1) && u >= p.x && u <= p.x + q.w && v > 0.8 && v < 2.6; } else { const on = this.tableOf(p), base = on ? SURFACE[on.id]! : 0, tall = base + (f.layer === 'rug' ? 0 : 1); ok = false; for (let z = base; z <= tall; z += 0.25) if (cx + z >= p.x && cx + z <= p.x + q.w && cy + z >= p.y && cy + z <= p.y + q.d) ok = true; k = f.layer === 'rug' ? -100 : p.x + p.y + (on ? 3 : 0); } if (ok && k > score) { score = k; best = i; } }); return best;
   }
 
   // ---- looks

@@ -1,6 +1,7 @@
 import type { L } from './lang';
 import type { PetId } from './pets';
-export type Layer = 'floor' | 'rug' | 'wall';
+/** `top` is a small thing: it stands on a table, or on the floor where nothing else is. */
+export type Layer = 'floor' | 'rug' | 'wall' | 'top';
 /** Where it may stand: indoors unless it says `out` (only in the yard) or `any`. */
 export type Where = 'out' | 'any';
 export interface Furn { name: L; w: number; d: number; layer: Layer; cozy: number; price: number; place?: Where }
@@ -38,6 +39,10 @@ export const FURN = {
   nestm: { name: ['ชามดินอุ่นของ Mandro', 'Mandro\'s earth bowl'], w: 2, d: 2, layer: 'floor', cozy: 6, price: 0, place: 'any' },
   nestp: { name: ['กล่องนอนของ Purrpost', 'Purrpost\'s parcel bed'], w: 2, d: 2, layer: 'floor', cozy: 6, price: 0, place: 'any' },
   nestl: { name: ['อ่างบัวของ Lotopus', 'Lotopus\'s lily basin'], w: 2, d: 2, layer: 'floor', cozy: 7, price: 0, place: 'any' },
+  // from the potter's wheel
+  vased: { name: ['แจกันตกแต่ง', 'Glazed vase'], w: 1, d: 1, layer: 'top', cozy: 4, price: 0, place: 'any' },
+  teaset: { name: ['ชุดกาน้ำชา', 'Tea set'], w: 1, d: 1, layer: 'top', cozy: 6, price: 0, place: 'any' },
+  jar: { name: ['โอ่งดิน', 'Water jar'], w: 1, d: 1, layer: 'floor', cozy: 6, price: 0, place: 'any' },
   // designs that take several skills: never sold, only made
   vase: { name: ['แจกันวาดลาย', 'Painted vase'], w: 1, d: 1, layer: 'floor', cozy: 6, price: 0 },
   shelfc: { name: ['ชั้นหนังสือแกะลาย', 'Carved bookshelf'], w: 2, d: 1, layer: 'floor', cozy: 8, price: 0 },
@@ -46,6 +51,8 @@ export const FURN = {
 export type FurnId = keyof typeof FURN;
 /** Whose bed is which, and how far in front of its middle the pet sits, small and evolved. Ember Slime has the big bed at camp. */
 export const NEST: Partial<Record<PetId, { id: FurnId; seat: [number, number] }>> = { mandro: { id: 'nestm', seat: [11, 20] }, purr: { id: 'nestp', seat: [15, 17] }, loto: { id: 'nestl', seat: [15, 17] } };
+/** What small things may stand on, and how high it is in cells. */
+export const SURFACE: Partial<Record<FurnId, number>> = { table: 0.73 };
 export const FURN_IDS = Object.keys(FURN) as FurnId[];
 export type Spot = 'home' | 'yard' | 'work';
 /** May it be put down here? */
