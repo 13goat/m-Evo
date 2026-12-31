@@ -116,3 +116,5 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #2b6fd6;outline-offs
 /* the house button: an arrow into the house, or out of it */
 #bHome i{position:relative;display:block;line-height:0}#dock>#bHome.pill .way{position:absolute;left:-11px;bottom:-3px;width:25px;height:22px;filter:drop-shadow(0 0 1.5px #5a3318) drop-shadow(0 1px 1px #5a3318)}#dock>#bHome.pill.out .way{transform:scaleX(-1)}
 @media(max-width:700px),(max-height:460px){#dock>#bHome.pill .way{left:-8px;bottom:2px;width:20px;height:18px}}
+/* indoors the room fills the middle, so the shortcut sits in the corner */
+#bFav.low{top:auto;translate:none;bottom:104px}@media(max-height:460px){#bFav.low{bottom:72px}}
