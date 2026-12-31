@@ -78,7 +78,7 @@ export function petTextures(scene: Scene) { for (const p of ['mandro', 'purr', '
 export class PetActor {
   readonly sprite: Img; private shadow: Phaser.GameObjects.Ellipse; private wreath: Img | null; private flames: Phaser.GameObjects.Particles.ParticleEmitter;
   private goal: { x: number; y: number; then?: () => void; high: number } | null = null; private hop = 0; private t = Math.random() * 5; private tip = new Phaser.Math.Vector2();
-  stage: 1 | 2 = 1; /** Being carried by the player. */ held = false; /** Put down on purpose: waits here until it is asked to follow again. */ stay = false; /** Seconds to stand still, so whoever walks up can reach it. */ rest = 0; mood: Mood = 'open'; inBed = false; /** Extra stretch driven by tweens. */ puff = 1;
+  stage: 1 | 2 = 1; /** Being carried by the player. */ held = false; /** Put down on purpose: waits here until it is asked to follow again. */ stay = false; /** Seconds to stand still, so whoever walks up can reach it. */ rest = 0; mood: Mood = 'open'; inBed = false; /** How deep in the picture it lies in bed, if not just behind its own feet. */ bunk: number | null = null; /** Extra stretch driven by tweens. */ puff = 1;
   /** Painted sheets face right and have their own evolved look; the older single pictures face left. */ private readonly rich: boolean;
   constructor(scene: Scene, readonly id: PetId, public x: number, public y: number, evo: boolean) {
     this.rich = scene.textures.exists('pet_' + id);
@@ -114,7 +114,7 @@ export class PetActor {
       const f = this.held ? 10 + (Math.floor(t * 5) % 2) : this.goal ? 4 + (Math.floor(this.hop * 4) % 4) : this.mood === 'sleep' ? 8 + (Math.floor(t * 0.9) % 2) : this.puff > 1.03 ? 10 + (Math.floor(t * 6) % 2) : this.mood === 'happy' && t % 4 < 1.6 ? 3 : t % 3.4 < 0.16 ? 2 : Math.floor(t * 1.6) % 2;
       this.sprite.setTexture(k, f); if (!this.goal && !this.held) sq = 1 + (sq - 1) * 0.4; // the frames already breathe
     }
-    this.sprite.setOrigin(fx ? 1 - ox : ox, oy).setScale((z * this.puff) / Math.sqrt(sq), z * this.puff * sq).setPosition(this.x, this.y - lift).setDepth(this.held ? 8900 : this.inBed ? this.y - 12 : this.y); // under the front rim of the bed
+    this.sprite.setOrigin(fx ? 1 - ox : ox, oy).setScale((z * this.puff) / Math.sqrt(sq), z * this.puff * sq).setPosition(this.x, this.y - lift).setDepth(this.held ? 8900 : this.inBed ? this.bunk ?? this.y - 12 : this.y); // under the front rim of the bed
     this.shadow.setVisible(!this.inBed).setPosition(this.x, this.y - 3).setDepth(this.y - 1).setScale((1 - lift / 90) * (this.stage === 2 ? 1.25 : 1));
     this.wreath?.setPosition(this.x, this.y - lift - this.h * sq * this.puff * (this.id === 'mandro' ? 0.6 : 0.93)).setScale(0.5 * this.puff).setDepth(this.y + 0.1);
     if (this.stage === 2) { const f = fx ? -1 : 1; this.flames.setDepth(this.y + 0.2); if (a.key) this.tip.set(this.x + Phaser.Math.Between(-this.half, this.half), this.y - Phaser.Math.Between(10, this.h)); else this.tip.set(this.x + f * (this.rich ? -1 : 1) * a.w * s * 0.42 + Phaser.Math.Between(-5, 5), this.y - lift - this.h * 0.86); }

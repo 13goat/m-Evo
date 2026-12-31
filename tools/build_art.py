@@ -290,9 +290,31 @@ def skills():
     pack('skills', it, 1400, 88)
 
 
+# where the pets sleep: a row for each, one to three stars. LIP is the upper edge of the front rim, left to right, on a 512 px cell; what lies below it goes over the pet.
+BEDS = {'petbed_mandro_purr': ['nestm', 'nestp'], 'petbed_loto': ['nestl']}
+LIP = {
+    'nestm': [(30, 262), (75, 262), (92, 270), (110, 286), (145, 304), (200, 319), (256, 323), (312, 319), (367, 304), (402, 286), (420, 270), (437, 262), (482, 262)],
+    'nestp': [(30, 232), (80, 232), (97, 242), (112, 262), (140, 284), (190, 303), (256, 310), (322, 303), (372, 284), (400, 262), (415, 242), (432, 232), (482, 232)],
+    'nestl': [(30, 268), (90, 268), (98, 288), (120, 302), (165, 314), (210, 319), (256, 320), (302, 319), (347, 314), (392, 302), (414, 288), (422, 268), (482, 268)],
+}
+
+
+def nests():
+    it = {}; at = META['furn']
+    for name, ids in BEDS.items():
+        im = cells(name, 3, 2)
+        for i, p in enumerate(ids):
+            row = im[i * 3:i * 3 + 3]; box = [solid(q) for q in row]; u = 112 / (box[0][2] - box[0][0])
+            for s, (q, b) in enumerate(zip(row, box), 1):
+                w, h = (b[2] - b[0]) * u, (b[3] - b[1]) * u; k = f'{p}_r0' if s == 1 else f'{p}_s{s}'; at[k] = [round(-w / 2, 1), round(70 - h, 1), round(w, 1), round(h, 1)]
+                m = Image.new('L', (2048, 2048)); ImageDraw.Draw(m).polygon([(x * 4, y * 4) for x, y in LIP[p] + [(512, 512), (0, 512)]], fill=255); a = np.array(q); a[..., 3] = (a[..., 3] * (np.array(m.resize(q.size, Image.LANCZOS)) / 255)).astype(np.uint8)
+                it['f_' + k] = size(q.crop(b), w * 2.6, h * 2.6); it[f'f_{k}_rim'] = size(Image.fromarray(a).crop(b), w * 2.6, h * 2.6)
+    pack('nests', it, 1400, 88)
+
+
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills]
+    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests]
     if sys.argv[1:]: old = json.loads((APP / 'src/data/atlas.json').read_text()); ATLAS.update(old['at']); META.update(old['meta']); parts = [f for f in parts if f.__name__ in sys.argv[1:]]
     for f in parts: f()
     (APP / 'src/data/atlas.json').write_text(json.dumps({'at': ATLAS, 'meta': META}, separators=(',', ':')) + '\n')

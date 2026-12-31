@@ -1,4 +1,5 @@
 import type { L } from './lang';
+import type { PetId } from './pets';
 export type Layer = 'floor' | 'rug' | 'wall';
 /** Where it may stand: indoors unless it says `out` (only in the yard) or `any`. */
 export type Where = 'out' | 'any';
@@ -33,12 +34,18 @@ export const FURN = {
   arch: { name: ['ซุ้มดอกไม้', 'Flower arch'], w: 2, d: 1, layer: 'floor', cozy: 6, price: 0, place: 'out' },
   swing: { name: ['ชิงช้าสวน', 'Garden swing'], w: 2, d: 1, layer: 'floor', cozy: 7, price: 0, place: 'out' },
   fountain: { name: ['น้ำพุ', 'Fountain'], w: 2, d: 2, layer: 'floor', cozy: 9, price: 0, place: 'out' },
+  // where each pet sleeps
+  nestm: { name: ['ชามดินอุ่นของ Mandro', 'Mandro\'s earth bowl'], w: 2, d: 2, layer: 'floor', cozy: 6, price: 0, place: 'any' },
+  nestp: { name: ['กล่องนอนของ Purrpost', 'Purrpost\'s parcel bed'], w: 2, d: 2, layer: 'floor', cozy: 6, price: 0, place: 'any' },
+  nestl: { name: ['อ่างบัวของ Lotopus', 'Lotopus\'s lily basin'], w: 2, d: 2, layer: 'floor', cozy: 7, price: 0, place: 'any' },
   // designs that take several skills: never sold, only made
   vase: { name: ['แจกันวาดลาย', 'Painted vase'], w: 1, d: 1, layer: 'floor', cozy: 6, price: 0 },
   shelfc: { name: ['ชั้นหนังสือแกะลาย', 'Carved bookshelf'], w: 2, d: 1, layer: 'floor', cozy: 8, price: 0 },
   screen: { name: ['ฉากกั้นห้องวาดลาย', 'Painted screen'], w: 2, d: 1, layer: 'floor', cozy: 9, price: 0 },
 } as const satisfies Record<string, Furn>;
 export type FurnId = keyof typeof FURN;
+/** Whose bed is which, and how far in front of its middle the pet sits. Ember Slime has the big bed at camp. */
+export const NEST: Partial<Record<PetId, { id: FurnId; seat: number }>> = { mandro: { id: 'nestm', seat: 20 }, purr: { id: 'nestp', seat: 17 }, loto: { id: 'nestl', seat: 17 } };
 export const FURN_IDS = Object.keys(FURN) as FurnId[];
 export type Spot = 'home' | 'yard';
 /** May it be put down here? */

@@ -6,7 +6,7 @@ import { canvas } from './pen';
 /** Where a piece touches the ground at r = 0, in cells: [x0, y0, x1, y1] for a block, [x, y, radius] for something round. Anything not listed fills its cells. */
 const FEET: Partial<Record<FurnId, number[][]>> = {
   cushion: [[0.5, 0.5, 0.42]], stool: [[0.6, 0.6, 0.36]], pot: [[0.62, 0.62, 0.32]], lampf: [[0.7, 0.7, 0.36]], lotusl: [[0.68, 0.68, 0.42]], vase: [[0.58, 0.58, 0.28]],
-  mailbox: [[0.64, 0.64, 0.2]], birdhouse: [[0.72, 0.72, 0.2]], campfire: [[0.64, 0.64, 0.5]], fountain: [[1.24, 1.24, 1.02]],
+  mailbox: [[0.64, 0.64, 0.2]], birdhouse: [[0.72, 0.72, 0.2]], campfire: [[0.64, 0.64, 0.5]], fountain: [[1.24, 1.24, 1.02]], nestm: [[1.06, 1.06, 0.98]], nestp: [[1.06, 1.06, 0.98]], nestl: [[1.06, 1.06, 0.98]],
   swing: [[0, 0.05, 0.22, 0.95], [1.78, 0.05, 2, 0.95]], arch: [[0, 0.3, 0.3, 0.75], [1.7, 0.3, 2, 0.75]], fence: [[-0.08, 0.4, 2.08, 0.66]], screen: [[0.06, 0.24, 1.94, 0.76]],
   stones: [[0.08, 0.14, 0.94, 0.9], [1.08, 0.14, 1.94, 0.9]],
 };

@@ -32,6 +32,7 @@ export const RECIPES: Recipe[] = [
   furn('tank', 'fire', { stone: 2, fish: 1, pearl: 1 }, 0, 'loto'), furn('lotusl', 'fire', { pearl: 1, petal: 3 }, 0, 'loto'),
   furn('stones', 'wood', { stone: 3 }, 2), furn('fence', 'wood', { wood: 3 }, 2), furn('campfire', 'fire', { stone: 3, wood: 2 }, 3), furn('bench', 'wood', { wood: 4, stone: 1 }, 4),
   furn('birdhouse', 'wood', { wood: 2, feather: 2 }, 5), furn('arch', 'wood', { wood: 2, petal: 4 }, 6), furn('swing', 'sew', { wood: 4, cloth: 1, petal: 2 }, 8), furn('fountain', 'wood', { stone: 6, shell: 2, pearl: 1 }, 10),
+  furn('nestm', 'wood', { stone: 3, carrot: 1 }, 3), furn('nestp', 'sew', { wood: 3, cloth: 1, feather: 1 }, 5), furn('nestl', 'wood', { stone: 4, petal: 2, shell: 1 }, 9),
   art('vase', 'wood', { stone: 2, petal: 3 }, 3, { clay: 2, paint: 2 }), art('shelfc', 'wood', { wood: 5, stone: 2 }, 5, { wood: 3, carve: 2 }), art('screen', 'wood', { wood: 3, cloth: 2, petal: 2 }, 6, { wood: 2, sew: 2, paint: 2 }),
   ...PIECE_IDS.filter((p) => SETS[setOf(p)].pet).map((p): Recipe => ({ id: p, name: pieceName(p), tab: 'wear', kind: slotOf(p) === 'wings' ? 'fire' : slotOf(p) === 'feet' ? 'wood' : 'sew', cost: pieceCost(p), out: { piece: p }, at: 0, evo: SETS[setOf(p)].pet! })),
 ];
