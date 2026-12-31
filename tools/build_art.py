@@ -247,7 +247,12 @@ def craft_rows(name, at): ids = name.split('_'); return [(p, v) for p in ids for
 
 # the garden: one, two and three stars side by side, a row for each view. How wide the plain piece is drawn, and how far below its corner cell it touches the ground.
 GARDEN = {'garden_bench': [('bench', 'r0'), ('bench', 'r1')], 'garden_swing': [('swing', 'r0'), ('swing', 'r1')], 'garden_fence_stones': [('fence', 'r0'), ('stones', 'r0')], 'garden_campfire_birdhouse': [('campfire', 'r0'), ('birdhouse', 'r0')], 'garden_arch_fountain': [('arch', 'r0'), ('fountain', 'r0')]}
-STANDS = {'bench': (112, 58), 'swing': (116, 58), 'fence': (86, 52), 'stones': (108, 57), 'campfire': (64, 37), 'birdhouse': (44, 30), 'arch': (104, 55), 'fountain': (150, 78)}
+STANDS = {'bench': (112, 58), 'swing': (116, 58), 'fence': (101, 57), 'stones': (97, 55), 'campfire': (64, 37), 'birdhouse': (58, 31), 'arch': (104, 55), 'fountain': (150, 78)}
+
+
+def lean(q, k):
+    """Slide each column down by k px per px, posts staying upright: the rails were painted flatter than the grid, so a row of fences made steps."""
+    return q.transform(q.size, Image.Transform.AFFINE, (1, 0, 0, -k, 1, k * q.width / 2), Image.Resampling.BICUBIC)
 
 
 def garden():
@@ -256,6 +261,7 @@ def garden():
         if not (RAW / f'{name}.png').exists(): continue
         im = cells(name, 3, 2)
         for i, (p, view) in enumerate(rows):
+            if p == 'fence': im[i * 3:i * 3 + 3] = [lean(q, .15) for q in im[i * 3:i * 3 + 3]]
             box = [solid(q) for q in im[i * 3:i * 3 + 3]]; wide, foot = STANDS[p]; u = wide / (box[0][2] - box[0][0]); mid = 0 if p in ('campfire', 'birdhouse', 'fountain') else 20; mid = -mid if view == 'r1' else mid
             for s, (q, b) in enumerate(zip(im[i * 3:i * 3 + 3], box), 1): # one scale for all three, so better work may be a little larger
                 w, h = (b[2] - b[0]) * u, (b[3] - b[1]) * u; k = f'{p}_{view}' if s == 1 else f"{p}_s{s}{'b' if view == 'r1' else ''}"; it['f_' + k] = size(q.crop(b), w * 2.6, h * 2.6); at[k] = [round(mid - w / 2, 1), round(foot - h, 1), round(w, 1), round(h, 1)]
