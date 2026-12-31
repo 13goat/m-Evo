@@ -14,12 +14,12 @@ import type { Game, Step } from '../systems/game';
 import type { Hud } from '../ui/hud';
 import { drawCrop, drawIcon, DRAWN, oldFile, PAINTED } from '../draw/icons';
 import { drawCritter } from '../draw/critter';
-import { drawFurn, drawRoom, HH, HW, HZ, iso, unIso } from '../draw/iso';
+import { drawRoom, HH, HW, HZ, iso, unIso } from '../draw/iso';
 import { canvas, dark, flower, oval, type Ctx } from '../draw/pen';
 import { EMOTE, Fairy, Person, PetActor, petTextures } from './actors';
 import { bedArt, FAIRY_CELL, has, put, putBalloon, putMid, sheet } from '../draw/art';
 import type { Look } from '../draw/doll';
-import { adorn } from '../draw/adorn';
+import { drawMade } from '../draw/adorn';
 import { sfx } from '../audio';
 import { pref } from '../systems/save';
 
@@ -240,7 +240,7 @@ export class World extends Phaser.Scene {
   }
   private furnTex(id: Placed['id'], r: number) {
     const shine = this.g.shine('f_' + id), key = `f_${id}_${r}_${shine}`, { w, d } = size(id, r), pad = 40, W = (w + d + 1) * HW + pad * 2, H = (w + d + 1) * HH + 3 * HZ + pad * 2, ox = (Math.max(d, 1) + 0.5) * HW + pad, oy = 3 * HZ + pad;
-    if (!this.textures.exists(key)) { const c = canvas(W * 2, H * 2), g = c.getContext('2d')!; g.scale(2, 2); g.translate(ox, oy); drawFurn(g, id, r); adorn(g, id, shine); this.textures.addCanvas(key, c); }
+    if (!this.textures.exists(key)) { const c = canvas(W * 2, H * 2), g = c.getContext('2d')!; g.scale(2, 2); g.translate(ox, oy); drawMade(g, id, r, shine); this.textures.addCanvas(key, c); }
     return { key, ox: ox / W, oy: oy / H };
   }
   /** Three-star pieces that move: light and embers for the lamp, a butterfly round the flowers. */

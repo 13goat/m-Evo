@@ -1,10 +1,11 @@
 """Cuts the painted sheets into small atlases for the game: icons, critters, pets, furniture, crops, props, scenes.
 
-Run: python3 tools/build_art.py   (needs Pillow and numpy; run build_naru.py for the character)
+Run: python3 tools/build_art.py [part ...]  A part is a function below, such as rare; the other sheets then stay as they are.
+      (needs Pillow and numpy; run build_naru.py for the character)
 Reads Raw-Assets, never writes there. A file named *_v2.png wins over the first one.
 Writes public/art/v4/*.webp and src/data/atlas.json, where each name maps to [sheet, x, y, w, h].
 """
-import csv, json
+import csv, json, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
@@ -204,7 +205,32 @@ def hand():
     o.save(OUT / 'guide_hand.webp', quality=90, method=6)
 
 
+# ---- rare finds, the mischief-makers of the mini-games and furniture made with two or three stars (Design/prototype-art-v0.16 and v0.17)
+def rare():
+    it = {}
+    for s, names in (('rare_1', ('nectar', 'glowcap', 'opal', '', 'stardust')), ('rare_2', ('', 'amber', 'blackpearl', 'heartgem', 'moonpiece'))):
+        for n, im in zip(names, cells(s, 3, 2)):
+            if n: it['ic_' + n] = fit(im, 192, 192, 7)
+    for n, im in zip(('rainbow', 'starstone'), cells('rare_fix_1', 2, 1)): it['ic_' + n] = fit(im, 192, 192, 7)
+    f = cells('traps_2', 4, 2)
+    for n, fr in (('bee', f[0:2]), ('spiky', f[2:4]), ('urchin', f[4:6]), ('spider', f[6:7]), ('redbud', f[7:8])): # one box for both frames, so the body does not jump
+        b = [solid(i) for i in fr]; q = (min(i[0] for i in b), min(i[1] for i in b), max(i[2] for i in b), max(i[3] for i in b)); k = 240 / max(q[2] - q[0], q[3] - q[1])
+        for i, im in enumerate(fr): it[f'tr_{n}_{i}'] = size(im.crop(q), (q[2] - q[0]) * k, (q[3] - q[1]) * k)
+    pack('rare', it, 1168, 86)
+
+
+def crafted():
+    """Painted over a copy of the plain piece that was 640 px tall and stood on y = 700 in a 768 px cell, so the same scale puts them in the same place."""
+    it = {}; at = META['furn']
+    for p, two in (('pot', cells('premium_plant', 2, 1)), ('lampf', cells('premium_sample', 2, 2)[2:])):
+        x, y, w, h = at[p + '_r0']; u = h / 640
+        for s, im in zip((2, 3), two): a, b, c, d = solid(im); it[f'f_{p}_s{s}'] = size(im.crop((a, b, c, d)), (c - a) * u * 2.6, (d - b) * u * 2.6); at[f'{p}_s{s}'] = [round(x + w / 2 + (a - 384) * u, 1), round(y + h + (b - 700) * u, 1), round((c - a) * u, 1), round((d - b) * u, 1)]
+    pack('crafted', it, 700, 88)
+
+
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    for f in (icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand): f()
+    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted]
+    if sys.argv[1:]: old = json.loads((APP / 'src/data/atlas.json').read_text()); ATLAS.update(old['at']); META.update(old['meta']); parts = [f for f in parts if f.__name__ in sys.argv[1:]]
+    for f in parts: f()
     (APP / 'src/data/atlas.json').write_text(json.dumps({'at': ATLAS, 'meta': META}, separators=(',', ':')) + '\n')

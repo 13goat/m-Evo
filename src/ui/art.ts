@@ -2,11 +2,10 @@
 import { oldFile, drawIcon } from '../draw/icons';
 import { drawCritter } from '../draw/critter';
 import { drawDoll, FH, FW, FY, type Look } from '../draw/doll';
-import { drawFurn } from '../draw/iso';
 import { bedArt, BED_ART, has, PET_SHEET, putMid, putPiece, sheet } from '../draw/art';
 import { box, canvas, dot, line, oval, poly, type Ctx } from '../draw/pen';
 import { glint, type Shine } from '../draw/gloss';
-import { adorn } from '../draw/adorn';
+import { drawMade } from '../draw/adorn';
 import type { FurnId } from '../data/furniture';
 import { DYES, SETS, setOf, slotOf, type Dye, type PieceId, type Slot } from '../data/costume';
 import type { CritterId } from '../data/places';
@@ -27,10 +26,10 @@ const CROP: Record<Slot, [x: number, y: number, s: number]> = { hat: [35, 0, 185
 const spark = (g: Ctx, s: Shine) => { if (s === 3) { g.setTransform(1, 0, 0, 1, 0, 0); glint(g, 112, 34, 15); glint(g, 34, 108, 9); } };
 export const pieceUrl = (p: PieceId, dye?: Dye, shine: Shine = 1) => made(`p${p}${dye ?? ''}${shine}`, 144, 144, (g) => { if (putPiece(g, p, dye && dye !== 'own' ? DYES[dye].c : undefined, shine)) { spark(g, shine); return; } const [x, y, s] = CROP[slotOf(p)]; g.scale(144 / s, 144 / s); g.translate(-x, -y); drawDoll(g, { worn: { [slotOf(p)]: p }, dyes: dye ? { [p]: dye } : {} }, 0); });
 const trims = new Map<string, [HTMLCanvasElement, number, number, number, number]>();
-/** Fits a piece of furniture into a picture, measured by what is really drawn. */
+/** Fits a piece of furniture into a picture, measured by what is really drawn, with a little room for soft edges. */
 export function furnInto(g: Ctx, id: FurnId, r: number, w: number, h: number, shine: Shine = 1) {
   let t = trims.get(id + r + shine);
-  if (!t) { const c = canvas(900, 900), q = c.getContext('2d', { willReadFrequently: true })!; q.translate(450, 480); q.scale(2, 2); drawFurn(q, id, r); adorn(q, id, shine); const d = q.getImageData(0, 0, 900, 900).data; let x0 = 900, y0 = 900, x1 = 0, y1 = 0; for (let y = 0; y < 900; y += 2) for (let x = 0; x < 900; x += 2) if (d[(y * 900 + x) * 4 + 3] > 40) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 2); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 2); } trims.set(id + r + shine, (t = [c, x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)])); }
+  if (!t) { const c = canvas(900, 900), q = c.getContext('2d', { willReadFrequently: true })!; q.translate(450, 480); q.scale(2, 2); drawMade(q, id, r, shine); const d = q.getImageData(0, 0, 900, 900).data; let x0 = 900, y0 = 900, x1 = 0, y1 = 0; for (let y = 0; y < 900; y += 2) for (let x = 0; x < 900; x += 2) if (d[(y * 900 + x) * 4 + 3] > 40) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 2); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 2); } trims.set(id + r + shine, (t = [c, x0 - 3, y0 - 3, Math.max(1, x1 - x0 + 6), Math.max(1, y1 - y0 + 6)])); }
   const [c, x, y, W, H] = t, k = Math.min((w * 0.9) / W, (h * 0.9) / H, 1.5); g.drawImage(c, x, y, W, H, (w - W * k) / 2, (h - H * k) / 2, W * k, H * k);
 }
 export const furnUrl = (id: FurnId, shine: Shine = 1) => made('f' + id + shine, 144, 144, (g) => { furnInto(g, id, 0, 144, 144, shine); });
