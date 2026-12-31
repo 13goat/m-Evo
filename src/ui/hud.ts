@@ -197,7 +197,7 @@ export class Hud {
   }
   /** Every fairy: how close it is to being impressed, or what its double is doing. */
   private fairyPage() {
-    return h('div', '', h('p', 'hint next', tr(['ทำให้ภูติประทับใจ แล้วเขาจะให้ยืมร่างแยกมาช่วยงาน ร่างแยกทำงานตอนเปิดเกมอยู่', 'Impress a fairy and it lends you its double. Doubles work while the game is open'])),
+    return h('div', '', h('p', 'hint next', tr(['ทำให้ภูติประทับใจ แล้วเขาจะให้ยืมร่างแยก ร่างแยกจะผลัดกันแวะมาช่วยทีละตัว ตอนเปิดเกมอยู่', 'Impress a fairy and it lends you its double. Doubles drop by to help, one at a time, while the game is open'])),
       ...SPOT_IDS.map((k) => { const open = this.g.spotOpen(k), lent = !!this.s.doubles[k]; return h('article', 'pet fairy', pic(fairyUrl(k), 'face' + (open ? '' : ' black')), h('div', '', h('h3', '', open ? tr(FAIRIES[k].name) : '???'), ...(lent ? this.jobs(k) : open ? this.friendRow(k) : [h('p', '', tr([`อีก ${SPOTS[k].at - this.s.orders} ออเดอร์จะได้พบกัน`, `${SPOTS[k].at - this.s.orders} more orders until you meet`]))]))); }));
   }
   /** What a fairy still waits for, as hearts and a list. */
@@ -209,14 +209,14 @@ export class Hud {
   /** What the double of a fairy does, with the other jobs to choose from. */
   private jobs(k: SpotId): Kid[] {
     const d = this.s.doubles[k]!, tile = (j: Job | null, ic: Kid, l: L) => { const b = btn('tile' + (d.job === j ? ' on' : ''), [ic, h('small', '', tr(l))], () => this.g.setJob(k, j)); b.ariaPressed = String(d.job === j); return b; };
-    return [h('div', 'levels jobs', ...JOB_IDS.map((j) => tile(j, icon(JOBS[j].icon), JOBS[j].name)), tile(null, has('fx_z') ? pic(cutUrl('fx_z'), 'ic') : icon('moon'), ['พัก', 'Rest'])), h('p', 'hint', (d.job ? tr(JOBS[d.job].about) : tr(['กำลังพักอยู่', 'Taking a rest'])) + (d.n ? tr([` · ช่วยไปแล้ว ${d.n} ครั้ง`, ` · helped ${d.n} times`]) : ''))];
+    return [h('div', 'levels jobs', ...JOB_IDS.map((j) => tile(j, icon(JOBS[j].icon), JOBS[j].name)), tile(null, has('fx_z') ? pic(cutUrl('fx_z'), 'ic') : icon('moon'), ['พัก', 'Rest'])), h('p', 'hint', (d.job ? tr(JOBS[d.job].about) + tr(this.s.visit.who === k ? [' · กำลังช่วยอยู่ตอนนี้', ' · helping right now'] : [' · เดี๋ยวจะแวะมา', ' · will drop by']) : tr(['กำลังพักอยู่', 'Taking a rest'])) + (d.n ? tr([` · ช่วยไปแล้ว ${d.n} ครั้ง`, ` · helped ${d.n} times`]) : ''))];
   }
   /** Tapping a double at work. */
   openDouble(k: SpotId) { if (this.blocked()) return; this.open(['ร่างแยก' + FAIRIES[k].name[0], `${FAIRIES[k].name[1]}'s double`], () => [h('div', 'center', pic(fairyUrl(k, true), 'big'), ...this.jobs(k), btn('go', tr(T.nice), () => this.close()))]); }
   /** The moment an impressed fairy shares its double. */
   private borrow(k: SpotId) {
     this.close(); if (this.modal || !this.g.lend(k)) return;
-    this.world.splitScene(k, () => { sfx.reveal(); this.open(['ได้ร่างแยกมาช่วยงาน!', 'A double to help you!'], () => [h('div', 'center', pic(fairyUrl(k, true), 'big'), h('p', '', tr([`${FAIRIES[k].name[0]}ประทับใจคุณมาก เลือกงานให้ร่างแยกได้เลย เปลี่ยนทีหลังได้ในสมุดสะสม`, `The ${FAIRIES[k].name[1]} is so fond of you. Choose a job for its double. You can change it later in the collection`])), ...this.jobs(k), btn('go', tr(T.nice), () => this.close()))]); });
+    this.world.splitScene(k, () => { sfx.reveal(); this.open(['ได้ร่างแยกมาช่วยงาน!', 'A double to help you!'], () => [h('div', 'center', pic(fairyUrl(k, true), 'big'), h('p', '', tr([`${FAIRIES[k].name[0]}ประทับใจคุณมาก ร่างแยกจะแวะมาช่วยเป็นครั้งคราว เลือกงานได้เลย เปลี่ยนทีหลังได้ในสมุดสะสม`, `The ${FAIRIES[k].name[1]} is so fond of you. Its double will drop by to help now and then. Choose its job; you can change it later in the collection`])), ...this.jobs(k), btn('go', tr(T.nice), () => this.close()))]); });
   }
   /** Shown after a trip once the fairy has something to give. */
   private thanks(k: SpotId): Kid { return this.g.impressed(k) && !this.s.doubles[k] ? h('div', 'about', pic(fairyUrl(k)), h('div', '', h('b', '', tr([`${FAIRIES[k].name[0]}ประทับใจแล้ว!`, `The ${FAIRIES[k].name[1]} is impressed!`])), btn('go small', tr(['ไปรับร่างแยก', 'Meet its double']), () => this.borrow(k)))) : null; }
@@ -392,7 +392,7 @@ export class Hud {
   }
   /** After a trip: stay with the fairy if Naru is standing there. */
   private leaveSpot(k: SpotId) { this.close(); if (!this.modal && this.world.zone !== k) this.openMap(); }
-  openSpot(k: SpotId) { if (this.blocked()) return; const S = SPOTS[k]; this.open(FAIRIES[k].name, () => [h('div', 'center', this.thanks(k), ...(this.s.doubles[k] ? [h('p', 'perk on', tr(['สนิทกันแล้ว ร่างแยกกำลังช่วยงานคุณ', 'You are friends. Its double is helping you']))] : this.g.impressed(k) ? [] : this.friendRow(k)), h('p', '', tr(S.about)), ...this.levels(k), h('div', 'need', ...S.loot.map(([i]) => h('div', '', icon(i), tr(ITEMS[i].name)))), h('div', 'grid', ...[...S.critters.map((c) => [null, c] as [Weather | null, CritterId]), ...S.rare].map(([w, c]) => h('div', 'tile' + (this.s.critters[c] ? '' : ' shade') + (w && w === this.g.weather ? ' can' : ''), pic(critterUrl(c)), h('small', '', this.s.critters[c] ? tr(CRITTERS[c]) : '???'), w ? icon('w_' + w, 'tag') : null))), h('p', 'hint', tr([`ตอนนี้: ${tr(WEATHER[this.g.weather])} ตัวที่มีไอคอนอากาศจะออกมาเฉพาะอากาศนั้น`, `Now: ${tr(WEATHER[this.g.weather])}. Those with a weather icon only come out in that weather`])), h('div', 'row', btn('go', tr(['เล่นมินิเกม', 'Play']), () => this.trip(k)), btn('alt', tr(T.back), () => this.leaveSpot(k))))]); }
+  openSpot(k: SpotId) { if (this.blocked()) return; const S = SPOTS[k]; this.open(FAIRIES[k].name, () => [h('div', 'center', this.thanks(k), ...(this.s.doubles[k] ? [h('p', 'perk on', tr(this.s.visit.who === k ? ['สนิทกันแล้ว ร่างแยกกำลังช่วยงานคุณ', 'You are friends. Its double is helping you'] : ['สนิทกันแล้ว ร่างแยกจะแวะมาช่วยเป็นครั้งคราว', 'You are friends. Its double drops by to help now and then']))] : this.g.impressed(k) ? [] : this.friendRow(k)), h('p', '', tr(S.about)), ...this.levels(k), h('div', 'need', ...S.loot.map(([i]) => h('div', '', icon(i), tr(ITEMS[i].name)))), h('div', 'grid', ...[...S.critters.map((c) => [null, c] as [Weather | null, CritterId]), ...S.rare].map(([w, c]) => h('div', 'tile' + (this.s.critters[c] ? '' : ' shade') + (w && w === this.g.weather ? ' can' : ''), pic(critterUrl(c)), h('small', '', this.s.critters[c] ? tr(CRITTERS[c]) : '???'), w ? icon('w_' + w, 'tag') : null))), h('p', 'hint', tr([`ตอนนี้: ${tr(WEATHER[this.g.weather])} ตัวที่มีไอคอนอากาศจะออกมาเฉพาะอากาศนั้น`, `Now: ${tr(WEATHER[this.g.weather])}. Those with a weather icon only come out in that weather`])), h('div', 'row', btn('go', tr(['เล่นมินิเกม', 'Play']), () => this.trip(k)), btn('alt', tr(T.back), () => this.leaveSpot(k))))]); }
   private level(k: SpotId): Tier { return Math.min(this.tier[k] ?? 0, this.g.tierOf(k)) as Tier; }
   /** The three levels of a mini-game, and what the chosen one is like. */
   private levels(k: SpotId): Kid[] {

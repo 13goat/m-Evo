@@ -1,7 +1,7 @@
 import { BED_DYES, DYES, fullSet, PIECE_IDS, piecePrice, setOf, SLOTS, slotOf, type BedDye, type Dye, type PieceId, type Slot, type Worn } from '../data/costume';
 import { FURN, FURN_IDS, type FurnId } from '../data/furniture';
 import { CROP_IDS, CROPS, ITEM_IDS, ITEMS, RARE_IDS, WATER_CUT, type Bag, type CropId, type ItemId } from '../data/items';
-import { DUST_COINS, DUST_EVERY, DUST_MAX, GATHERS, GATHER_MAX, JOB_IDS, JOBS, type Job } from '../data/jobs';
+import { AWAY, DUST_COINS, DUST_EVERY, DUST_MAX, GATHERS, GATHER_MAX, JOB_IDS, JOBS, VISIT, type Job } from '../data/jobs';
 import type { L } from '../data/lang';
 import { PET_IDS, PETS, type PetId } from '../data/pets';
 import { CRITTER_IDS, isSpot, PLOTS, reach, ROOM, SPOT_IDS, SPOTS, ZONES, type CritterId, type Place, type SpotId, type Zone } from '../data/places';
@@ -36,6 +36,7 @@ export interface State {
   furn: Partial<Record<FurnId, number>>; room: { items: Placed[]; wall: number; floor: number }; cozyPaid: number;
   critters: Partial<Record<CritterId, number>>; missed: number; /** The hardest exploring level open at each spot, and rare things ever found. */ tier: Partial<Record<SpotId, number>>; finds: Partial<Record<ItemId, number>>;
   /** Fairies that have lent their double, what it does (null = resting) and how often it has helped. */ doubles: Partial<Record<SpotId, { job: Job | null; n: number }>>; dust: { at: number; list: Dust[] };
+  /** The double helping right now and when it leaves; or nobody, and when the next one comes. */ visit: { who: SpotId | null; at: number; last: SpotId | null };
   shop: { day: number; bought: number[] }; giftAt: number; showAt: number; seed: number;
   clock: number; times: Partial<Record<Step, number>>;
 }
@@ -51,7 +52,7 @@ export const fresh = (seed = Math.floor(Math.random() * 1e9)): State => ({
   pets: Object.fromEntries(PET_IDS.map((p) => [p, { bond: 0, evo: false }])) as State['pets'], pal: 'slime', ask: {},
   plots: Array(12).fill(null), packets: ['carrot', 'cotton'], made: [], stars: {}, skill: { sew: 0, fire: 0, wood: 0 },
   pieces: SLOTS.map((k) => `fox_${k}` as PieceId), worn: Object.fromEntries(SLOTS.map((k) => [k, `fox_${k}`])) as Worn, dyes: {},
-  furn: {}, room: { items: [], wall: 0, floor: 0 }, cozyPaid: 0, critters: {}, missed: 0, tier: {}, finds: {}, doubles: {}, dust: { at: 0, list: [] },
+  furn: {}, room: { items: [], wall: 0, floor: 0 }, cozyPaid: 0, critters: {}, missed: 0, tier: {}, finds: {}, doubles: {}, dust: { at: 0, list: [] }, visit: { who: null, at: 0, last: null },
   shop: { day: 0, bought: [] }, giftAt: 0, showAt: 0, seed, clock: 0, times: {},
 });
 
@@ -338,14 +339,22 @@ export class Game {
     return { met, all: all.length, levels, have: met + levels, need: all.length + 2 };
   }
   impressed(k: SpotId) { const f = this.friendship(k); return f.have >= f.need; }
-  /** An impressed fairy lends its double, once and for good. It starts on work nobody does yet. */
-  lend(k: SpotId): Job | null { if (!this.free || !this.spotOpen(k) || !this.impressed(k) || this.s.doubles[k]) return null; const job = JOB_IDS.find((j) => !this.doublesOn(j).length) ?? 'farm'; this.s.doubles[k] = { job, n: 0 }; this.changed(null); return job; }
+  /** An impressed fairy lends its double, once and for good. It starts on work nobody does yet, with a first visit right away. */
+  lend(k: SpotId): Job | null { if (!this.free || !this.spotOpen(k) || !this.impressed(k) || this.s.doubles[k]) return null; const job = JOB_IDS.find((j) => !this.doublesOn(j).length) ?? 'farm'; this.s.doubles[k] = { job, n: 0 }; this.come(k); this.changed(null); return job; }
   doublesOn(job: Job) { return SPOT_IDS.filter((k) => this.s.doubles[k]?.job === job); }
   setJob(k: SpotId, job: Job | null) { const d = this.s.doubles[k]; if (!d || d.job === job) return false; d.job = job; this.rest.delete(k); this.changed(null); return true; }
+  private come(k: SpotId) { this.s.visit = { who: k, at: this.now() + VISIT, last: k }; this.rest.delete(k); }
+  /** Who comes and goes. One double at a time, picked at random, and not the same one twice running when there is another. */
+  visits(): { came: SpotId | null; left: SpotId | null } {
+    const v = this.s.visit, now = this.now(), gone = v.who; if (v.at > now + AWAY[1]) v.at = now + AWAY[1]; // the clock was set back
+    if (gone) { if (now < v.at && this.s.doubles[gone]?.job) return { came: null, left: null }; this.s.visit = { who: null, at: now + AWAY[0] + this.roll()() * (AWAY[1] - AWAY[0]), last: gone }; this.changed(null); return { came: null, left: gone }; }
+    const can = SPOT_IDS.filter((k) => this.s.doubles[k]?.job); if (now < v.at || !can.length) return { came: null, left: null };
+    const others = can.filter((k) => k !== v.last), k = pick(others.length ? others : can, this.roll()); this.come(k); this.changed(null); return { came: k, left: null };
+  }
   /** When each double is ready for its next piece of work. Not saved: doubles only work while the game is open. */
   private rest = new Map<SpotId, number>();
-  /** Rested, and not told to rest? The first piece of work comes after a full pause. */
-  due(k: SpotId) { const d = this.s.doubles[k]; if (!d?.job) return false; const at = this.rest.get(k); if (at === undefined) { this.rest.set(k, this.now() + JOBS[d.job].every); return false; } return this.now() >= at; }
+  /** Here on a visit and rested? The first piece of work comes after a full pause. */
+  due(k: SpotId) { const d = this.s.doubles[k]; if (!d?.job || this.s.visit.who !== k) return false; const at = this.rest.get(k); if (at === undefined) { this.rest.set(k, this.now() + JOBS[d.job].every); return false; } return this.now() >= at; }
   /** What there is to do for a job right now. `taken` leaves out what another double is already on its way to. */
   task(job: Job, taken: (t: Task) => boolean = () => false): Task | null {
     const s = this.s, first = (l: Task[]) => l.find((t) => !taken(t)) ?? null, plots = s.plots.slice(0, this.plotCount).map((p, i) => ({ p, i }));
@@ -355,7 +364,7 @@ export class Game {
   }
   /** A double does one piece of work. Null when it is no longer there to do. */
   work(k: SpotId, t: Task): Done | null {
-    const d = this.s.doubles[k]; if (!d?.job) return null; let done: Done | null = null;
+    const d = this.s.doubles[k]; if (!d?.job || this.s.visit.who !== k) return null; let done: Done | null = null;
     if (t.do === 'harvest') { const h = this.harvest(t.i); done = h && { ...h, coins: 0 }; } else if (t.do === 'water') done = this.water(t.i) ? { item: null, n: 0, coins: 0 } : null;
     else if (t.do === 'gather') { if (this.s.inv[t.item] < GATHER_MAX) { this.s.inv[t.item] += t.n; done = { item: t.item, n: t.n, coins: 0 }; } } else if (t.do === 'sweep') done = this.sweep(t.id);
     if (!done) return null; d.n++; this.rest.set(k, this.now() + JOBS[d.job].every); this.changed(null); return done;

@@ -2,7 +2,7 @@ import { fresh, STEPS, type State } from './game';
 import { PIECE_IDS } from '../data/costume';
 import { FURN } from '../data/furniture';
 import { DUST_MAX, JOB_IDS, type Job } from '../data/jobs';
-import { SPOT_IDS } from '../data/places';
+import { SPOT_IDS, type SpotId } from '../data/places';
 import { fits, type Placed } from './room';
 const KEY = 'mevo-save', CLOUD = 'mevo-cloud-mock';
 
@@ -28,6 +28,7 @@ export function restore(raw: unknown): State {
   for (const [k, p] of Object.entries(s.worn)) if (!s.pieces.includes(p!)) delete s.worn[k as never];
   const kept: Placed[] = []; for (const p of s.room.items) if (p && FURN[p.id] && fits(kept, p, 99)) kept.push(p); s.room.items = kept;
   const lent: State['doubles'] = {}; for (const k of SPOT_IDS) { const d: unknown = s.doubles[k]; if (isObj(d)) lent[k] = { job: JOB_IDS.includes(d.job as Job) ? (d.job as Job) : null, n: n(d.n) }; } s.doubles = lent;
+  const known = (k: unknown) => (SPOT_IDS.includes(k as SpotId) && lent[k as SpotId] ? (k as SpotId) : null); const v = isObj(raw.visit) ? raw.visit : {}; s.visit = { who: known(v.who), at: n(v.at), last: known(v.last) };
   const share = (v: unknown) => Number.isFinite(v) && (v as number) >= 0 && (v as number) <= 1; s.dust.list = s.dust.list.filter((d) => isObj(d) && Number.isFinite(d.id) && share(d.x) && share(d.y)).slice(0, DUST_MAX);
   return s;
 }

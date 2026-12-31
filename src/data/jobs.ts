@@ -14,3 +14,5 @@ export const GATHERS: [ItemId, number][] = [['cotton', 2], ['feather', 1], ['woo
 export const GATHER_MAX = 20;
 /** Dust in the house: a new patch every so often, never more than a few. It does no harm. */
 export const DUST_EVERY = 90_000, DUST_MAX = 5, DUST_COINS = 5;
+/** Doubles drop by one at a time: a visit, then a pause of random length before the next one, so the work stays the player's own. */
+export const VISIT = 120_000, AWAY: readonly [number, number] = [180_000, 360_000];

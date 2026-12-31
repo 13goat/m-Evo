@@ -11,7 +11,7 @@ import { PIECE_IDS, SETS, setOf, SLOTS, slotOf, type PieceId, type Worn } from '
 import { Ground, type Pt } from '../systems/walk';
 import { clampTo, fits, size, turn, type Placed } from '../systems/room';
 import type { Done, Game, Step, Task } from '../systems/game';
-import type { Job } from '../data/jobs';
+import { JOBS, type Job } from '../data/jobs';
 import type { Hud } from '../ui/hud';
 import { drawCrop, drawIcon, DRAWN, oldFile, PAINTED } from '../draw/icons';
 import { drawCritter } from '../draw/critter';
@@ -389,22 +389,29 @@ export class World extends Phaser.Scene {
   private love(m: PetActor, n: number) { this.hearts.explode(n, m.x, m.y - m.h * 0.8); sfx.love(); }
 
   // ---- the doubles of the fairies
-  /** Which doubles are seen in this zone: farm hands on the farm, cleaners at home, gatherers at camp and on the farm. */
+  /** Which double is seen in this zone while it visits: farm hands on the farm, cleaners at home, gatherers at camp and on the farm. */
   private works(job: Job | null | undefined) { return job === 'farm' ? this.zone === 'farm' : job === 'clean' ? this.zone === 'home' : job === 'gather' ? this.zone === 'camp' || this.zone === 'farm' : false; }
   private gatherDoubles() {
-    for (const k of SPOT_IDS) { const on = this.works(this.g.s.doubles[k]?.job) && !this.editing, a = this.doubles.get(k); if (on && !a) this.doubles.set(k, new Double(this, k, ...this.roam(), () => this.roam())); else if (!on && a) { a.destroy(); this.doubles.delete(k); this.jobs.delete(k); } }
+    for (const k of SPOT_IDS) { const on = this.g.s.visit.who === k && this.works(this.g.s.doubles[k]?.job) && !this.editing, a = this.doubles.get(k); if (on && !a) this.doubles.set(k, new Double(this, k, ...this.roam(), () => this.roam())); else if (!on && a) { a.destroy(); this.doubles.delete(k); this.jobs.delete(k); } }
   }
   /** Somewhere to float to while there is nothing to do: near Naru more often than not, so the player sees it. */
   private roam(): Pt { if (this.map && Math.random() < 0.6) return this.ground.near(this.naru.x + Phaser.Math.Between(-230, 230), this.naru.y + Phaser.Math.Between(-90, 90)); return this.wander(); }
   /** Once a second: whoever is rested starts on the next piece of work. In sight it flies there first; elsewhere it is simply done. An open sheet waits, so no button moves under the finger. */
   private helpers() {
-    const g = this.g; if (!g.free || this.locked || this.editing || (this.hud.modal && this.hud.modal.id !== 'mini')) return; g.settle();
+    const g = this.g; if (!g.free || this.locked || this.editing || (this.hud.modal && this.hud.modal.id !== 'mini')) return; g.settle(); this.greet();
     for (const k of SPOT_IDS) {
       if (this.jobs.has(k) || !g.due(k)) continue; const job = g.s.doubles[k]!.job!, key = (t: Task) => JSON.stringify(t), busy = new Set([...this.jobs.values()].map(key)), t = g.task(job, (q) => busy.has(key(q))); if (!t) continue;
       const a = this.doubles.get(k); if (!a || this.hud.modal) { g.work(k, t); continue; }
       const node = t.do === 'gather' ? this.nodes.find((n, i) => n.item === t.item && this.live(n, i)) : undefined, [x, y]: Pt = t.do === 'gather' ? (node ? [node.x, node.y + 6] : this.wander()) : t.do === 'sweep' ? this.dustAt(t.id) : [PLOT_AT(t.i)[0], PLOT_AT(t.i)[1] + 24];
       this.jobs.set(k, t); a.goTo(x, y, () => { this.jobs.delete(k); const r = g.work(k, t); if (!r) return; a.twirl(); if (node && this.live(node, this.nodes.indexOf(node))) this.empty(node); this.show(r, x, y, t.do === 'water'); });
     }
+  }
+  /** Tells the player when a double comes to help and when it goes back. During a mini-game it stays quiet. */
+  private greet() {
+    const who = this.g.s.visit.who, a = who && this.doubles.get(who), at: Pt | null = a ? [a.x, a.y - 62] : null, { came, left } = this.g.visits(); if (!came && !left) return; this.gatherDoubles();
+    if (left && at) this.stars.explode(16, ...at); const d = came && this.doubles.get(came); if (d) { this.stars.explode(16, d.x, d.y - 62); d.twirl(); } if (this.hud.modal) return;
+    if (came) { const j = JOBS[this.g.s.doubles[came]!.job!].name; sfx.love(); this.hud.toast([`${FAIRIES[came].name[0]}แวะมาช่วย${j[0]}`, `The ${FAIRIES[came].name[1]} came to help: ${j[1].toLowerCase()}`]); }
+    else if (left) this.hud.toast([`${FAIRIES[left].name[0]}กลับไปพักแล้ว ไว้มาใหม่นะ`, `The ${FAIRIES[left].name[1]} went home to rest. See you soon`]);
   }
   private live(n: Node, i: number) { return this.zone === 'camp' ? !this.g.s.picked[i] : !n.gone; }
   /** A plant or branch that a double has just taken. It grows back as usual. */

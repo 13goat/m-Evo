@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DUST_COINS, DUST_EVERY, DUST_MAX, GATHER_MAX, JOBS } from '../src/data/jobs';
+import { DUST_COINS, DUST_EVERY, DUST_MAX, GATHER_MAX, JOBS, AWAY, VISIT } from '../src/data/jobs';
 import { SPOT_IDS, SPOTS, type SpotId } from '../src/data/places';
 import { fresh, Game } from '../src/systems/game';
 import { restore } from '../src/systems/save';
@@ -25,6 +25,17 @@ describe('the work of a double', () => {
   });
   it('gathers what there is least of, and stops when there is plenty', () => { const g = lent('gather'); for (let i = 0; i < 200; i++) { const t = g.task('gather'); if (!t) break; expect(g.work('meadow', t)).toBeTruthy(); } for (const i of ['cotton', 'feather', 'wood', 'stone'] as const) { expect(g.s.inv[i]).toBeGreaterThanOrEqual(GATHER_MAX); expect(g.s.inv[i]).toBeLessThan(GATHER_MAX + 2); } expect(g.task('gather')).toBeNull(); });
   it('sweeps up dust', () => { const g = lent('clean'); g.settle(); g.skip(DUST_EVERY); expect(g.settle()).toBe(true); const c = g.s.coins, t = g.task('clean')!; expect(g.work('meadow', t)!.coins).toBe(DUST_COINS); expect(g.s.coins).toBe(c + DUST_COINS); expect(g.task('clean')).toBeNull(); expect(g.work('meadow', t)).toBeNull(); });
+});
+describe('visits', () => {
+  it('come one at a time, end, and leave a pause of random length', () => {
+    const g = open(); for (const k of ['meadow', 'river', 'cave'] as const) { charm(g, k); g.lend(k); } expect(g.s.visit.who).toBe('cave'); let last: SpotId = 'cave'; const pauses = new Set<number>(), seen = new Set<SpotId>();
+    for (let i = 0; i < 40; i++) {
+      g.skip(VISIT - 1); expect(g.visits()).toEqual({ came: null, left: null }); g.skip(1); expect(g.visits()).toEqual({ came: null, left: last }); expect(SPOT_IDS.some((k) => g.due(k))).toBe(false);
+      let wait = 0, came: SpotId | null = null; while (!came) { g.skip(1000); wait += 1000; came = g.visits().came; } expect(wait).toBeGreaterThanOrEqual(AWAY[0]); expect(wait).toBeLessThanOrEqual(AWAY[1] + 1000); expect(came).not.toBe(last); last = came; pauses.add(wait); seen.add(came);
+    } expect(pauses.size).toBeGreaterThan(5); expect(seen.size).toBe(3);
+  });
+  it('a double alone comes back by itself; one told to rest goes and stays away', () => { const g = open(); charm(g, 'meadow'); g.lend('meadow'); g.skip(VISIT); g.visits(); g.skip(AWAY[1]); expect(g.visits().came).toBe('meadow'); g.setJob('meadow', null); expect(g.visits().left).toBe('meadow'); g.skip(1e8); expect(g.visits().came).toBeNull(); g.setJob('meadow', 'clean'); expect(g.visits().came).toBe('meadow'); });
+  it('survives a reload, a set-back clock and a damaged save', () => { const g = open(); charm(g, 'meadow'); g.lend('meadow'); const d = JSON.parse(JSON.stringify(g.s)); expect(restore(d).visit).toEqual(g.s.visit); g.skip(-1e9); g.visits(); g.skip(AWAY[1]); expect(g.visits().left).toBe('meadow'); expect(restore({ ...d, visit: { who: 'moon', at: 'x', last: 3 } }).visit).toEqual({ who: null, at: 0, last: null }); });
 });
 describe('dust', () => {
   it('stays little, also after a long time away', () => { const g = open(); expect(g.settle()).toBe(false); g.skip(DUST_EVERY * 500); g.settle(); expect(g.s.dust.list.length).toBe(3); for (let i = 0; i < 20; i++) { g.skip(DUST_EVERY); g.settle(); } expect(g.s.dust.list.length).toBe(DUST_MAX); expect(new Set(g.s.dust.list.map((d) => d.id)).size).toBe(DUST_MAX); });
