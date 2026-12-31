@@ -4,9 +4,9 @@ const TURNS = [0, 0.5, -0.5, 1, -1, 1.45, -1.45];
 export class Ground {
   /** Size of the ground, when it has a stream or walls that need finding a way round. */ private size: Pt | null = null;
   constructor(readonly free: (x: number, y: number) => boolean) {}
-  static area(poly: Pt[], rocks: [number, number, number][], size: Pt | null = null) {
+  static area(poly: Pt[], rocks: [number, number, number][], size: Pt | null = null, shut: (x: number, y: number) => boolean = () => false) {
     const inside = (x: number, y: number) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
-    const g = new Ground((x, y) => inside(x, y) && !rocks.some(([rx, ry, r]) => (x - rx) ** 2 + ((y - ry) * 1.6) ** 2 < r * r)); g.size = size; return g;
+    const g = new Ground((x, y) => inside(x, y) && !rocks.some(([rx, ry, r]) => (x - rx) ** 2 + ((y - ry) * 1.6) ** 2 < r * r) && !shut(x, y)); g.size = size; return g;
   }
   private clear(a: Pt, b: Pt) { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 8); for (let i = 1; i < n; i++) if (!this.free(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n)) return false; return true; }
   /** Corners to walk past on the way, ending at the target: over the bridge, through the passage. Only the target if nothing is in the way. */

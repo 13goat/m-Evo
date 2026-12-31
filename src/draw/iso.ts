@@ -28,6 +28,13 @@ const PARTS: Partial<Record<FurnId, Part[]>> = {
   carrotc: [b(0.1, 0.1, 0, 0.8, 0.8, 0.42, '#f08a35', 'cyl'), b(0.16, 0.16, 0.42, 0.68, 0.68, 0.1, CREAM, 'cyl'), b(0.12, 0.02, 0.36, 0.76, 0.2, 0.62, '#f08a35'), b(0.24, -0.04, 0.95, 0.52, 0.34, 0.46, GREEN, 'leaf')],
   mailbox: [b(0.42, 0.42, 0, 0.16, 0.16, 0.8, W), b(0.16, 0.12, 0.8, 0.68, 0.76, 0.42, '#2f8f95'), b(0.16, 0.12, 1.22, 0.68, 0.76, 0.1, light('#2f8f95', 0.3)), b(0.84, 0.3, 0.98, 0.06, 0.1, 0.42, '#e3b04b'), b(0.3, 0.88, 0.93, 0.4, 0.03, 0.2, CREAM)],
   tank: [b(0.05, 0.1, 0, 1.9, 0.8, 0.4, W), b(0.12, 0.16, 0.4, 1.76, 0.68, 0.8, '#7fd0ea', 'water'), b(0.08, 0.12, 1.2, 1.84, 0.76, 0.08, W2)],
+  fence: [b(0, 0.42, 0, 0.16, 0.16, 0.8, W), b(1.84, 0.42, 0, 0.16, 0.16, 0.8, W), b(0.16, 0.46, 0.2, 1.68, 0.08, 0.14, W2), b(0.16, 0.46, 0.52, 1.68, 0.08, 0.14, W2)],
+  bench: [...legs(2, 1, 0.38, W), b(0.08, 0.1, 0.38, 1.84, 0.8, 0.1, W2), b(0.08, 0.1, 0.48, 1.84, 0.1, 0.6, W2)],
+  campfire: [b(0.12, 0.12, 0, 0.76, 0.76, 0.16, '#a7a9b8', 'cyl'), b(0.24, 0.24, 0.14, 0.52, 0.52, 0.8, '#ff7a2c', 'glow')],
+  birdhouse: [b(0.43, 0.43, 0, 0.14, 0.14, 1.2, W), b(0.24, 0.24, 1.2, 0.52, 0.52, 0.5, CREAM), b(0.16, 0.16, 1.7, 0.68, 0.68, 0.14, RED)],
+  arch: [b(0.05, 0.4, 0, 0.18, 0.2, 2.1, W2), b(1.77, 0.4, 0, 0.18, 0.2, 2.1, W2), b(0, 0.32, 2.1, 2, 0.36, 0.14, W2), b(0.1, 0.25, 2.1, 0.6, 0.5, 0.45, GREEN, 'leaf'), b(1.2, 0.25, 2.1, 0.6, 0.5, 0.45, GREEN, 'leaf')],
+  swing: [b(0.02, 0.4, 0, 0.14, 0.2, 1.8, W), b(1.84, 0.4, 0, 0.14, 0.2, 1.8, W), b(0.3, 0.2, 0.5, 1.4, 0.6, 0.12, W2), b(0.3, 0.2, 0.62, 1.4, 0.1, 0.5, W2), b(0, 0.36, 1.8, 2, 0.28, 0.14, W)],
+  fountain: [b(0.1, 0.1, 0, 1.8, 1.8, 0.4, '#a7a9b8', 'cyl'), b(0.3, 0.3, 0.38, 1.4, 1.4, 0.04, '#7fd0ea', 'cyl'), b(0.82, 0.82, 0.4, 0.36, 0.36, 0.7, '#b8bac8', 'cyl'), b(0.55, 0.55, 1.1, 0.9, 0.9, 0.14, '#7fd0ea', 'cyl')],
   lotusl: [b(0.16, 0.16, 0, 0.68, 0.68, 0.16, '#5a9a5a', 'cyl'), b(0.14, 0.14, 0.14, 0.72, 0.72, 0.6, '#ff9dba', 'flower')],
 };
 /** Turns a part a quarter step inside a footprint of w x d. */
@@ -49,7 +56,7 @@ export function drawFurn(g: Ctx, id: FurnId, r: number, t = 0) {
   if (putFurn(g, id, r)) return;
   const f = FURN[id];
   if (f.layer === 'wall') return onWall(g, id, r % 2, f.w, t);
-  if (f.layer === 'rug') { const { w, d } = size(id, r), [cx, cy] = iso(w / 2, d / 2); if (id === 'rug') for (const [k, c] of [[1, '#e8705a'], [0.82, '#fff0d8'], [0.62, '#f5b04a'], [0.36, '#e8705a']] as const) shape(g, c, () => g.ellipse(cx, cy, w * HW * 0.68 * k, w * HH * 0.68 * k, 0, 0, 7), { flat: true, line: k === 1 ? 2.4 : 1 }); else for (const [k, c] of [[0.08, '#5a7ab8'], [0.26, '#fff0d8'], [0.4, '#8fb7e0']] as const) poly(g, c, [...iso(k, k), ...iso(w - k, k), ...iso(w - k, d - k), ...iso(k, d - k)], k === 0.08 ? 2.4 : 1); return; }
+  if (f.layer === 'rug') { const { w, d } = size(id, r), [cx, cy] = iso(w / 2, d / 2); if (id === 'stones') { for (const u of [0.18, 0.5, 0.82]) { const [x, y] = iso(w * (w > d ? u : 0.5), d * (d > w ? u : 0.5)); oval(g, '#a7a9b8', x, y, 21, 11, 0, 2); } return; } if (id === 'rug') for (const [k, c] of [[1, '#e8705a'], [0.82, '#fff0d8'], [0.62, '#f5b04a'], [0.36, '#e8705a']] as const) shape(g, c, () => g.ellipse(cx, cy, w * HW * 0.68 * k, w * HH * 0.68 * k, 0, 0, 7), { flat: true, line: k === 1 ? 2.4 : 1 }); else for (const [k, c] of [[0.08, '#5a7ab8'], [0.26, '#fff0d8'], [0.4, '#8fb7e0']] as const) poly(g, c, [...iso(k, k), ...iso(w - k, k), ...iso(w - k, d - k), ...iso(k, d - k)], k === 0.08 ? 2.4 : 1); return; }
   const parts = PARTS[id]!.map((p) => spin(p, f.w, f.d, r));
   parts.sort((p, q) => { // p behind q when it ends before q starts on some axis
     const before = (a: Part, c: Part) => a.x + a.w <= c.x + 0.011 || a.y + a.d <= c.y + 0.011 || a.z + a.h <= c.z + 0.011, x = before(p, q), y = before(q, p);

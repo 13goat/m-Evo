@@ -27,6 +27,8 @@ export const RECIPES: Recipe[] = [
   furn('planter', 'wood', { wood: 2, carrot: 3 }, 0, 'mandro'), furn('carrotc', 'sew', { cloth: 2, petal: 2 }, 0, 'mandro'),
   furn('mailbox', 'wood', { wood: 2, feather: 2 }, 0, 'purr'), furn('clock', 'wood', { wood: 1, stone: 2, feather: 1 }, 0, 'purr'),
   furn('tank', 'fire', { stone: 2, fish: 1, pearl: 1 }, 0, 'loto'), furn('lotusl', 'fire', { pearl: 1, petal: 3 }, 0, 'loto'),
+  furn('stones', 'wood', { stone: 3 }, 2), furn('fence', 'wood', { wood: 3 }, 2), furn('campfire', 'fire', { stone: 3, wood: 2 }, 3), furn('bench', 'wood', { wood: 4, stone: 1 }, 4),
+  furn('birdhouse', 'wood', { wood: 2, feather: 2 }, 5), furn('arch', 'wood', { wood: 2, petal: 4 }, 6), furn('swing', 'sew', { wood: 4, cloth: 1, petal: 2 }, 8), furn('fountain', 'wood', { stone: 6, shell: 2, pearl: 1 }, 10),
   ...PIECE_IDS.filter((p) => SETS[setOf(p)].pet).map((p): Recipe => ({ id: p, name: pieceName(p), tab: 'wear', kind: slotOf(p) === 'wings' ? 'fire' : slotOf(p) === 'feet' ? 'wood' : 'sew', cost: pieceCost(p), out: { piece: p }, at: 0, evo: SETS[setOf(p)].pet! })),
 ];
 export const RECIPE = Object.fromEntries(RECIPES.map((r) => [r.id, r])) as Record<string, Recipe>;

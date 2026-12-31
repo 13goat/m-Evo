@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { MAPS, BED as BED_AT, BUY, GIFT, HOUSE, PEN, PLOT_AT, SELL, STAGE, type ZoneMap } from '../data/zones';
-import { FURN, FLOORS, WALLS } from '../data/furniture';
+import { FURN, FLOORS, WALLS, type FurnId, type Spot } from '../data/furniture';
+import { YARD, YARD_N, yardOpen } from '../data/yard';
 import { hms } from '../data/time';
 import { WEATHER, type Weather } from '../data/weather';
 import { CROPS, ITEMS, PAINTED_CROP, type CropId, type ItemId } from '../data/items';
@@ -9,7 +10,7 @@ import { PET_IDS, PETS, type PetId } from '../data/pets';
 import { CRITTER_IDS, FAIRIES, isSpot, SPOT_IDS, type CritterId, type Place, type SpotId } from '../data/places';
 import { PIECE_IDS, SETS, setOf, SLOTS, slotOf, type PieceId, type Worn } from '../data/costume';
 import { Ground, type Pt } from '../systems/walk';
-import { clampTo, fits, size, turn, type Placed } from '../systems/room';
+import { clampTo, size, turn, type Placed } from '../systems/room';
 import type { Done, Game, Step, Task } from '../systems/game';
 import { JOBS, type Job } from '../data/jobs';
 import type { Hud } from '../ui/hud';
@@ -52,6 +53,8 @@ interface Node { item: ItemId; n: number; x: number; y: number; img: Img; glow: 
 export const ZOOM = [1, 0.85, 0.72, 0.62, 0.52] as const;
 /** The step a new player starts with (0 is the closest): 3/5 on a touch screen, 2/5 with a mouse. */
 export const zoomStart = () => matchMedia('(pointer: coarse)').matches ? 2 : 1;
+/** What gives light in the yard at night, and how high above the ground. */
+const GLOW: Partial<Record<FurnId, number>> = { lampf: 58, lotusl: 18, campfire: 26 };
 export interface Edit { p: Placed; index: number }
 
 /** Draws whichever zone Naru is in and turns taps into rules. Rebuilt from the saved state every time a zone is entered. */
@@ -64,7 +67,7 @@ export class World extends Phaser.Scene {
   private gift: { img: Img; pet: PetId; glow: Aura } | null = null; private giftWait = 8; private box: Img | null = null;
   private arrow!: Img; private ring!: Phaser.GameObjects.Ellipse; private stars!: Emit; private hearts!: Emit; private glints!: Emit; private zz!: Emit; private trail!: Emit; private trailAt = new Phaser.Math.Vector2();
   private keys!: Record<string, Phaser.Input.Keyboard.Key>; private zoomed = 1; private dragging = false; private heartWait = 0; private shine = 0; private asks = new Map<PetId, Phaser.GameObjects.Container>();
-  private furn: Img[] = []; private room: Img | null = null; private cursor: Img | null = null; private cells: Phaser.GameObjects.Graphics | null = null; private roomKey = ''; private chores: { i: number; do: 'harvest' | 'plant' | 'water' }[] = []; private animals: { c: CritterId; img: Img; tx: number; ty: number; t: number }[] = []; private look = ''; private built = false; private leaving = false;
+  private furn: Img[] = []; private yardGlow: Img[] = []; private shades: Phaser.GameObjects.Graphics | null = null; private lawn: Phaser.GameObjects.Graphics | null = null; private room: Img | null = null; private cursor: Img | null = null; private cells: Phaser.GameObjects.Graphics | null = null; private roomKey = ''; private chores: { i: number; do: 'harvest' | 'plant' | 'water' }[] = []; private animals: { c: CritterId; img: Img; tx: number; ty: number; t: number }[] = []; private look = ''; private built = false; private leaving = false;
   /** The garden behind the room, always filling the screen. */ private view: Img | null = null;
   frames = { n: 0, t: 0, worst: 0 };
   /** Which step of ZOOM the player chose. */
@@ -80,7 +83,7 @@ export class World extends Phaser.Scene {
   constructor(private g: Game, private hud: Hud, private dpr: () => number) { super('world'); }
   init(d: { zone?: Place }) {
     this.fairy = null; this.doubles = new Map(); this.jobs = new Map(); this.dust = new Map();
-    this.zone = d.zone ?? 'camp'; this.pets = new Map(); this.folk = []; this.things = []; this.nodes = []; this.life.clear(); this.plots = []; this.glows = []; this.furn = []; this.animals = []; this.chores = []; this.asks = new Map();
+    this.zone = d.zone ?? 'camp'; this.pets = new Map(); this.folk = []; this.things = []; this.nodes = []; this.life.clear(); this.plots = []; this.glows = []; this.furn = []; this.yardGlow = []; this.shades = this.lawn = null; this.animals = []; this.chores = []; this.asks = new Map();
     this.bedBack = this.bedFront = this.lamp = this.lampGlow = this.box = this.room = this.cursor = this.cells = null; this.gift = null; this.edit = null; this.editing = false; this.locked = false; this.leaving = false; this.roomKey = ''; this.giftWait = 8; this.built = false; this.heartWait = 0; this.grab = null; this.placed = null; this.sky = []; this.weather = null;
   }
   preload() {
@@ -124,7 +127,7 @@ export class World extends Phaser.Scene {
   create() {
     if (isSpot(this.zone) && !this.textures.exists('map_' + this.zone)) { this.hud.toast(['โหลดแผนที่ไม่สำเร็จ ลองใหม่อีกครั้ง', 'The map did not load. Please try again']); this.scene.restart({ zone: 'camp' }); return; }
     this.bakeOnce(); const s = this.g.s, home = this.zone === 'home', m = (this.map = home ? null : MAPS[this.zone as 'camp']);
-    if (m) { this.add.image(0, 0, m.bg).setOrigin(0).setDepth(-10); this.beyond(m); this.ground = Ground.area(m.walk, m.rocks, m.fairy ? [m.w, m.h] : null); } else this.ground = this.homeGround();
+    if (m) { this.add.image(0, 0, m.bg).setOrigin(0).setDepth(-10); this.beyond(m); this.ground = Ground.area(m.walk, m.rocks, m.fairy || this.zone === 'camp' ? [m.w, m.h] : null, this.zone === 'camp' ? (x, y) => this.g.s.yard.some((p) => this.covers(p, x, y)) : undefined); } else this.ground = this.homeGround();
     this.arrow = this.add.image(0, 0, 'pointer').setAngle(90).setDepth(9500).setVisible(false);
     this.ring = this.add.ellipse(0, 0, 40, 18).setStrokeStyle(4, 0xffffff, 0.9).setAlpha(0).setDepth(1);
     this.stars = this.add.particles(0, 0, 'p_star', { lifespan: 900, speed: { min: 60, max: 240 }, scale: { start: 0.7, end: 0 }, rotate: { min: 0, max: 180 }, gravityY: 90, emitting: false }).setDepth(9400); this.glints = this.add.particles(0, 0, 'p_star', { lifespan: 800, speed: 6, scale: { start: 0.15, end: 0.5, ease: 'Sine.easeOut' }, alpha: { start: 1, end: 0 }, rotate: { min: -20, max: 20 }, emitting: false }).setDepth(9399);
@@ -240,8 +243,16 @@ export class World extends Phaser.Scene {
 
   // ---- home
   private homeGround() {
-    return new Ground((sx, sy) => { const [x, y] = unIso(sx, sy), n = this.g.roomSize; if (x < 0.25 || y < 0.25 || x > n - 0.25 || y > n - 0.25) return false; return !this.g.s.room.items.some((p) => { if (FURN[p.id].layer !== 'floor') return false; const q = size(p.id, p.r); return x > p.x - 0.12 && x < p.x + q.w + 0.12 && y > p.y - 0.12 && y < p.y + q.d + 0.12; }); });
+    return new Ground((sx, sy) => { const [x, y] = unIso(sx, sy), n = this.g.roomSize; if (x < 0.25 || y < 0.25 || x > n - 0.25 || y > n - 0.25) return false; return !this.g.s.room.items.some((p) => this.covers(p, sx, sy)); });
   }
+  /** Which of the two places to decorate this is, and what stands there. */
+  private get spot(): Spot { return this.zone === 'camp' ? 'yard' : 'home'; }
+  private get items() { return this.g.placedAt(this.spot); }
+  /** From cells to the picture and back: the room starts at 0,0 and the yard lies somewhere on the camp map. */
+  private cell(x: number, y: number, z = 0): Pt { const [a, b] = iso(x, y, z); return this.zone === 'camp' ? [a + YARD[0], b + YARD[1]] : [a, b]; }
+  private unCell(x: number, y: number): Pt { return this.zone === 'camp' ? unIso(x - YARD[0], y - YARD[1]) : unIso(x, y); }
+  /** Does this thing stand in the way at a point? Rugs and stepping stones never do. */
+  private covers(p: Placed, sx: number, sy: number) { if (FURN[p.id].layer !== 'floor') return false; const [x, y] = this.unCell(sx, sy), q = size(p.id, p.r); return x > p.x - 0.12 && x < p.x + q.w + 0.12 && y > p.y - 0.12 && y < p.y + q.d + 0.12; }
   private furnTex(id: Placed['id'], r: number) {
     const shine = this.g.shine('f_' + id), key = `f_${id}_${r}_${shine}`, { w, d } = size(id, r), pad = 40, W = (w + d + 1) * HW + pad * 2, H = (w + d + 1) * HH + 3 * HZ + pad * 2, ox = (Math.max(d, 1) + 0.5) * HW + pad, oy = 3 * HZ + pad;
     if (!this.textures.exists(key)) { const c = canvas(W * 2, H * 2), g = c.getContext('2d')!; g.scale(2, 2); g.translate(ox, oy); drawMade(g, id, r, shine); this.textures.addCanvas(key, c); }
@@ -251,8 +262,8 @@ export class World extends Phaser.Scene {
   private life = new Map<string, Phaser.GameObjects.Container>();
   private liven(time: number) {
     const on = new Set<string>();
-    if (!this.edit) for (const p of this.g.s.room.items) {
-      if ((p.id !== 'lampf' && p.id !== 'pot') || this.g.shine('f_' + p.id) < 3) continue; const k = `${p.id}_${p.x}_${p.y}`, [x, y] = iso(p.x + 0.5, p.y + 0.5), t = time / 1000 + p.x * 1.7 + p.y; on.add(k); let c = this.life.get(k);
+    if (!this.edit) for (const p of this.items) {
+      if ((p.id !== 'lampf' && p.id !== 'pot') || this.g.shine('f_' + p.id) < 3) continue; const k = `${p.id}_${p.x}_${p.y}`, [x, y] = this.cell(p.x + 0.5, p.y + 0.5), t = time / 1000 + p.x * 1.7 + p.y; on.add(k); let c = this.life.get(k);
       if (p.id === 'lampf') {
         if (!c) { const pool = this.add.image(0, 0, 'p_glow').setTint(0xffa850).setBlendMode('ADD').setAlpha(0.5), glow = this.add.image(0, -62, 'p_glow').setTint(0xffa840).setBlendMode('ADD'), sparks = [0, 1, 2, 3].map(() => this.add.circle(0, 0, 1.8, 0xffe08a)); this.life.set(k, (c = this.add.container(x, y, [pool, glow, ...sparks]).setDepth(y - 0.5))); }
         const [pool, glow, ...sparks] = c.list as (Phaser.GameObjects.Ellipse & Img)[], fl = 1 + Math.sin(t * 5) * 0.04 + Math.sin(t * 11) * 0.02; pool.setScale(2.4 * fl, 1.2 * fl); glow.setScale(1.9 * fl).setAlpha(0.7);
@@ -266,38 +277,63 @@ export class World extends Phaser.Scene {
     for (const [k, c] of this.life) if (!on.has(k)) { c.destroy(); this.life.delete(k); }
   }
   private placeImg(m: Img | null, p: Placed, z = 0): Img {
-    const f = FURN[p.id], t = this.furnTex(p.id, p.r), wall = f.layer === 'wall', [x, y] = wall ? (p.r % 2 ? iso(p.x, 0) : iso(0, p.x)) : iso(p.x, p.y), q = size(p.id, p.r), [, cy] = iso(p.x + q.w / 2, p.y + q.d / 2);
+    const f = FURN[p.id], t = this.furnTex(p.id, p.r), wall = f.layer === 'wall', [x, y] = wall ? (p.r % 2 ? iso(p.x, 0) : iso(0, p.x)) : this.cell(p.x, p.y), q = size(p.id, p.r), [, cy] = this.cell(p.x + q.w / 2, p.y + q.d / 2);
     m ??= this.add.image(0, 0, t.key); return m.setTexture(t.key).setOrigin(t.ox, t.oy).setScale(0.5).setPosition(x, y).setDepth((wall ? -6 : f.layer === 'rug' ? -5 : cy) + z);
   }
   private buildRoom() {
     const s = this.g.s.room, n = this.g.roomSize, key = `room_${n}_${s.wall}_${s.floor}_${this.editing}`;
     if (key !== this.roomKey) { this.roomKey = key; const W = n * HW * 2 + 60, H = n * HH * 2 + 3 * HZ + 60; if (!this.textures.exists(key)) { const c = canvas(W * 2, H * 2), g = c.getContext('2d')!; g.scale(2, 2); g.translate(W / 2, 3 * HZ + 24); drawRoom(g, n, WALLS[s.wall], FLOORS[s.floor], this.editing); this.textures.addCanvas(key, c); } this.room ??= this.add.image(0, 0, key); this.room.setTexture(key).setOrigin(0.5, (3 * HZ + 24) / H).setScale(0.5).setDepth(-10); this.fit(); }
-    while (this.furn.length > s.items.length) this.furn.pop()!.destroy();
-    s.items.forEach((p, i) => { this.furn[i] = this.placeImg(this.furn[i] ?? null, p).setAlpha(this.edit?.index === i ? 0 : 1); });
+    this.drawPlaced();
+  }
+  private drawPlaced() {
+    const list = this.items; while (this.furn.length > list.length) this.furn.pop()!.destroy();
+    list.forEach((p, i) => { this.furn[i] = this.placeImg(this.furn[i] ?? null, p).setAlpha(this.edit?.index === i ? 0 : 1); });
     if (this.built && !this.editing) for (const a of [this.naru, ...this.folk.map((f) => f.p), ...this.pets.values()]) if (!this.ground.free(a.x, a.y)) [a.x, a.y] = this.ground.near(a.x, a.y);
   }
-  startEdit() { if (this.zone !== 'home') return; this.editing = true; this.placed = null; this.edit = null; this.naru.stop(); for (const o of [this.naru.sprite, ...[...this.pets.values()].map((p) => p.sprite), ...this.folk.map((f) => f.p.sprite)]) o.setAlpha(0.25); this.refresh(); }
-  stopEdit() { this.dropEdit(); this.editing = false; this.placed = null; for (const o of [this.naru.sprite, ...[...this.pets.values()].map((p) => p.sprite), ...this.folk.map((f) => f.p.sprite)]) o.setAlpha(1); this.refresh(); }
+  /** What stands on the lawns at camp: a soft shadow under each thing, light round the lamps at night, and the open grass while decorating. */
+  private drawYard() {
+    this.drawPlaced(); const shade = (this.shades ??= this.add.graphics().setDepth(-4)).clear().fillStyle(0x3c4614, 0.2), lit: Pt[] = [];
+    this.items.forEach((p, i) => { if (this.edit?.index === i) return; const q = size(p.id, p.r), [x, y] = this.cell(p.x + q.w / 2, p.y + q.d / 2); if (FURN[p.id].layer === 'floor') shade.fillEllipse(x, y + 3, (q.w + q.d) * HW * 0.72, (q.w + q.d) * HH * 0.72); const up = GLOW[p.id]; if (up !== undefined) lit.push([x, y - up]); });
+    while (this.yardGlow.length > lit.length) this.yardGlow.pop()!.destroy(); lit.forEach(([x, y], i) => { (this.yardGlow[i] ??= this.add.image(0, 0, 'p_glow').setTint(0xffa850).setBlendMode('ADD').setDepth(9001).setScale(2.4)).setPosition(x, y); });
+    if (!this.editing) { this.lawn?.destroy(); this.lawn = null; } else if (!this.lawn) { const g = (this.lawn = this.add.graphics().setDepth(-3)).fillStyle(0xffffff, 0.16).lineStyle(1.5, 0xffffff, 0.4), bed = this.g.s.bed?.at ?? undefined; for (let x = 0; x < YARD_N; x++) for (let y = 0; y < YARD_N; y++) if (yardOpen(x, y, bed)) { const v = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([a, b]) => new Phaser.Math.Vector2(...this.cell(x + a, y + b))); g.fillPoints(v, true).strokePoints(v, true, true); } }
+  }
+  /** Is there a place to decorate here? */
+  get canEdit() { return this.zone === 'home' || (this.zone === 'camp' && this.g.zoneOpen('home')); }
+  /** Takes something from stock: indoors to the middle of the room, in the yard to the free grass nearest to what is on screen. */
+  take(id: FurnId) {
+    const c = this.cameras.main, yard = this.zone === 'camp', p = yard ? this.g.yardSpot(id, c.worldView.centerX, c.worldView.centerY - (70 * this.dpr()) / c.zoom) : this.g.freeSpot(id); if (!p) return false; this.hold(p);
+    if (yard) { const [x, y] = this.over(p, 0); if (!Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(c.worldView), -90, -120).contains(x, y)) c.pan(x, y + (70 * this.dpr()) / c.zoom, 300, 'Sine.easeInOut', true); } return true;
+  }
+  /** While something is carried to the edge of the screen, the map moves along under it. */
+  private carryOn(dt: number) {
+    const p = this.input.activePointer, c = this.cameras.main, d = this.dpr(), m = 56 * d, low = c.height - 200 * d; if (!this.edit || !this.dragging || !p.isDown || !this.press.moved) return;
+    const dx = p.x < m ? -1 : p.x > c.width - m ? 1 : 0, dy = p.y < m ? -1 : p.y > low ? 1 : 0; if (!dx && !dy) return; this.scrollBy((dx * 420 * dt * d) / c.zoom, (dy * 300 * dt * d) / c.zoom); const q = c.getWorldPoint(p.x, p.y); this.editTo(q.x, q.y);
+  }
+  private scrollBy(x: number, y: number) { const c = this.cameras.main; c.setScroll(c.clampX(c.scrollX + x), c.clampY(c.scrollY + y)); }
+  startEdit() { if (!this.canEdit || this.locked) return; if (this.map) this.cameras.main.stopFollow(); this.editing = true; this.placed = null; this.edit = null; this.naru.stop(); for (const o of [this.naru.sprite, ...[...this.pets.values()].map((p) => p.sprite), ...this.folk.map((f) => f.p.sprite)]) o.setAlpha(0.25); this.refresh(); }
+  stopEdit() { this.dropEdit(); this.editing = false; this.placed = null; for (const o of [this.naru.sprite, ...[...this.pets.values()].map((p) => p.sprite), ...this.folk.map((f) => f.p.sprite)]) o.setAlpha(1); if (this.map) this.cameras.main.startFollow(this.naru.sprite, false, 0.09, 0.09, 0, this.eye); this.refresh(); }
   /** Picks up a new thing from stock, or one already in the room (index). */
-  hold(p: Placed, index = -1) { this.dropEdit(); this.placed = null; this.edit = { p: { ...p }, index }; sfx.pick(); this.drawEdit(); this.buildRoom(); this.hud.draw(); }
+  hold(p: Placed, index = -1) { this.dropEdit(); this.placed = null; this.edit = { p: { ...p }, index }; sfx.pick(); this.drawEdit(); this.redraw(); this.hud.draw(); }
+  private redraw() { if (this.room) this.buildRoom(); else if (this.zone === 'camp') this.drawYard(); }
   private dropEdit() { this.edit = null; this.cursor?.destroy(); this.cursor = null; this.cells?.clear(); }
-  editFits() { const e = this.edit; return !!e && fits(this.g.s.room.items, e.p, this.g.roomSize, e.index); }
-  editTurn() { const e = this.edit; if (!e) return; e.p = clampTo(turn(e.p), this.g.roomSize); sfx.tap(); this.drawEdit(); this.hud.draw(); }
-  editPlace() { const e = this.edit; if (!e) return; if (!(e.index < 0 ? this.g.put(e.p) : this.g.move(e.index, e.p))) { sfx.nope(); this.hud.toast(['ตรงนี้มีของอยู่แล้ว', 'Something is already here']); return; } const i = e.index < 0 ? this.g.s.room.items.length - 1 : e.index; sfx.place(); this.dropEdit(); this.placed = { p: { ...e.p }, t: 1.5 }; this.refresh();
+  editFits() { const e = this.edit; return !!e && this.g.fits(e.p, this.spot, e.index); }
+  private get cellsWide() { return this.zone === 'camp' ? YARD_N : this.g.roomSize; }
+  editTurn() { const e = this.edit; if (!e) return; e.p = clampTo(turn(e.p), this.cellsWide); sfx.tap(); this.drawEdit(); this.hud.draw(); }
+  editPlace() { const e = this.edit; if (!e) return; if (!(e.index < 0 ? this.g.put(e.p, this.spot) : this.g.move(e.index, e.p, this.spot))) { sfx.nope(); this.hud.toast(this.zone === 'camp' ? ['วางตรงนี้ไม่ได้ ลองสนามหญ้าโล่ง ๆ', 'It does not fit here. Try open grass'] : ['ตรงนี้มีของอยู่แล้ว', 'Something is already here']); return; } const i = e.index < 0 ? this.items.length - 1 : e.index; sfx.place(); this.dropEdit(); this.placed = { p: { ...e.p }, t: 1.5 }; this.refresh();
     const m = this.furn[i], y = m.y; this.tweens.add({ targets: m, y: { from: y - 22, to: y }, duration: 340, ease: 'Bounce.easeOut' }); this.stars.explode(12, ...this.over(e.p, 0.5)); this.hud.cozyCheck();
   }
   /** A point over a piece of furniture, for its label. */
-  private over(p: Placed, up = 1): Pt { const q = size(p.id, p.r); if (FURN[p.id].layer === 'wall') return p.r % 2 ? iso(p.x + q.w / 2, 0, 2.7) : iso(0, p.x + q.w / 2, 2.7); const [x, y] = iso(p.x + q.w / 2, p.y + q.d / 2); return [x, y - (FURN[p.id].layer === 'rug' ? 34 : 92) * up]; }
-  editStore() { const e = this.edit; if (!e) return; const i = e.index; this.dropEdit(); if (i >= 0) this.g.store(i); sfx.pick(); this.refresh(); }
+  private over(p: Placed, up = 1): Pt { const q = size(p.id, p.r); if (FURN[p.id].layer === 'wall') return p.r % 2 ? iso(p.x + q.w / 2, 0, 2.7) : iso(0, p.x + q.w / 2, 2.7); const [x, y] = this.cell(p.x + q.w / 2, p.y + q.d / 2); return [x, y - (FURN[p.id].layer === 'rug' ? 34 : 92) * up]; }
+  editStore() { const e = this.edit; if (!e) return; const i = e.index; this.dropEdit(); if (i >= 0) this.g.store(i, this.spot); sfx.pick(); this.refresh(); }
   private drawEdit() {
     const e = this.edit; if (!e) return; const ok = this.editFits(), f = FURN[e.p.id], q = size(e.p.id, e.p.r); this.cursor = this.placeImg(this.cursor, e.p).setDepth(9000).setTint(ok ? 0xffffff : 0xff9a90).setAlpha(0.85); this.cursor.setData('y', this.cursor.y);
     const g = (this.cells ??= this.add.graphics().setDepth(8999)); g.clear().fillStyle(ok ? 0x9fe070 : 0xff6a5a, 0.5).lineStyle(3, 0xffffff, 0.9);
-    const P = f.layer === 'wall' ? [[e.p.x, 0], [e.p.x + q.w, 0], [e.p.x + q.w, 2.6], [e.p.x, 2.6]].map(([u, v]) => (e.p.r % 2 ? iso(u, 0, v) : iso(0, u, v))) : [iso(e.p.x, e.p.y), iso(e.p.x + q.w, e.p.y), iso(e.p.x + q.w, e.p.y + q.d), iso(e.p.x, e.p.y + q.d)];
+    const P = f.layer === 'wall' ? [[e.p.x, 0], [e.p.x + q.w, 0], [e.p.x + q.w, 2.6], [e.p.x, 2.6]].map(([u, v]) => (e.p.r % 2 ? iso(u, 0, v) : iso(0, u, v))) : [this.cell(e.p.x, e.p.y), this.cell(e.p.x + q.w, e.p.y), this.cell(e.p.x + q.w, e.p.y + q.d), this.cell(e.p.x, e.p.y + q.d)];
     const v = P.map(([x, y]) => new Phaser.Math.Vector2(x, y)); g.fillPoints(v, true).strokePoints(v, true, true);
   }
-  private editTo(x: number, y: number) { const e = this.edit!, f = FURN[e.p.id], q = size(e.p.id, e.p.r); let p: Placed; if (f.layer === 'wall') { const r = x > 0 ? 1 : 0; p = { ...e.p, r, x: Math.round(Math.abs(x) / HW - q.w / 2), y: 0 }; } else { const [cx, cy] = unIso(x, y); p = { ...e.p, x: Math.round(cx - q.w / 2), y: Math.round(cy - q.d / 2) }; } p = clampTo(p, this.g.roomSize); if (p.x !== e.p.x || p.y !== e.p.y || p.r !== e.p.r) { e.p = p; this.drawEdit(); this.hud.draw(); } }
+  private editTo(x: number, y: number) { const e = this.edit!, f = FURN[e.p.id], q = size(e.p.id, e.p.r); let p: Placed; if (f.layer === 'wall') { const r = x > 0 ? 1 : 0; p = { ...e.p, r, x: Math.round(Math.abs(x) / HW - q.w / 2), y: 0 }; } else { const [cx, cy] = this.unCell(x, y); p = { ...e.p, x: Math.round(cx - q.w / 2), y: Math.round(cy - q.d / 2) }; } p = clampTo(p, this.cellsWide); if (p.x !== e.p.x || p.y !== e.p.y || p.r !== e.p.r) { e.p = p; this.drawEdit(); this.hud.draw(); } }
   private pickFurn(x: number, y: number) {
-    const [cx, cy] = unIso(x, y), items = this.g.s.room.items; let best = -1, score = -1e9;
+    const [cx, cy] = this.unCell(x, y), items = this.items; let best = -1, score = -1e9;
     items.forEach((p, i) => { const f = FURN[p.id], q = size(p.id, p.r); let ok: boolean, k = 0; if (f.layer === 'wall') { const u = Math.abs(x) / HW, v = (u * HH - y) / HZ; ok = x > 0 === (p.r % 2 === 1) && u >= p.x && u <= p.x + q.w && v > 0.8 && v < 2.6; } else { const tall = f.layer === 'rug' ? 0 : 1; ok = false; for (let z = 0; z <= tall; z += 0.25) if (cx + z >= p.x && cx + z <= p.x + q.w && cy + z >= p.y && cy + z <= p.y + q.d) ok = true; k = f.layer === 'rug' ? -100 : p.x + p.y; } if (ok && k > score) { score = k; best = i; } }); return best;
   }
 
@@ -326,7 +362,7 @@ export class World extends Phaser.Scene {
       if (on && !this.things.some((t) => t.w === 171)) { this.thing({ x, y: y + 40, w: 171, h: 90, on: () => this.g.free, stand: [x, y + 74], go: () => this.hud.openBed() }); }
       if (s.lamp && !this.things.some((t) => t.w === 71)) this.thing({ x: lx, y: y + 16, w: 71, h: 130, on: () => this.g.free, go: () => { this.g.toggleNight(); sfx.fire(); } });
     }
-    if (this.room) this.buildRoom();
+    this.redraw(); if (this.zone === 'camp' && !this.editing && !this.locked) for (const a of [this.naru, ...this.folk.map((f) => f.p), ...[...this.pets.values()].filter((p) => !p.inBed && !p.held)]) if (!('moving' in a ? a.moving : a.busy) && this.g.s.yard.some((p) => this.covers(p, a.x, a.y))) [a.x, a.y] = this.ground.near(a.x, a.y);
     this.gatherDoubles(); this.drawDust();
     for (const [p, a] of this.pets) if (s.pets[p].evo && a.stage === 1 && !this.locked) a.setStage(2);
     if (this.g.free && !this.locked && !this.leaving) this.arrivals();
@@ -507,7 +543,7 @@ export class World extends Phaser.Scene {
   private tap(p: Phaser.Input.Pointer) {
     if (this.locked || this.hud.modal) return; const { x, y } = this.at(p), s = this.g.s; this.chores = [];
     this.press = { x: p.x, y: p.y, fresh: false, moved: false };
-    if (this.editing) { if (this.edit) { this.dragging = true; this.editTo(x, y); } else { const i = this.pickFurn(x, y); if (i >= 0) { this.hold(s.room.items[i], i); this.dragging = this.press.fresh = true; } } return; }
+    if (this.editing) { if (this.edit) { this.dragging = true; this.editTo(x, y); } else { const i = this.pickFurn(x, y); if (i >= 0) { this.hold(this.items[i], i); this.dragging = this.press.fresh = true; } } return; }
     if (s.step === 'placeBed') return this.placeBed(x, y);
     if (this.gift && Math.hypot(x - this.gift.img.x, y - this.gift.img.y) < 50) return this.goGift();
     for (const [q, c] of this.asks) if (Math.abs(x - c.x) < 44 * c.scale && y > c.y - 48 * c.scale && y < c.y + 4) return this.goAsk(q);
@@ -525,6 +561,7 @@ export class World extends Phaser.Scene {
   private drag(p: Phaser.Input.Pointer) {
     const { x, y } = this.at(p); if (Math.hypot(p.x - this.press.x, p.y - this.press.y) > 9 * this.dpr()) this.press.moved = true;
     if (this.grab && p.isDown) { const m = this.grab.m; if (!m.held && this.press.moved && !this.hud.modal && !this.locked) { m.held = true; m.stop(); m.inBed = false; m.mood = 'happy'; this.naru.stop(); sfx.pick(); } if (m.held) { m.x = x; m.y = y + 34 + m.h / 2; } return; }
+    if (this.editing && !this.edit && this.map && p.isDown) { const c = this.cameras.main; this.scrollBy((p.prevPosition.x - p.position.x) / c.zoom, (p.prevPosition.y - p.position.y) / c.zoom); return; }
     if (this.editing) { if (this.edit && this.dragging && p.isDown && (!this.press.fresh || this.press.moved)) this.editTo(x, y); }
     else if (this.g.s.step === 'placeBed' && this.zone === 'camp') { if (!this.locked) this.ghost.setPosition(x, y).setAlpha(this.bedFits(x, y) ? 0.85 : 0.35); }
     else if (this.dragging && p.isDown && !this.locked && !this.hud.modal) this.walk(x, y, false);
@@ -593,7 +630,7 @@ export class World extends Phaser.Scene {
     const t = this.target(), v = this.cameras.main.worldView, bob = Math.sin(time / 170) * 6 * px; this.arrow.setVisible(!!t && !this.hud.modal).setScale(px * (0.4 + Math.sin(time / 170) * 0.02));
     if (t) { const x = Phaser.Math.Clamp(t.x, v.x + 46 * px, v.right - 88 * px), y = Phaser.Math.Clamp(t.y - 34 * px + 20, v.y + (this.fairy ? 125 : 40) * px, v.bottom - 110 * px); this.arrow.setPosition(x, y + bob).setRotation(Math.abs(x - t.x) + Math.abs(y - t.y) > 30 + 34 * px ? Math.atan2(t.y - y, t.x - x) : Math.PI / 2); }
     for (const n of this.nodes) { if (n.glow.visible) this.pulse(n.glow, time); if (n.item !== 'cotton') n.img.setY(n.y - 5 + Math.sin(time / 300 + n.x) * 2.5); } if (this.gift) { this.pulse(this.gift.glow, time); this.gift.img.setAngle(Math.sin(time / 240) * 8); }
-    if (this.zone === 'home') this.liven(time);
+    if (this.zone === 'home' || this.zone === 'camp') this.liven(time); if (this.editing && this.map) this.carryOn(dt); this.yardGlow.forEach((q, i) => q.setAlpha(this.dusk.alpha * (0.42 + Math.sin(time / 110 + i * 2) * 0.04)));
     if ((this.shine -= dt) <= 0) { this.shine = 0.45; if (Object.values(s.worn).some((p) => s.stars[p!] === 3)) this.stars.setParticleTint(0xffe27a).emitParticleAt(this.naru.x + Phaser.Math.Between(-30, 30), this.naru.y - Phaser.Math.Between(20, 110), 1);
       // a spark rises now and then from what lies on the ground
       const f = this.nodes.filter((n) => n.glow.visible && n.item !== 'cotton').map((n): Pt => [n.x, n.y]); if (this.gift) f.push([this.gift.glow.x, this.gift.glow.y]); if (f.length) { const [x, y] = pick(f); this.glints.emitParticleAt(x + Phaser.Math.Between(-20, 20), y - Phaser.Math.Between(4, 30), 1); } }

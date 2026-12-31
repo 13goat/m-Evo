@@ -1,4 +1,5 @@
-import { FURN, type FurnId } from '../data/furniture';
+import { FURN, goes, type FurnId } from '../data/furniture';
+import { YARD_N, yardAt, yardOpen } from '../data/yard';
 /** A placed thing. Floor: x,y is the corner cell. Wall: r 0 = left wall, 1 = right wall, x = cell along it. */
 export interface Placed { id: FurnId; x: number; y: number; r: number }
 
@@ -10,9 +11,12 @@ export function clampTo(p: Placed, n: number): Placed {
   return { ...p, x: c(p.x, w), y: FURN[p.id].layer === 'wall' ? 0 : c(p.y, d) };
 }
 export function fits(items: readonly Placed[], p: Placed, n: number, skip = -1): boolean {
-  const layer = FURN[p.id].layer, a = size(p.id, p.r), q = clampTo(p, n);
-  if (q.x !== p.x || q.y !== p.y) return false;
-  return !items.some((o, i) => {
+  const q = clampTo(p, n); return q.x === p.x && q.y === p.y && !clash(items, p, skip);
+}
+/** Is something of the same layer already there? */
+function clash(items: readonly Placed[], p: Placed, skip: number): boolean {
+  const layer = FURN[p.id].layer, a = size(p.id, p.r);
+  return items.some((o, i) => {
     if (i === skip || FURN[o.id].layer !== layer || (layer === 'wall' && o.r % 2 !== p.r % 2)) return false;
     const b = size(o.id, o.r);
     return p.x < o.x + b.w && o.x < p.x + a.w && p.y < o.y + b.d && o.y < p.y + a.d;
@@ -23,6 +27,18 @@ export function freeSpot(items: readonly Placed[], id: FurnId, n: number): Place
   const m = (n - 1) / 2, cells = Array.from({ length: n * n }, (_, i) => ({ x: i % n, y: Math.floor(i / n) })).sort((a, b) => Math.hypot(a.x - m, a.y - m) - Math.hypot(b.x - m, b.y - m));
   for (const r of [0, 1]) for (const c of cells) { const p = { id, r, x: c.x, y: FURN[id].layer === 'wall' ? 0 : c.y }; if (fits(items, p, n)) return p; }
   return null;
+}
+/** The same question for the yard: open grass under every cell of it. `bed` is where the pets' bed stands. */
+export function yardFits(items: readonly Placed[], p: Placed, bed?: [number, number], skip = -1): boolean {
+  if (!goes(p.id, 'yard')) return false; const { w, d } = size(p.id, p.r);
+  for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) if (!yardOpen(p.x + i, p.y + j, bed)) return false;
+  return !clash(items, p, skip);
+}
+/** The free place in the yard nearest to a point on the camp map. */
+export function yardSpot(items: readonly Placed[], id: FurnId, px: number, py: number, bed?: [number, number]): Placed | null {
+  let best: Placed | null = null, far = 1e9;
+  for (const r of [0, 1]) { const { w, d } = size(id, r); for (let x = 0; x < YARD_N; x++) for (let y = 0; y < YARD_N; y++) { const [a, b] = yardAt(x + w / 2, y + d / 2), k = Math.hypot(a - px, b - py) + r; if (k < far && yardFits(items, { id, x, y, r }, bed)) { far = k; best = { id, x, y, r }; } } }
+  return best;
 }
 /** What one thing adds to the home. Better work is worth more: about a quarter extra for two stars, over half for three. */
 export const cozyOf = (id: FurnId, stars: 1 | 2 | 3 = 1) => { const c = FURN[id].cozy; return c + (stars === 3 ? Math.max(2, Math.round(c * 0.6)) : stars === 2 ? Math.max(1, Math.round(c * 0.25)) : 0); };

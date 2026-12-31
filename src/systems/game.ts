@@ -1,5 +1,5 @@
 import { BED_DYES, DYES, fullSet, PIECE_IDS, piecePrice, setOf, SLOTS, slotOf, type BedDye, type Dye, type PieceId, type Slot, type Worn } from '../data/costume';
-import { FURN, FURN_IDS, type FurnId } from '../data/furniture';
+import { FURN, FURN_IDS, goes, type FurnId, type Spot } from '../data/furniture';
 import { CROP_IDS, CROPS, ITEM_IDS, ITEMS, RARE_IDS, WATER_CUT, type Bag, type CropId, type ItemId } from '../data/items';
 import { AWAY, DUST_COINS, DUST_EVERY, DUST_MAX, GATHERS, GATHER_MAX, JOB_IDS, JOBS, VISIT, type Job } from '../data/jobs';
 import type { L } from '../data/lang';
@@ -9,7 +9,7 @@ import { RECIPE, RECIPES, type Kind, type Recipe } from '../data/recipes';
 import { weatherAt, type Weather } from '../data/weather';
 import { nextLevel, type Stars, type Tier } from './mini';
 import { pick, rng } from './rng';
-import { cozy, fits, freeSpot, type Placed } from './room';
+import { cozy, fits, freeSpot, yardFits, yardSpot, type Placed } from './room';
 
 /** The first minute, in order. `free` is the open game after it. */
 export const STEPS = ['meet', 'gather', 'craftBed', 'placeBed', 'gift', 'craftHood', 'pet', 'evolve', 'flame', 'free'] as const;
@@ -33,7 +33,7 @@ export interface State {
   plots: (Plot | null)[]; packets: CropId[];
   made: string[]; stars: Record<string, Stars>; skill: Record<string, number>;
   pieces: PieceId[]; worn: Worn; dyes: Partial<Record<PieceId, Dye>>;
-  furn: Partial<Record<FurnId, number>>; room: { items: Placed[]; wall: number; floor: number }; cozyPaid: number;
+  furn: Partial<Record<FurnId, number>>; room: { items: Placed[]; wall: number; floor: number }; /** What stands in the front yard, in yard cells. */ yard: Placed[]; cozyPaid: number;
   critters: Partial<Record<CritterId, number>>; missed: number; /** The hardest exploring level open at each spot, and rare things ever found. */ tier: Partial<Record<SpotId, number>>; finds: Partial<Record<ItemId, number>>;
   /** Fairies that have lent their double, what it does (null = resting) and how often it has helped. */ doubles: Partial<Record<SpotId, { job: Job | null; n: number }>>; dust: { at: number; list: Dust[] };
   /** The double helping right now and when it leaves; or nobody, and when the next one comes. */ visit: { who: SpotId | null; at: number; last: SpotId | null };
@@ -44,7 +44,7 @@ export const CAMP_NODES = 3, BOND_FIRST = 3;
 export const GIFT_EVERY = 3 * 60_000, SHOW_EVERY = 60_000, SHOP_EVERY = 5 * 60_000;
 /** After evolving, every so much more bond earns a present. */
 export const FRIEND_EVERY = 10, FRIEND_COINS = 40;
-export const COZY_STEPS = [8, 16, 26, 38, 52, 68, 90, 115];
+export const COZY_STEPS = [8, 16, 26, 38, 52, 68, 90, 115, 145, 180];
 
 export const fresh = (seed = Math.floor(Math.random() * 1e9)): State => ({
   v: 1, step: 'meet', picked: Array(CAMP_NODES).fill(false), bed: null, lamp: false, night: false,
@@ -52,7 +52,7 @@ export const fresh = (seed = Math.floor(Math.random() * 1e9)): State => ({
   pets: Object.fromEntries(PET_IDS.map((p) => [p, { bond: 0, evo: false }])) as State['pets'], pal: 'slime', ask: {},
   plots: Array(12).fill(null), packets: ['carrot', 'cotton'], made: [], stars: {}, skill: { sew: 0, fire: 0, wood: 0 },
   pieces: SLOTS.map((k) => `fox_${k}` as PieceId), worn: Object.fromEntries(SLOTS.map((k) => [k, `fox_${k}`])) as Worn, dyes: {},
-  furn: {}, room: { items: [], wall: 0, floor: 0 }, cozyPaid: 0, critters: {}, missed: 0, tier: {}, finds: {}, doubles: {}, dust: { at: 0, list: [] }, visit: { who: null, at: 0, last: null },
+  furn: {}, room: { items: [], wall: 0, floor: 0 }, yard: [], cozyPaid: 0, critters: {}, missed: 0, tier: {}, finds: {}, doubles: {}, dust: { at: 0, list: [] }, visit: { who: null, at: 0, last: null },
   shop: { day: 0, bought: [] }, giftAt: 0, showAt: 0, seed, clock: 0, times: {},
 });
 
@@ -83,8 +83,8 @@ export class Game {
   treat(p: PetId, i: ItemId): { bond: number; present: Bag | null } | null { if (!this.free || !this.petHere(p) || !RARE_IDS.includes(i) || !this.take({ [i]: 1 })) return null; const bond = this.treatBond(i), present = this.befond(p, bond); this.changed(null); return { bond, present }; }
   /** How brightly something made by hand shines: its best stars so far. Bought things are plain until they are made. */
   shine(id: string): Stars { return this.s.stars[id] ?? 1; }
-  /** How cozy the home is now, with the stars of each piece counted. */
-  get cozyScore() { return cozy(this.s.room.items, (id) => this.shine('f_' + id)); }
+  /** How cozy the home and its yard are now, with the stars of each piece counted. */
+  get cozyScore() { return cozy([...this.s.room.items, ...this.s.yard], (id) => this.shine('f_' + id)); }
   get wornShine(): Partial<Record<PieceId, Stars>> { return Object.fromEntries(Object.values(this.s.worn).filter((p) => this.shine(p!) > 1).map((p) => [p, this.shine(p!)])); }
   private pay(n: number) { if (this.s.coins < n) return false; this.s.coins -= n; return true; }
   get set() { return fullSet(this.s.worn); }
@@ -273,11 +273,14 @@ export class Game {
   }
 
   // ---- home
-  stock(id: FurnId) { return (this.s.furn[id] ?? 0) - this.s.room.items.filter((i) => i.id === id).length; }
-  put(p: Placed) { if (this.stock(p.id) < 1 || !fits(this.s.room.items, p, this.roomSize)) return false; this.s.room.items.push({ ...p }); this.changed(null); return true; }
+  placedAt(at: Spot) { return at === 'yard' ? this.s.yard : this.s.room.items; }
+  stock(id: FurnId) { return (this.s.furn[id] ?? 0) - [...this.s.room.items, ...this.s.yard].filter((i) => i.id === id).length; }
+  fits(p: Placed, at: Spot, skip = -1) { return at === 'yard' ? yardFits(this.s.yard, p, this.s.bed?.at ?? undefined, skip) : fits(this.s.room.items, p, this.roomSize, skip); }
+  put(p: Placed, at: Spot = 'home') { if (this.stock(p.id) < 1 || !goes(p.id, at) || !this.fits(p, at)) return false; this.placedAt(at).push({ ...p }); this.changed(null); return true; }
   freeSpot(id: FurnId) { return freeSpot(this.s.room.items, id, this.roomSize); }
-  move(i: number, p: Placed) { const o = this.s.room.items[i]; if (!o || o.id !== p.id || !fits(this.s.room.items, p, this.roomSize, i)) return false; this.s.room.items[i] = { ...p }; this.changed(null); return true; }
-  store(i: number) { if (!this.s.room.items[i]) return false; this.s.room.items.splice(i, 1); this.changed(null); return true; }
+  yardSpot(id: FurnId, px: number, py: number) { return yardSpot(this.s.yard, id, px, py, this.s.bed?.at ?? undefined); }
+  move(i: number, p: Placed, at: Spot = 'home') { const l = this.placedAt(at), o = l[i]; if (!o || o.id !== p.id || !this.fits(p, at, i)) return false; l[i] = { ...p }; this.changed(null); return true; }
+  store(i: number, at: Spot = 'home') { const l = this.placedAt(at); if (!l[i]) return false; l.splice(i, 1); this.changed(null); return true; }
   paintRoom(k: 'wall' | 'floor', n: number) { this.s.room[k] = n; this.changed(null); }
   /** A coin gift each time the home gets clearly cozier. */
   cozyGift(score: number) { const next = COZY_STEPS[this.s.cozyPaid]; if (next === undefined || score < next) return 0; const n = 30 + this.s.cozyPaid * 20; this.s.cozyPaid++; this.s.coins += n; this.changed(null); return n; }
