@@ -18,6 +18,9 @@ export function restore(raw: unknown): State {
   const i = STEPS.indexOf(s.step);
   if (s.picked.length !== f.picked.length || (i >= STEPS.indexOf('placeBed') && !s.bed) || (i >= STEPS.indexOf('gift') && !s.bed?.at)) return f;
   for (const k of Object.keys(s.inv)) if (!(k in f.inv)) delete s.inv[k as never]; else if (!(s.inv[k as never] >= 0)) (s.inv as Record<string, number>)[k] = 0;
+  // stars on stored food: never more than there is of it
+  const n = (v: unknown) => (Number.isFinite(v) ? Math.max(0, Math.floor(v as number)) : 0), fine: State['fine'] = {};
+  for (const [k, q] of Object.entries(s.fine) as [keyof State['inv'], unknown][]) { const have = s.inv[k]; if (!have || !Array.isArray(q)) continue; const c = Math.min(have, n(q[1])), b = Math.min(have - c, n(q[0])); if (b || c) fine[k] = [b, c]; } s.fine = fine;
   while (s.plots.length < f.plots.length) s.plots.push(null);
   s.pieces = s.pieces.filter((p) => PIECE_IDS.includes(p)); if (!s.pieces.length) s.pieces = f.pieces;
   for (const [k, p] of Object.entries(s.worn)) if (!s.pieces.includes(p!)) delete s.worn[k as never];

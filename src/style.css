@@ -86,3 +86,7 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #2b6fd6;outline-offs
 /* camera steps */
 #zoom{position:absolute;right:12px;top:50%;translate:0 -50%;display:grid;justify-items:center;padding:2px;border-radius:26px}#zoom button{width:44px;height:44px;font-size:28px;line-height:1;font-weight:600;border-radius:22px}#zoom button:disabled{opacity:.3;cursor:default}#zoom small{font-size:14px;font-weight:600;line-height:1}
 @media(max-width:700px){#zoom{right:6px}}
+
+/* stars on stored food, exploring levels */
+.fine{display:flex;gap:4px;flex-wrap:wrap;justify-content:center;font-size:12px;line-height:1.2}.fine .st .one{width:11px!important;height:11px!important;margin:0}.fine .st .no{display:none!important}
+.levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;width:min(400px,100%)}.levels .tile{min-height:88px}.tile .ic.black{filter:brightness(0);opacity:.82}

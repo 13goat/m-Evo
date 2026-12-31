@@ -1,7 +1,8 @@
 import type { L } from './lang';
 
-export interface Item { name: L; cat: 'mat' | 'crop' | 'food' | 'gem'; sell: number; from: L }
+export interface Item { name: L; cat: 'mat' | 'crop' | 'food' | 'gem' | 'rare'; sell: number; from: L }
 const F = ['ปลูกที่ฟาร์ม', 'Grow it on the farm'] as const;
+const HARD = ['สำรวจที่ระดับยาก', 'Explore on hard'] as const, EXPERT = ['สำรวจที่ระดับยากมาก', 'Explore on expert'] as const;
 const COOK = ['ทำที่โต๊ะคราฟต์', 'Make it at the workbench'] as const;
 
 export const ITEMS = {
@@ -27,11 +28,15 @@ export const ITEMS = {
   stew: { name: ['สตูว์เห็ด', 'Mushroom stew'], cat: 'food', sell: 30, from: COOK },
   grill: { name: ['ปลาย่าง', 'Grilled fish'], cat: 'food', sell: 26, from: COOK },
   pie: { name: ['พายฟักทอง', 'Pumpkin pie'], cat: 'food', sell: 62, from: COOK },
+  nectar: { name: ['น้ำหวานสีทอง', 'Golden nectar'], cat: 'rare', sell: 40, from: HARD }, glowcap: { name: ['เห็ดเรืองแสง', 'Glowcap'], cat: 'rare', sell: 40, from: HARD }, opal: { name: ['เปลือกหอยสีรุ้ง', 'Opal shell'], cat: 'rare', sell: 40, from: HARD }, starstone: { name: ['คริสตัลดวงดาว', 'Star crystal'], cat: 'rare', sell: 40, from: HARD }, stardust: { name: ['ละอองดาว', 'Stardust'], cat: 'rare', sell: 40, from: HARD },
+  rainbow: { name: ['ดอกไม้สายรุ้ง', 'Rainbow bloom'], cat: 'rare', sell: 100, from: EXPERT }, amber: { name: ['อำพันโบราณ', 'Ancient amber'], cat: 'rare', sell: 100, from: EXPERT }, blackpearl: { name: ['ไข่มุกดำ', 'Black pearl'], cat: 'rare', sell: 100, from: EXPERT }, heartgem: { name: ['หัวใจแห่งถ้ำ', 'Heart of the cave'], cat: 'rare', sell: 100, from: EXPERT }, moonpiece: { name: ['เสี้ยวพระจันทร์', 'Moon sliver'], cat: 'rare', sell: 100, from: EXPERT },
   shard: { name: ['Shard', 'Shard'], cat: 'gem', sell: 0, from: ['ได้จากออเดอร์ และได้ 3 ดาวตอนสำรวจ', 'From orders, and from 3-star explorations'] },
 } as const satisfies Record<string, Item>;
 export type ItemId = keyof typeof ITEMS;
 export type Bag = Partial<Record<ItemId, number>>;
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
+/** Only found on the harder exploring levels. Pets love them. */
+export const RARE_IDS = ITEM_IDS.filter((i) => ITEMS[i].cat === 'rare');
 
 export interface Crop { item: ItemId; secs: number; n: number; price: number; packet: number }
 /** `price` is paid per planting. `packet` unlocks the crop once, at the market; 0 = known from the start and always free. */

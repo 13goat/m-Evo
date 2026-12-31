@@ -5,6 +5,7 @@ import { DYES, setOf, type Dye, type SetId, type Slot } from '../data/costume';
 import type { FurnId } from '../data/furniture';
 import type { Look } from './doll';
 import { canvas, type Ctx } from './pen';
+import { gloss, type Shine } from './gloss';
 
 const AT = atlas.at as unknown as Record<string, [string, number, number, number, number]>;
 const FURN_AT = atlas.meta.furn as unknown as Record<string, [number, number, number, number]>;
@@ -61,12 +62,14 @@ const HOW: Record<string, 'pale' | 'all'> = { fox_legs: 'pale', post_legs: 'all'
 /** Is this colour away from the peach and gold of skin, cream and trim? */
 const far = (r: number, g: number, b: number, hi: number, lo: number) => hi > lo && !(r === hi && g >= b && (g - b) / (hi - lo) > 0.12 && (g - b) / (hi - lo) < 0.9);
 type Take = 'cloth' | 'pale' | 'all' | 'linen';
+/** How much of a pixel is cloth of this kind, 0 to 1. */
+const share = (what: Take, r: number, g: number, b: number) => { const hi = Math.max(r, g, b), lo = Math.min(r, g, b), s = hi ? (hi - lo) / hi : 0; return what === 'all' ? 1 : what === 'linen' ? Math.min(1, Math.max(0, (0.56 - s) * 12)) : what === 'pale' ? Math.min(1, Math.max(0, (0.31 - s) * 22)) : hi < 150 ? 1 : Math.min(1, Math.max(0, (s - 0.4) * 9, far(r, g, b, hi, lo) ? (s - 0.13) * 9 : 0)); };
 /** Recolours cloth but not skin or trim, keeping light and shade. */
 function tint(c: HTMLCanvasElement, colour: string, what: Take) {
   const g = c.getContext('2d', { willReadFrequently: true })!, d = g.getImageData(0, 0, c.width, c.height), p = d.data, n = parseInt(colour.slice(1), 16), C = [n >> 16, (n >> 8) & 255, n & 255], hit = new Float32Array(p.length / 4); let sum = 0, count = 0;
   for (let i = 0; i < p.length; i += 4) {
-    if (p[i + 3] < 20) continue; const hi = Math.max(p[i], p[i + 1], p[i + 2]), lo = Math.min(p[i], p[i + 1], p[i + 2]), s = hi ? (hi - lo) / hi : 0;
-    const k = what === 'all' ? 1 : what === 'linen' ? Math.min(1, Math.max(0, (0.56 - s) * 12)) : what === 'pale' ? Math.min(1, Math.max(0, (0.31 - s) * 22)) : hi < 150 ? 1 : Math.min(1, Math.max(0, (s - 0.4) * 9, far(p[i], p[i + 1], p[i + 2], hi, lo) ? (s - 0.13) * 9 : 0)); if (!k) continue;
+    if (p[i + 3] < 20) continue;
+    const k = share(what, p[i], p[i + 1], p[i + 2]); if (!k) continue;
     hit[i / 4] = k; sum += (p[i] * 0.3 + p[i + 1] * 0.59 + p[i + 2] * 0.11) * k; count += k;
   }
   if (!count) return; const mid = sum / count;
@@ -77,18 +80,26 @@ const scratch = new Map<string, HTMLCanvasElement>();
 function tinted(key: string, w: number, h: number, draw: (g: Ctx) => void, colour: string, what: Take) {
   key += colour; let c = scratch.get(key); if (!c) { c = canvas(w, h); draw(c.getContext('2d', { willReadFrequently: true })!); tint(c, colour, what); if (scratch.size > 90) scratch.delete(scratch.keys().next().value!); scratch.set(key, c); } return c;
 }
+/** One piece of clothing, dyed and polished. What may gleam is judged on the undyed picture, so skin stays skin under any dye. Null when there is nothing to change. */
+function worked(key: string, w: number, h: number, draw: (g: Ctx) => void, dye: string | null | undefined, what: Take, shine: Shine = 1) {
+  const base = dye ? tinted(key, w, h, draw, dye, what) : null; if (shine < 2) return base; key += (dye ?? '') + '*' + shine; let c = scratch.get(key); if (c) return c;
+  const raw = canvas(w, h), q = raw.getContext('2d', { willReadFrequently: true })!; draw(q); const p = q.getImageData(0, 0, w, h).data, m = new Float32Array(w * h); for (let i = 0; i < m.length; i++) if (p[i * 4 + 3] > 20) m[i] = share(what, p[i * 4], p[i * 4 + 1], p[i * 4 + 2]);
+  c = canvas(w, h); c.getContext('2d', { willReadFrequently: true })!.drawImage(base ?? raw, 0, 0); gloss(c, shine, m); if (scratch.size > 90) scratch.delete(scratch.keys().next().value!); scratch.set(key, c); return c;
+}
 /** Naru or a visitor, dressed. Same units as the code-drawn doll: feet at (fx, fy). */
 export function putNaru(g: Ctx, l: Look, frame: number, fx: number, fy: number, sharp: boolean) {
   const big = sharp && (frame === 0 || frame === 2) && img.has('naru_big'), cw = big ? CELL_W : 200, ch = big ? CELL_H : 267, [hx, hy, ha] = HEADS[frame], [zx, zy] = HEADS[0], dx = hx - zx, dy = hy - zy;
   const dyeOf = (k: Slot) => { const p = l.worn[k], d = p && l.dyes?.[p]; return d && d !== 'own' ? DYES[d].c : null; };
+  const shineOf = (k: Slot) => { const p = l.worn[k]; return (p && l.shine?.[p]) || 1; };
   const part = (set: string, k: Slot | 'head') => {
     const i = k === 'head' ? 0 : 1 + SETS_BIG.indexOf(set) * 4 + PART.indexOf(k), n = i * 2 + (frame === 2 ? 1 : 0), m = img.get(big ? 'naru_big' : k === 'head' ? 'naru_head' : 'naru_' + set); if (!m) return;
     const sx = big ? (n % 10) * CELL_W : frame * 200, sy = big ? Math.floor(n / 10) * CELL_H : k === 'head' ? 0 : PART.indexOf(k) * 267, c = k === 'head' ? null : dyeOf(k);
-    if (c) g.drawImage(tinted(`${set}${k}${frame}${big}`, cw, ch, (q) => q.drawImage(m, sx, sy, cw, ch, 0, 0, cw, ch), c, HOW[`${set}_${k}`] ?? 'cloth'), 0, 0, CELL_W, CELL_H); else g.drawImage(m, sx, sy, cw, ch, 0, 0, CELL_W, CELL_H);
+    const done = k === 'head' ? null : worked(`${set}${k}${frame}${big}`, cw, ch, (q) => q.drawImage(m, sx, sy, cw, ch, 0, 0, cw, ch), c, HOW[`${set}_${k}`] ?? 'cloth', shineOf(k));
+    if (done) g.drawImage(done, 0, 0, CELL_W, CELL_H); else g.drawImage(m, sx, sy, cw, ch, 0, 0, CELL_W, CELL_H);
   };
   const extra = (k: 'hat' | 'wings' | 'tail', x: number, y: number) => {
-    const p = l.worn[k]; if (!p) return; const id = 'on_' + p, a = AT[id], m = a && img.get(a[0]); if (!m) return; const c = dyeOf(k);
-    if (c) g.drawImage(tinted(id, a[3], a[4], (q) => put(q, id, 0, 0, a[3], a[4]), c, 'cloth'), x, y); else put(g, id, x, y, a[3], a[4]);
+    const p = l.worn[k]; if (!p) return; const id = 'on_' + p, a = AT[id], m = a && img.get(a[0]); if (!m) return; const done = worked(id, a[3], a[4], (q) => put(q, id, 0, 0, a[3], a[4]), dyeOf(k), 'cloth', shineOf(k));
+    if (done) g.drawImage(done, x, y); else put(g, id, x, y, a[3], a[4]);
   };
   const set = (k: Slot) => (l.worn[k] ? setOf(l.worn[k]!) : 'plain'), run = frame > 3;
   g.save(); g.translate(fx - FOOT_X * Q, fy - FOOT_Y * Q); g.scale(Q, Q);
@@ -100,4 +111,4 @@ export function putNaru(g: Ctx, l: Look, frame: number, fx: number, fy: number, 
   g.restore();
 }
 /** A single piece of clothing for the wardrobe, in a 144 square. */
-export function putPiece(g: Ctx, p: `${SetId}_${Slot}`, dye?: string) { const id = 'pc_' + p; if (!has(id)) return false; if (dye) g.drawImage(tinted(id, 144, 144, (q) => put(q, id, 0, 0, 144, 144), dye, HOW[p] ?? 'cloth'), 0, 0); else put(g, id, 0, 0, 144, 144); return true; }
+export function putPiece(g: Ctx, p: `${SetId}_${Slot}`, dye?: string, shine: Shine = 1) { const id = 'pc_' + p; if (!has(id)) return false; const done = worked(id, 144, 144, (q) => put(q, id, 0, 0, 144, 144), dye, HOW[p] ?? 'cloth', shine); if (done) g.drawImage(done, 0, 0); else put(g, id, 0, 0, 144, 144); return true; }

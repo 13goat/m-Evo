@@ -5,6 +5,7 @@ import { drawDoll, FH, FW, FY, type Look } from '../draw/doll';
 import { drawFurn } from '../draw/iso';
 import { bedArt, BED_ART, has, PET_SHEET, putMid, putPiece, sheet } from '../draw/art';
 import { box, canvas, dot, line, oval, poly, type Ctx } from '../draw/pen';
+import { gloss, glint, type Shine } from '../draw/gloss';
 import type { FurnId } from '../data/furniture';
 import { DYES, SETS, setOf, slotOf, type Dye, type PieceId, type Slot } from '../data/costume';
 import type { CritterId } from '../data/places';
@@ -21,15 +22,17 @@ export const critterUrl = (id: CritterId) => made('c' + id, 144, 144, (g) => dra
 export const petUrl = (p: PetId, evo: boolean, face = false) => (sheet(`pet_${p}`) ? made(`pet${p}${evo}${face}`, 200, 200, (g) => { const k = `pet_${p}${evo ? '_evo' : ''}`, [w, h] = PET_SHEET[k], q = 196 / (face ? h : Math.max(w, h)); g.drawImage(sheet(k)!, w * 3, 0, w, h, 100 - (w * q) / 2, 198 - h * q, w * q, h * q); }) : p === 'slime' ? `./art/slime${evo ? 2 : 1}_happy.webp` : `./art/m_${{ mandro: 'mandro', purr: 'purrpost', loto: 'lotopus' }[p]}.webp`);
 /** Which part of the character frame shows each slot. */
 const CROP: Record<Slot, [x: number, y: number, s: number]> = { hat: [35, 0, 185], body: [55, 165, 130], hands: [55, 165, 130], legs: [70, 225, 100], feet: [70, 235, 95], wings: [0, 90, 215], tail: [0, 150, 180] };
-export const pieceUrl = (p: PieceId, dye?: Dye) => made(`p${p}${dye ?? ''}`, 144, 144, (g) => { if (putPiece(g, p, dye && dye !== 'own' ? DYES[dye].c : undefined)) return; const [x, y, s] = CROP[slotOf(p)]; g.scale(144 / s, 144 / s); g.translate(-x, -y); drawDoll(g, { worn: { [slotOf(p)]: p }, dyes: dye ? { [p]: dye } : {} }, 0); });
+/** Three-star work also carries a small glint, so it can be told apart in a list. */
+const spark = (g: Ctx, s: Shine) => { if (s === 3) { g.setTransform(1, 0, 0, 1, 0, 0); glint(g, 112, 34, 15); glint(g, 34, 108, 9); } };
+export const pieceUrl = (p: PieceId, dye?: Dye, shine: Shine = 1) => made(`p${p}${dye ?? ''}${shine}`, 144, 144, (g) => { if (putPiece(g, p, dye && dye !== 'own' ? DYES[dye].c : undefined, shine)) { spark(g, shine); return; } const [x, y, s] = CROP[slotOf(p)]; g.scale(144 / s, 144 / s); g.translate(-x, -y); drawDoll(g, { worn: { [slotOf(p)]: p }, dyes: dye ? { [p]: dye } : {} }, 0); });
 const trims = new Map<string, [HTMLCanvasElement, number, number, number, number]>();
 /** Fits a piece of furniture into a picture, measured by what is really drawn. */
-export function furnInto(g: Ctx, id: FurnId, r: number, w: number, h: number) {
-  let t = trims.get(id + r);
-  if (!t) { const c = canvas(900, 900), q = c.getContext('2d', { willReadFrequently: true })!; q.translate(450, 480); q.scale(2, 2); drawFurn(q, id, r); const d = q.getImageData(0, 0, 900, 900).data; let x0 = 900, y0 = 900, x1 = 0, y1 = 0; for (let y = 0; y < 900; y += 2) for (let x = 0; x < 900; x += 2) if (d[(y * 900 + x) * 4 + 3] > 40) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 2); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 2); } trims.set(id + r, (t = [c, x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)])); }
+export function furnInto(g: Ctx, id: FurnId, r: number, w: number, h: number, shine: Shine = 1) {
+  let t = trims.get(id + r + shine);
+  if (!t) { const c = canvas(900, 900), q = c.getContext('2d', { willReadFrequently: true })!; q.translate(450, 480); q.scale(2, 2); drawFurn(q, id, r); const d = q.getImageData(0, 0, 900, 900).data; let x0 = 900, y0 = 900, x1 = 0, y1 = 0; for (let y = 0; y < 900; y += 2) for (let x = 0; x < 900; x += 2) if (d[(y * 900 + x) * 4 + 3] > 40) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 2); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 2); } gloss(c, shine); trims.set(id + r + shine, (t = [c, x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)])); }
   const [c, x, y, W, H] = t, k = Math.min((w * 0.9) / W, (h * 0.9) / H, 1.5); g.drawImage(c, x, y, W, H, (w - W * k) / 2, (h - H * k) / 2, W * k, H * k);
 }
-export const furnUrl = (id: FurnId) => made('f' + id, 144, 144, (g) => furnInto(g, id, 0, 144, 144));
+export const furnUrl = (id: FurnId, shine: Shine = 1) => made('f' + id + shine, 144, 144, (g) => { furnInto(g, id, 0, 144, 144, shine); spark(g, shine); });
 /** The dressed character, standing in the middle of the canvas. */
 export function dollInto(g: Ctx, look: Look, w: number, h: number, frame = 0, happy = true) {
   const k = (h * 0.94) / FH; g.save(); g.translate(w / 2 - (FW / 2) * k, h - FY * k - h * 0.05); g.scale(k, k); drawDoll(g, look, frame, happy); g.restore();

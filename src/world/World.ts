@@ -19,6 +19,7 @@ import { canvas, dark, flower, oval, type Ctx } from '../draw/pen';
 import { EMOTE, Fairy, Person, PetActor, petTextures } from './actors';
 import { bedArt, FAIRY_CELL, has, put, putBalloon, putMid, sheet } from '../draw/art';
 import type { Look } from '../draw/doll';
+import { gloss } from '../draw/gloss';
 import { sfx } from '../audio';
 import { pref } from '../systems/save';
 
@@ -58,7 +59,7 @@ export class World extends Phaser.Scene {
   private ground!: Ground; private map: ZoneMap | null = null; private things: Thing[] = []; private nodes: Node[] = []; private plots: { soil: Img; crop: Img; water: Img; badge: Img; clock: Phaser.GameObjects.Text; key: string }[] = [];
   private bedBack: Img | null = null; private bedFront: Img | null = null; private lamp: Img | null = null; private lampGlow: Img | null = null; private ghost!: Phaser.GameObjects.Container; private dusk!: Phaser.GameObjects.Rectangle; private glows: Img[] = [];
   private gift: { img: Img; pet: PetId } | null = null; private giftWait = 8; private box: Img | null = null;
-  private arrow!: Img; private ring!: Phaser.GameObjects.Ellipse; private stars!: Emit; private hearts!: Emit; private zz!: Emit; private trail!: Emit; private trailAt = new Phaser.Math.Vector2();
+  private arrow!: Img; private ring!: Phaser.GameObjects.Ellipse; private stars!: Emit; private hearts!: Emit; private glints!: Emit; private zz!: Emit; private trail!: Emit; private trailAt = new Phaser.Math.Vector2();
   private keys!: Record<string, Phaser.Input.Keyboard.Key>; private zoomed = 1; private dragging = false; private heartWait = 0; private shine = 0; private asks = new Map<PetId, Phaser.GameObjects.Container>();
   private furn: Img[] = []; private room: Img | null = null; private cursor: Img | null = null; private cells: Phaser.GameObjects.Graphics | null = null; private roomKey = ''; private chores: { i: number; do: 'harvest' | 'plant' | 'water' }[] = []; private animals: { c: CritterId; img: Img; tx: number; ty: number; t: number }[] = []; private look = ''; private built = false; private leaving = false;
   /** The garden behind the room, always filling the screen. */ private view: Img | null = null;
@@ -120,7 +121,7 @@ export class World extends Phaser.Scene {
     if (m) { this.add.image(0, 0, m.bg).setOrigin(0).setDepth(-10); this.beyond(m); this.ground = Ground.area(m.walk, m.rocks, m.fairy ? [m.w, m.h] : null); } else this.ground = this.homeGround();
     this.arrow = this.add.image(0, 0, 'pointer').setAngle(90).setDepth(9500).setVisible(false);
     this.ring = this.add.ellipse(0, 0, 40, 18).setStrokeStyle(4, 0xffffff, 0.9).setAlpha(0).setDepth(1);
-    this.stars = this.add.particles(0, 0, 'p_star', { lifespan: 900, speed: { min: 60, max: 240 }, scale: { start: 0.7, end: 0 }, rotate: { min: 0, max: 180 }, gravityY: 90, emitting: false }).setDepth(9400);
+    this.stars = this.add.particles(0, 0, 'p_star', { lifespan: 900, speed: { min: 60, max: 240 }, scale: { start: 0.7, end: 0 }, rotate: { min: 0, max: 180 }, gravityY: 90, emitting: false }).setDepth(9400); this.glints = this.add.particles(0, 0, 'p_star', { lifespan: 800, speed: 6, scale: { start: 0.15, end: 0.5, ease: 'Sine.easeOut' }, alpha: { start: 1, end: 0 }, rotate: { min: -20, max: 20 }, emitting: false }).setDepth(9399);
     this.hearts = this.add.particles(0, 0, 'p_heart', { lifespan: 1100, speedY: { min: -95, max: -55 }, speedX: { min: -45, max: 45 }, scale: { start: 0.42, end: 0.12 }, alpha: { start: 1, end: 0 }, emitting: false }).setDepth(9400);
     this.zz = this.add.particles(0, 0, 'p_z', { lifespan: 1800, frequency: 620, speedY: -30, speedX: { min: 6, max: 18 }, scale: { start: 0.18, end: 0.42 }, alpha: { start: 1, end: 0 }, emitting: false }).setDepth(9400);
     this.trail = this.add.particles(0, 0, 'p_star', { lifespan: 900, frequency: 110, speed: { min: 5, max: 26 }, scale: { start: 0.55, end: 0 }, rotate: { min: 0, max: 180 }, emitting: false }).startFollow(this.trailAt);
@@ -231,8 +232,8 @@ export class World extends Phaser.Scene {
     return new Ground((sx, sy) => { const [x, y] = unIso(sx, sy), n = this.g.roomSize; if (x < 0.25 || y < 0.25 || x > n - 0.25 || y > n - 0.25) return false; return !this.g.s.room.items.some((p) => { if (FURN[p.id].layer !== 'floor') return false; const q = size(p.id, p.r); return x > p.x - 0.12 && x < p.x + q.w + 0.12 && y > p.y - 0.12 && y < p.y + q.d + 0.12; }); });
   }
   private furnTex(id: Placed['id'], r: number) {
-    const key = `f_${id}_${r}`, { w, d } = size(id, r), pad = 40, W = (w + d + 1) * HW + pad * 2, H = (w + d + 1) * HH + 3 * HZ + pad * 2, ox = (Math.max(d, 1) + 0.5) * HW + pad, oy = 3 * HZ + pad;
-    if (!this.textures.exists(key)) { const c = canvas(W * 2, H * 2), g = c.getContext('2d')!; g.scale(2, 2); g.translate(ox, oy); drawFurn(g, id, r); this.textures.addCanvas(key, c); }
+    const shine = this.g.shine('f_' + id), key = `f_${id}_${r}_${shine}`, { w, d } = size(id, r), pad = 40, W = (w + d + 1) * HW + pad * 2, H = (w + d + 1) * HH + 3 * HZ + pad * 2, ox = (Math.max(d, 1) + 0.5) * HW + pad, oy = 3 * HZ + pad;
+    if (!this.textures.exists(key)) { const c = canvas(W * 2, H * 2), g = c.getContext('2d')!; g.scale(2, 2); g.translate(ox, oy); drawFurn(g, id, r); gloss(c, shine); this.textures.addCanvas(key, c); }
     return { key, ox: ox / W, oy: oy / H };
   }
   private placeImg(m: Img | null, p: Placed, z = 0): Img {
@@ -272,9 +273,9 @@ export class World extends Phaser.Scene {
   }
 
   // ---- looks
-  private myLook(): Look { return { worn: this.g.s.worn, dyes: this.g.s.dyes }; }
+  private myLook(): Look { return { worn: this.g.s.worn, dyes: this.g.s.dyes, shine: this.g.wornShine }; }
   private dressUp(first = false) {
-    const now = JSON.stringify([this.g.s.worn, this.g.s.dyes]); if (now === this.look && !first) return; if (!first) this.naru.dress(this.myLook()); this.look = now;
+    const now = JSON.stringify([this.g.s.worn, this.g.s.dyes, this.g.wornShine]); if (now === this.look && !first) return; if (!first) this.naru.dress(this.myLook()); this.look = now;
     const set = this.g.set; this.naru.pace = set === 'fox' ? 1.2 : 1; this.trail.emitting = !!set; if (set) this.trail.setParticleTint(SETS[set].spark);
   }
   /** Simulated visitors. There is no multiplayer: they are here so the place feels lived in. */
@@ -509,7 +510,9 @@ export class World extends Phaser.Scene {
     const t = this.target(), v = this.cameras.main.worldView, bob = Math.sin(time / 170) * 6 * px; this.arrow.setVisible(!!t && !this.hud.modal).setScale(px * (0.4 + Math.sin(time / 170) * 0.02));
     if (t) { const x = Phaser.Math.Clamp(t.x, v.x + 46 * px, v.right - 88 * px), y = Phaser.Math.Clamp(t.y - 34 * px + 20, v.y + (this.fairy ? 125 : 40) * px, v.bottom - 110 * px); this.arrow.setPosition(x, y + bob).setRotation(Math.abs(x - t.x) + Math.abs(y - t.y) > 30 + 34 * px ? Math.atan2(t.y - y, t.x - x) : Math.PI / 2); }
     this.nodes.forEach((n) => n.glow.setAlpha(0.55 + Math.sin(time / 260) * 0.25)); this.gift?.img.setAngle(Math.sin(time / 240) * 8);
-    if ((this.shine -= dt) <= 0) { this.shine = 0.45; if (Object.values(s.worn).some((p) => s.stars[p!] === 3)) this.stars.setParticleTint(0xffe27a).emitParticleAt(this.naru.x + Phaser.Math.Between(-30, 30), this.naru.y - Phaser.Math.Between(20, 110), 1); }
+    if ((this.shine -= dt) <= 0) { this.shine = 0.45; if (Object.values(s.worn).some((p) => s.stars[p!] === 3)) this.stars.setParticleTint(0xffe27a).emitParticleAt(this.naru.x + Phaser.Math.Between(-30, 30), this.naru.y - Phaser.Math.Between(20, 110), 1);
+      // three-star furniture glints now and then
+      const f = this.zone === 'home' && !this.edit ? s.room.items.filter((p) => g.shine('f_' + p.id) === 3) : []; if (f.length) { const [x, y] = this.over(pick(f), 0.4 + Math.random() * 0.5); this.glints.emitParticleAt(x + Phaser.Math.Between(-26, 26), y + Phaser.Math.Between(-8, 12), 1); } }
     if (this.zone === 'camp') { const night = this.dusk.alpha, fl = 1 + Math.sin(time / 90) * 0.05, m = this.pets.get('slime'); this.lampGlow!.setScale((1.3 + night * 2.6) * fl).setAlpha(0.6 - night * 0.18); const at: Pt[] = [m ? [m.x, m.y - 45] : [0, 0], [this.naru.x, this.naru.y - 60], s.bed?.at ?? [0, 0]], on = [!!m && s.pets.slime.evo, true, !!s.bed?.fire]; this.glows.forEach((q, i) => q.setPosition(...at[i]).setScale(1.9 * fl).setAlpha(on[i] ? night * 0.24 : 0)); }
     if (this.edit && this.cursor) this.cursor.y = this.cursor.getData('y') - (this.dragging ? 20 : 11 + Math.sin(time / 170) * 5);
     if (this.placed && (this.placed.t -= dt) <= 0) this.placed = null;
