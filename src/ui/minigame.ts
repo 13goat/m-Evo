@@ -2,9 +2,11 @@ import { t as tr, type L } from '../data/lang';
 import type { Kind } from '../data/recipes';
 import { CRITTER_IDS, SPOTS, type CritterId, type SpotId } from '../data/places';
 import { Basket, Echo, Fire, Fish, GRACE, Match, MAX_LEVEL, Nail, Pop, Ring, Sew, HEARTS, type Stars, type Tier } from '../systems/mini';
+import { aidOf, SKILLS } from '../data/skills';
+import { PETS, type PetId } from '../data/pets';
 import { drawCritter } from '../draw/critter';
 import { drawIcon } from '../draw/icons';
-import { clothArt, has, put, putFrame, putMid, ratio, sheet } from '../draw/art';
+import { clothArt, has, PET_SHEET, put, putFrame, putMid, ratio, sheet } from '../draw/art';
 import { box, dark, dot, light, line, oval, poly, shape } from '../draw/pen';
 import { hushAll, hushMusic, sfx } from '../audio';
 import { putHand } from '../draw/hand';
@@ -15,6 +17,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const GOLD = '#ffc83a', INK = '#5a3318';
 interface Bit { x: number; y: number; vx: number; vy: number; t: number; life: number; c: string; r: number }
 
+type Trips = Basket | Pop | Fish | Match | Echo;
 type Rules = Sew | Fire | Nail | Basket | Pop | Fish | Match | Echo | Ring;
 const M = {
   level: ['ระดับ', 'Level'], combo: ['ต่อเนื่อง', 'Combo'], keys: ['หรือใช้ Space', 'or use Space'], perfect: ['เป๊ะ!', 'Perfect!'], good: ['ดี', 'Good'], miss: ['หลุด', 'Missed'], stray: ['เร็วไป', 'Too soon'], hot: ['กำลังดี', 'Just right'], cold: ['เบาไป', 'Too low'], burn: ['แรงไป', 'Too hot'], off: ['พลาดนิดเดียว', 'Just off'],
@@ -39,8 +42,10 @@ export class MiniGame {
   private dye = '#f590ab';
   /** The round the player is about to play, waiting while a sample round plays itself. */
   private real!: Rules; private sample!: () => Rules; private guideT = 0; private hand = { x: 0, y: 0, down: 0 }; private pause = 0;
+  /** The pet that came along, and how lively it is after helping. */
+  private pal: { id: PetId; evo: boolean } | null = null; private joy = 0;
   private hold = false; private beats = 0; private hum = 0; private shown = 0;
-  private word: { text: string; c: string; t: number } | null = null; private bits: Bit[] = [];
+  private word: { text: string; c: string; t: number; mid?: boolean } | null = null; private bits: Bit[] = [];
   private kick = 0; private shake = 0;
   private item = document.createElement('canvas'); private under = document.createElement('canvas'); private white = document.createElement('canvas'); private mix = document.createElement('canvas');
 
@@ -59,7 +64,7 @@ export class MiniGame {
     $('mGo').onclick = () => { const s = this.stars as Stars; sfx.tap(); this.done(s, this.byPet); };
   }
 
-  private clear() { Object.assign(this, { t: 0, beats: 0, shown: 0, hold: false, word: null, bits: [], kick: 0, shake: 0, cool: 0, px: 0.5, pressed: -1 }); }
+  private clear() { Object.assign(this, { t: 0, beats: 0, shown: 0, hold: false, word: null, bits: [], kick: 0, shake: 0, joy: 0, cool: 0, px: 0.5, pressed: -1 }); }
   private begin(game: Rules, sample: () => Rules, title: string, sub: string, hint: L, auto: string | null, use: string, done: (s: Stars, byPet: boolean) => void) {
     this.clear(); Object.assign(this, { real: game, sample, game: sample(), use, done, byPet: false, stars: 0, phase: 'guide', guideT: 0, pause: 0.5, hand: { x: $('mView').clientWidth * 0.6, y: $('mView').clientHeight * 0.8, down: 0 } }); hushAll(true);
     $('mTitle').textContent = title; $('mLevel').textContent = sub; $('mHint').textContent = `${tr(hint).replace(/ +([·.])/g, ' $1').replace(/ \./g, '.').trim()}${this.trip && !this.critter ? '' : ' ' + tr(M.keys)}`;
@@ -75,9 +80,9 @@ export class MiniGame {
     flood(this.white, this.item, '#fffdf0');
     const make = (l: number) => (j.kind === 'sew' ? new Sew(l) : j.kind === 'fire' ? new Fire(l) : new Nail(l)); this.begin(make(j.level), () => make(0), j.title, `${tr(M.level)} ${j.level + 1}/${MAX_LEVEL + 1}`, M[j.kind], j.auto, j.use, j.done);
   }
-  explore(k: SpotId, tier: Tier, use: string, done: (s: Stars) => void) {
-    this.trip = true; this.critter = null; this.spot = k; const s = SPOTS[k]; this.icons = s.loot.map(([i]) => i); this.trap = s.trap;
-    const g = s.game, r = Math.random, make = () => (g === 'basket' ? new Basket(r, tier) : g === 'pop' ? new Pop(r, tier) : g === 'fish' ? new Fish(r() * 6, tier) : g === 'match' ? new Match(r, tier) : new Echo(r, tier)), T = M[s.trap as 'bee'], keys = g === 'fish' ? M.keys : ['', ''], hint: L = tier ? [`${M[g][0]} ${keys[0]} · ${T[0]}`, `${M[g][1]} ${keys[1]}. ${T[1]}`] : [`${M[g][0]} ${keys[0]}`, `${M[g][1]} ${keys[1]}`]; this.begin(make(), make, tr(s.name), `${tr(M.level)}${tr(TIER[tier])}`.replace('Level', 'Level: '), hint, tr(M.stop), use, done);
+  explore(k: SpotId, tier: Tier, pal: { id: PetId; evo: boolean }, use: string, done: (s: Stars) => void) {
+    this.trip = true; this.critter = null; this.spot = k; this.pal = pal; const s = SPOTS[k], aid = aidOf(pal.id, pal.evo); this.icons = s.loot.map(([i]) => i); this.trap = s.trap;
+    const g = s.game, r = Math.random, make = () => (g === 'basket' ? new Basket(r, tier) : g === 'pop' ? new Pop(r, tier) : g === 'fish' ? new Fish(r() * 6, tier) : g === 'match' ? new Match(r, tier) : new Echo(r, tier)).bring(aid), T = M[s.trap as 'bee'], keys = g === 'fish' ? M.keys : ['', ''], hint: L = tier ? [`${M[g][0]} ${keys[0]} · ${T[0]}`, `${M[g][1]} ${keys[1]}. ${T[1]}`] : [`${M[g][0]} ${keys[0]}`, `${M[g][1]} ${keys[1]}`]; this.begin(make(), make, tr(s.name), `${tr(M.level)}${tr(TIER[tier])}`.replace('Level', 'Level: '), hint, tr(M.stop), use, done);
   }
   meet(c: CritterId, k: SpotId, title: string, use: string, done: (caught: boolean) => void) {
     this.trip = true; this.critter = c; this.spot = k; const g = new Ring((CRITTER_IDS.indexOf(c) % 5) * 1.1); this.begin(g, () => new Ring(), title, '', M.ring, null, use, () => done(g.caught));
@@ -103,14 +108,25 @@ export class MiniGame {
       if (r === 'miss') { this.say(tr(M.off), '#b0563a'); sfx.miss(); this.shake = 1; } else this.scored(r === 'perfect', g.i, this.w / 2, this.laneY() - 10);
     } else if (g instanceof Ring) {
       const r = g.tap(); if (r === null) return; if (r) { this.kick = 1; sfx.hit(g.hits, true); this.burst(this.w / 2, this.h * 0.45, 14, '#ff7a9a'); } else { this.shake = 1; sfx.miss(); this.say(tr(M.off), '#fff'); }
-    } else if (pointer && g instanceof Pop) { const i = this.cells(3, 3).findIndex((c) => this.over1(c)); const p = i >= 0 && g.tap(i); if (p === 'trap') this.ouch(); else if (p) { const c = this.cells(3, 3)[i]; sfx.hit(g.got, true); this.burst(c.x + c.w / 2, c.y + c.h / 2, 8, GOLD); } }
-    else if (pointer && g instanceof Match) { const cs = this.cards(g), i = cs.findIndex((c) => this.over1(c)), r = g.tap(i); if (r === 'open') sfx.tap(); if (r === 'trap') this.ouch(); if (r === 'wrong') sfx.miss(); if (r === 'pair') { sfx.pick(); const c = cs[i]; this.burst(c.x + c.w / 2, c.y + c.h / 2, 12, GOLD); } }
-    else if (pointer && g instanceof Echo) { const i = this.buds().findIndex((b) => Math.hypot(this.px * this.w - b.x, this.py * this.h - b.y) < b.r * 1.25), r = i < 0 ? null : g.tap(i); if (!r) return; this.pressed = i; this.cool = 0.25; if (r === 'wrong') { sfx.nope(); if (g.tier) this.shake = 1; this.say(tr(M.again), '#fff'); } else { sfx.bell(i); if (r === 'round') { this.say(tr(M.round), '#ffe27a'); this.burst(this.w / 2, this.h / 2, 20, GOLD); } } }
+    } else if (pointer && g instanceof Pop) { const i = this.cells(3, 3).findIndex((c) => this.over1(c)); const p = i >= 0 && g.tap(i); if (p === 'trap') this.ouch(g); else if (p) { const c = this.cells(3, 3)[i]; sfx.hit(g.got, true); this.burst(c.x + c.w / 2, c.y + c.h / 2, 8, GOLD); } }
+    else if (pointer && g instanceof Match) { const cs = this.cards(g), i = cs.findIndex((c) => this.over1(c)), r = g.tap(i); if (r === 'open') sfx.tap(); if (r === 'trap') this.ouch(g); if (r === 'wrong') sfx.miss(); if (r === 'pair') { sfx.pick(); const c = cs[i]; this.burst(c.x + c.w / 2, c.y + c.h / 2, 12, GOLD); } }
+    else if (pointer && g instanceof Echo) { const i = this.buds().findIndex((b) => Math.hypot(this.px * this.w - b.x, this.py * this.h - b.y) < b.r * 1.25), r = i < 0 ? null : g.tap(i); if (!r) return; this.pressed = i; this.cool = 0.25; if (r === 'wrong') { if (g.saved) return; sfx.nope(); if (g.tier) this.shake = 1; this.say(tr(M.again), '#fff'); } else { sfx.bell(i); if (r === 'round') { this.say(tr(M.round), '#ffe27a'); this.burst(this.w / 2, this.h / 2, 20, GOLD); } } }
   }
   private pressed = -1;
   private scored(perfect: boolean, combo: number, x: number, y: number) { this.kick = 1; sfx.hit(Math.max(0, combo), perfect); this.say(tr(perfect ? M.perfect : M.good), perfect ? '#e07a00' : '#5b8a2c'); this.burst(x, y, perfect ? 12 : 5, perfect ? GOLD : '#fff'); if (perfect && this.phase === 'play') navigator.vibrate?.(12); }
-  private ouch() { this.shake = 1; sfx.nope(); this.say(tr(M.ouch), '#fff'); navigator.vibrate?.(60); }
-  private cards(q: Match) { return this.cells(4, q.rows, q.tier ? 44 : 16); }
+  /** A trap was touched. Nothing hurts when the pet bit it first. */
+  private ouch(q: Trips) { if (q.saved === 'guard') return; this.shake = 1; sfx.nope(); this.say(tr(M.ouch), '#fff'); navigator.vibrate?.(60); }
+  /** The pet just helped: it hops, and says so. */
+  private helped() { if (!this.pal) return; this.joy = 1; sfx.squish(); this.word = { text: tr(SKILLS[this.pal.id].did), c: '#fff', t: -0.5, mid: true }; const [x, y, s] = this.palAt(); this.burst(x, y - s * 0.6, 12, PETS[this.pal.id].color); }
+  private palAt(): [number, number, number] { const s = Math.max(58, Math.min(104, this.h * 0.24, this.w * 0.2)); return [s * 0.62, this.h - 8, s]; }
+  /** The pet stands in the corner, behind the game, with what it can still do beside it. */
+  private friend(g: Ctx, left = 0) {
+    if (!this.pal) return; const k = `pet_${this.pal.id}${this.pal.evo ? '_evo' : ''}`, m = sheet(k); if (!m) return; const [W, H] = PET_SHEET[k], [x, y, s] = this.palAt(), hop = calm.matches ? 0 : Math.abs(Math.sin(this.joy * 9)) * this.joy * s * 0.4, w = (s * W) / H;
+    if (this.pal.id === 'slime') { const q = g.createRadialGradient(x, y - s * 0.5, 4, x, y - s * 0.5, s * 1.3); q.addColorStop(0, '#ffd87ab0'); q.addColorStop(1, '#ffd87a00'); g.fillStyle = q; g.fillRect(x - s * 1.3, y - s * 1.8, s * 2.6, s * 2.6); }
+    g.fillStyle = '#0003'; g.beginPath(); g.ellipse(x, y - 2, w * 0.36, 5, 0, 0, 7); g.fill(); g.drawImage(m, W * (this.joy > 0 ? 3 : calm.matches ? 0 : Math.floor(this.t * 2.5) % 2), 0, W, H, x - w / 2, y - s - hop, w, s);
+    if (left) this.text(g, `×${left}`, x + w * 0.42, y - s * 0.72, 24, '#fff', 'left');
+  }
+  private cards(q: Match) { return this.cells(4, q.rows, q.tier || q.aid.light ? 44 : 16); }
   private cells(cols: number, rows: number, top = 16) { const m = rows > 3 ? 7 : 12, s = Math.min((this.w - m * (cols + 1)) / cols, (this.h - top - m * (rows + 1)) / rows), ox = (this.w - cols * s - (cols - 1) * m) / 2, oy = top + (this.h - top - rows * s - (rows - 1) * m) / 2; return Array.from({ length: cols * rows }, (_, i) => ({ x: ox + (i % cols) * (s + m), y: oy + Math.floor(i / cols) * (s + m), w: s, h: s })); }
   private over1(c: { x: number; y: number; w: number; h: number }) { const x = this.px * this.w, y = this.py * this.h; return x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h; }
   private buds() { const r = Math.min(this.w * 0.095, this.h * 0.15); return Array.from({ length: 5 }, (_, i) => ({ x: this.w * (0.12 + i * 0.19), y: this.h * (0.58 + Math.sin(i * 1.9) * 0.13), r })); }
@@ -135,7 +151,7 @@ export class MiniGame {
     this.w = r.width; this.h = r.height;
     const pw = Math.round(r.width * dpr), ph = Math.round(r.height * dpr); if (v.width !== pw || v.height !== ph) { v.width = pw; v.height = ph; }
     const g = v.getContext('2d')!; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.imageSmoothingQuality = 'high';
-    if (this.phase === 'guide') this.coach(dt); this.t += dt; this.kick = Math.max(0, this.kick - dt * 6); this.shake = Math.max(0, this.shake - dt * 3);
+    if (this.phase === 'guide') this.coach(dt); this.t += dt; this.kick = Math.max(0, this.kick - dt * 6); this.shake = Math.max(0, this.shake - dt * 3); this.joy = Math.max(0, this.joy - dt * 1.1);
     if (this.phase === 'reveal') this.reveal(g);
     else { const q = this.game; if (q instanceof Sew) this.sew(g, q); else if (q instanceof Fire) this.fire(g, q, dt); else if (q instanceof Nail) this.nail(g, q, dt); else this.play(g, q, dt); }
     this.over(g, dt); if (this.phase === 'guide') this.lesson(g);
@@ -272,21 +288,24 @@ export class MiniGame {
   private foe(g: Ctx, x: number, y: number, s: number, frame = 0, r = 0) { const id = `tr_${this.trap}_`, k = id + (has(id + frame) ? frame : 0); if (!has(k)) return this.icon(g, this.trap, x, y, s, r); g.save(); g.translate(x, y); g.rotate(r); putMid(g, k, 0, 0, s * 1.2); g.restore(); }
   private score(g: Ctx, s: string) { this.text(g, s, this.w - 16, 34, 22, '#fff', 'right'); }
   private play(g: Ctx, q: Basket | Pop | Fish | Match | Echo | Ring, dt: number) {
-    const { w, h } = this; this.scene(g); this.cool = Math.max(0, this.cool - dt);
+    const { w, h } = this; this.scene(g); if (!(q instanceof Ring)) this.friend(g, (q.tier ? q.aid.guard : 0) + (q instanceof Fish ? 0 : q.aid.grace)); this.cool = Math.max(0, this.cool - dt);
     if (q instanceof Basket) {
-      q.x += (this.px - q.x) * Math.min(1, dt * 16); for (const ok of q.update(dt)) if (ok === 'trap') this.ouch(); else if (ok === 'got') { sfx.hit(q.got % 10, true); this.kick = 1; this.burst(q.x * w, h * 0.8, 7, '#ffd0e0'); }
+      q.x += (this.px - q.x) * Math.min(1, dt * 16); if (q.aid.light) for (const d of q.landing) { const x = d.x * w, y = h * 0.93, r = d.trap ? 26 : 32, a = g.createRadialGradient(x, y, 2, x, y, r); a.addColorStop(0, d.trap ? '#ff2a3c' : '#fff3a0'); a.addColorStop(1, d.trap ? '#ff2a3c00' : '#fff3a000'); g.fillStyle = a; g.fillRect(x - r, y - r, r * 2, r * 2); g.strokeStyle = d.trap ? '#ff2a3c' : '#fff'; g.lineWidth = 3; g.beginPath(); g.ellipse(x, y, r * 0.8, r * 0.28, 0, 0, 7); g.stroke(); }
+      for (const ok of q.update(dt)) if (ok === 'trap') this.ouch(q); else if (ok === 'got') { sfx.hit(q.got % 10, true); this.kick = 1; this.burst(q.x * w, h * 0.8, 7, '#ffd0e0'); }
       for (const d of q.drops) { if (d.hit) continue; const p = q.pos(d); if (p.y > 0 && p.y < 1.1) { const x = p.x * w, y = p.y * h * 0.94, s = Math.min(54, h * 0.15); if (d.trap) this.foe(g, x, y, s * 1.3, Math.floor(this.t * 9 + d.sway) % 2, Math.sin(this.t * 6 + d.sway) * 0.12); else this.icon(g, this.icons[d.kind], x, y, s, Math.sin(p.y * 9 + d.sway) * 0.5); } }
       const bw = q.half * w * 1.05, y = h * 0.8 + this.kick * 5; if (has('p_basket')) { const W = bw * 2.1, H = W / ratio('p_basket'), k = Math.min(1, (h * 0.42) / H); put(g, 'p_basket', q.x * w - W / 2, h * 0.97 - H * k + this.kick * 5, W, H * k); this.score(g, `${q.got}/${q.n}`); this.lives(g, q); return this.close(q); } line(g, '#8a5a30', 7, () => g.ellipse(q.x * w, y + 2, bw * 0.8, h * 0.13, 0, Math.PI, 0)); shape(g, '#d9a05c', () => { g.moveTo(q.x * w - bw, y); g.lineTo(q.x * w + bw, y); g.lineTo(q.x * w + bw * 0.74, y + h * 0.14); g.lineTo(q.x * w - bw * 0.74, y + h * 0.14); g.closePath(); }, { box: [q.x * w - bw, y, bw * 2, h * 0.14] }); line(g, '#a9713f', 2.4, () => { for (const v of [0.35, 0.7]) { g.moveTo(q.x * w - bw * (1 - v * 0.24), y + h * 0.14 * v); g.lineTo(q.x * w + bw * (1 - v * 0.24), y + h * 0.14 * v); } }); this.score(g, `${q.got}/${q.n}`);
     } else if (q instanceof Pop) {
-      q.update(dt); this.cells(3, 3).forEach((c, i) => { const x = c.x + c.w / 2, y = c.y + c.h * 0.74, u = q.up(i); if (has('p_hole')) { const W = c.w * 1.06; put(g, 'p_hole', x - W / 2, y - W / ratio('p_hole') / 2, W, W / ratio('p_hole')); } else oval(g, '#7a5432', x, y, c.w * 0.42, c.h * 0.17); if (u) { const a = q.t - u.at, up = Math.min(1, a * 7, (q.stay - a) * 7), s = c.w * 0.66; g.save(); g.beginPath(); g.rect(c.x - 20, c.y - 40, c.w + 40, y - c.y + 40); g.clip(); const v = y - s * 0.42 + (1 - up) * s, z = Math.sin(a * 9) * 0.06; if (u.trap) this.foe(g, x, v, s, +(a > 0.35), z); else this.icon(g, this.icons[(u.kind + 1) % this.icons.length], x, v, s, z); g.restore(); } if (has('p_hole')) return; g.strokeStyle = '#5a3a20'; g.lineWidth = 5; g.beginPath(); g.ellipse(x, y, c.w * 0.42, c.h * 0.17, 0, 0, Math.PI); g.stroke(); });
+      q.update(dt); if (q.aid.light) for (const u of q.soon) { const c = this.cells(3, 3)[u.hole], x = c.x + c.w / 2, y = c.y + c.h * 0.62, r = c.w * 0.62, a = g.createRadialGradient(x, y, 3, x, y, r); a.addColorStop(0, u.trap ? '#ff2a3c' : '#ffe98a'); a.addColorStop(1, u.trap ? '#ff2a3c00' : '#ffe98a00'); g.fillStyle = a; g.fillRect(x - r, y - r, r * 2, r * 2); g.strokeStyle = u.trap ? '#ff2a3c' : '#fff'; g.lineWidth = 4; g.beginPath(); g.ellipse(x, c.y + c.h * 0.74, c.w * 0.56, c.h * 0.3, 0, 0, 7); g.stroke(); }
+      this.cells(3, 3).forEach((c, i) => { const x = c.x + c.w / 2, y = c.y + c.h * 0.74, u = q.up(i); if (has('p_hole')) { const W = c.w * 1.06; put(g, 'p_hole', x - W / 2, y - W / ratio('p_hole') / 2, W, W / ratio('p_hole')); } else oval(g, '#7a5432', x, y, c.w * 0.42, c.h * 0.17); if (u) { const a = q.t - u.at, up = Math.min(1, a * 7, (q.stay - a) * 7), s = c.w * 0.66; g.save(); g.beginPath(); g.rect(c.x - 20, c.y - 40, c.w + 40, y - c.y + 40); g.clip(); const v = y - s * 0.42 + (1 - up) * s, z = Math.sin(a * 9) * 0.06; if (u.trap) this.foe(g, x, v, s, +(a > 0.35), z); else this.icon(g, this.icons[(u.kind + 1) % this.icons.length], x, v, s, z); g.restore(); } if (has('p_hole')) return; g.strokeStyle = '#5a3a20'; g.lineWidth = 5; g.beginPath(); g.ellipse(x, y, c.w * 0.42, c.h * 0.17, 0, 0, Math.PI); g.stroke(); });
       this.score(g, `${q.got}/${q.n}`);
     } else if (q instanceof Fish) {
-      if (q.update(dt, this.hold)) this.ouch(); if (q.on && Math.floor(q.t * 5) !== this.beats) { this.beats = Math.floor(q.t * 5); sfx.blow(q.progress); }
+      if (q.update(dt, this.hold)) this.ouch(q); if (q.on && Math.floor(q.t * 5) !== this.beats) { this.beats = Math.floor(q.t * 5); sfx.blow(q.progress); }
       const x0 = w * 0.62, bw = Math.min(110, w * 0.24), top = 22, H = h - 44, Y = (v: number) => top + H * (1 - v), net = has('mi_catch'); if (!this.gauge(g, 'mi_lane', x0, top, bw, H)) { g.fillStyle = '#2f7fa8'; g.beginPath(); g.roundRect(x0, top - 6, bw, H + 12, 18); g.fill(); }
       if (net) { const y = Math.max(top, Y(q.y + q.half)), H2 = Math.min(top + H, Y(q.y - q.half)) - y; if (q.on) { g.fillStyle = '#d8ff9a80'; g.beginPath(); g.roundRect(x0 + 10, y + 5, bw - 20, H2 - 10, 10); g.fill(); } g.globalAlpha = q.on ? 1 : 0.8; putFrame(g, 'mi_catch', x0 + 4, y, bw - 8, H2, 56, 22); g.globalAlpha = 1; } else {
       g.fillStyle = q.on ? '#b8f07a' : '#ffffff80'; g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.roundRect(x0 + 6, Y(q.y + q.half), bw - 12, H * q.half * 2, 14); g.fill(); g.stroke(); }
       for (const k of q.near) { const r = bw * 0.5; if (!k.live) g.globalAlpha = 0.35 + 0.3 * Math.sin(q.t * 18); else { g.fillStyle = '#ff3b5c55'; g.beginPath(); g.arc(x0 + bw / 2, Y(k.y), r * 0.86, 0, 7); g.fill(); } this.foe(g, x0 + bw / 2, Y(k.y), r * (k.live ? 1.5 : 1.2), +k.live, k.live ? Math.sin(q.t * 7) * 0.08 : 0); g.globalAlpha = 1; }
       if (q.tier) { g.fillStyle = '#ff3b5c'; g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.arc(x0 + bw / 2, Y(q.y), 6, 0, 7); g.fill(); g.stroke(); }
+      if (q.aid.light) { g.globalAlpha = 0.4; this.icon(g, 'fish', x0 + bw / 2, Y(q.ahead), bw * 0.5); g.globalAlpha = 1; }
       this.icon(g, 'fish', x0 + bw / 2, Y(q.fish), bw * 0.62, Math.sin(q.t * 8) * 0.15); const px = x0 + bw + 14; g.fillStyle = '#0004'; g.beginPath(); g.roundRect(px, top, 20, H, 10); g.fill(); g.fillStyle = GOLD; const ph = Math.max(20, H * q.progress); g.beginPath(); g.roundRect(px, top + H - ph, 20, ph, 10); g.fill();
       const bx = w * 0.3, by = h * 0.76 + Math.sin(this.t * 3) * 4 + (q.on ? 6 : 0); const tip = w * (has('p_rod') ? 0.2 : 0.05); line(g, '#ffffffc0', 2, () => { g.moveTo(tip, h * 0.12); g.quadraticCurveTo(bx, h * 0.2, bx, by - 14); }); if (has('p_rod')) { const H = h * 0.62, W = H * ratio('p_rod'); put(g, 'p_rod', tip - W * 0.99, h * 0.11, W, H); } else line(g, '#a9713f', 8, () => { g.moveTo(-10, h * 0.5); g.lineTo(w * 0.05, h * 0.12); }); g.strokeStyle = '#ffffff90'; g.lineWidth = 3; for (const r of [26, 42]) { g.beginPath(); g.ellipse(bx, by + 6, r + Math.sin(this.t * 4) * 3, r * 0.3, 0, 0, 7); g.stroke(); } if (!putMid(g, 'p_float', bx, by - 4, 46)) { oval(g, '#fff', bx, by, 12, 15); shape(g, '#e8483c', () => g.ellipse(bx, by, 12, 15, 0, Math.PI, 0), { flat: true }); }
     } else if (q instanceof Match) {
@@ -294,7 +313,7 @@ export class MiniGame {
       this.cards(q).forEach((c, i) => { const up = q.up(i); if (q.found.has(i)) g.globalAlpha = 0.55; if (!up && put(g, 'p_card_back', c.x, c.y, c.w, c.h)) return; box(g, up ? '#fff4dc' : '#8f7fd0', c.x, c.y, c.w, c.h, 14); const x = c.x + c.w / 2, y = c.y + c.h / 2, s = c.w * 0.3; if (up) { const k = q.cards[i], m = col[k]; if (k < 0) { box(g, '#ffc9c0', c.x, c.y, c.w, c.h, 14); this.foe(g, x, y, c.w * 0.72); return; } if (putMid(g, 'mi_gem_' + k, x, y, c.w * 0.74)) { g.globalAlpha = 1; return; } if (k % 3 === 0) poly(g, m, [x, y - s, x + s * 0.75, y, x, y + s, x - s * 0.75, y]); else if (k % 3 === 1) poly(g, m, [x - s * 0.5, y - s * 0.8, x + s * 0.5, y - s * 0.8, x + s, y - s * 0.1, x, y + s, x - s, y - s * 0.1]); else poly(g, m, [x - s * 0.8, y + s * 0.8, x - s * 0.6, y - s * 0.4, x - s * 0.1, y + s * 0.1, x + s * 0.2, y - s, x + s * 0.8, y + s * 0.8]); dot(g, '#ffffffc0', x - s * 0.25, y - s * 0.2, 3.5); } else { line(g, light('#8f7fd0', 0.4), 4, () => { g.moveTo(x, y - s * 0.7); g.lineTo(x, y + s * 0.7); g.moveTo(x - s * 0.7, y); g.lineTo(x + s * 0.7, y); }); } g.globalAlpha = 1; });
     } else if (q instanceof Echo) {
       const was = q.lit; q.update(dt); const lit = q.lit; if (lit && lit.n !== was?.n) { if (lit.trap) sfx.nope(); else sfx.bell(lit.i); } const col = ['#ff9dba', '#ffd24a', '#9fe08a', '#8fd0ff', '#c8a8ff'];
-      this.buds().forEach((b, i) => { const red = !!lit?.trap && lit.i === i, on = lit?.i === i || (this.cool > 0 && this.pressed === i), id = 'p_glow_flower_' + ['pink', 'yellow', 'green', 'blue', 'violet'][i]; if (has(id)) { if (on) { const a = g.createRadialGradient(b.x, b.y, 4, b.x, b.y, b.r * 2.4); a.addColorStop(0, red ? '#ff2a3c' : '#fffbd0'); a.addColorStop(1, red ? '#ff2a3c00' : '#fffbd000'); g.fillStyle = a; g.beginPath(); g.arc(b.x, b.y, b.r * 2.4, 0, 7); g.fill(); } if (red && has('tr_redbud_0')) { this.foe(g, b.x, b.y, b.r * 2.3, 0, Math.sin(this.t * 12) * 0.05); return; } const W = b.r * (on ? 2.5 : 2.2), H = W / ratio(id); g.filter = on ? 'brightness(1.18)' : 'brightness(.78)'; put(g, id, b.x - W / 2, b.y - H * 0.38, W, H); g.filter = 'none'; if (red) this.icon(g, 'no', b.x, b.y, b.r * 1.1); return; } line(g, '#4c7a4a', 7, () => { g.moveTo(b.x, b.y); g.quadraticCurveTo(b.x + 8, b.y + 60, b.x, h); }); if (on) { const a = g.createRadialGradient(b.x, b.y, 4, b.x, b.y, b.r * 2.2); a.addColorStop(0, '#fffbd0'); a.addColorStop(1, '#fffbd000'); g.fillStyle = a; g.beginPath(); g.arc(b.x, b.y, b.r * 2.2, 0, 7); g.fill(); } const c = on ? light(col[i], 0.45) : dark(col[i], 0.18); for (let p = 0; p < 6; p++) { const a = (p / 6) * 6.283; oval(g, c, b.x + Math.cos(a) * b.r * 0.56, b.y + Math.sin(a) * b.r * 0.56, b.r * 0.42, b.r * 0.42, 0, 2); } dot(g, on ? '#fffbe0' : '#f0c85a', b.x, b.y, b.r * 0.36); });
+      this.buds().forEach((b, i) => { const red = !!lit?.trap && lit.i === i, on = lit?.i === i || q.hint === i || (this.cool > 0 && this.pressed === i), id = 'p_glow_flower_' + ['pink', 'yellow', 'green', 'blue', 'violet'][i]; if (has(id)) { if (on) { const a = g.createRadialGradient(b.x, b.y, 4, b.x, b.y, b.r * 2.4); a.addColorStop(0, red ? '#ff2a3c' : '#fffbd0'); a.addColorStop(1, red ? '#ff2a3c00' : '#fffbd000'); g.fillStyle = a; g.beginPath(); g.arc(b.x, b.y, b.r * 2.4, 0, 7); g.fill(); } if (red && has('tr_redbud_0')) { this.foe(g, b.x, b.y, b.r * 2.3, 0, Math.sin(this.t * 12) * 0.05); return; } const W = b.r * (on ? 2.5 : 2.2), H = W / ratio(id); g.filter = on ? 'brightness(1.18)' : 'brightness(.78)'; put(g, id, b.x - W / 2, b.y - H * 0.38, W, H); g.filter = 'none'; if (red) this.icon(g, 'no', b.x, b.y, b.r * 1.1); return; } line(g, '#4c7a4a', 7, () => { g.moveTo(b.x, b.y); g.quadraticCurveTo(b.x + 8, b.y + 60, b.x, h); }); if (on) { const a = g.createRadialGradient(b.x, b.y, 4, b.x, b.y, b.r * 2.2); a.addColorStop(0, '#fffbd0'); a.addColorStop(1, '#fffbd000'); g.fillStyle = a; g.beginPath(); g.arc(b.x, b.y, b.r * 2.2, 0, 7); g.fill(); } const c = on ? light(col[i], 0.45) : dark(col[i], 0.18); for (let p = 0; p < 6; p++) { const a = (p / 6) * 6.283; oval(g, c, b.x + Math.cos(a) * b.r * 0.56, b.y + Math.sin(a) * b.r * 0.56, b.r * 0.42, b.r * 0.42, 0, 2); } dot(g, on ? '#fffbe0' : '#f0c85a', b.x, b.y, b.r * 0.36); });
       if (!(this.word && this.word.t < 0.6)) this.text(g, tr(q.showing ? M.watch : M.yours), w / 2, 40, 24, '#fff', 'center'); this.score(g, `${Math.min(3, q.round + 1)}/3`); 
     } else {
       if (q.update(dt)) { sfx.miss(); this.shake = 1; }
@@ -305,9 +324,9 @@ export class MiniGame {
     if (!(q instanceof Ring)) this.lives(g, q); this.close(q);
   }
   /** Hearts left on the harder levels, and a red edge right after a trap. */
-  private lives(g: Ctx, q: Basket | Pop | Fish | Match | Echo) { if (!q.tier) return; this.sting(g); for (let i = 0; i < HEARTS; i++) { g.globalAlpha = i < q.hearts ? 1 : 0.25; this.icon(g, 'heart', 26 + i * 32, 26, i < q.hearts ? 28 : 20); } g.globalAlpha = 1; if (q instanceof Match && q.peek > 0) this.text(g, tr(M.peek), this.w / 2, 32, 22, '#fff', 'center'); }
+  private lives(g: Ctx, q: Trips) { if (q instanceof Match && q.peek > 0) this.text(g, tr(M.peek), this.w / 2, 32, 22, '#fff', 'center'); if (!q.tier) return; this.sting(g); for (let i = 0; i < HEARTS; i++) { g.globalAlpha = i < q.hearts ? 1 : 0.25; this.icon(g, 'heart', 26 + i * 32, 26, i < q.hearts ? 28 : 20); } g.globalAlpha = 1; }
   private sting(g: Ctx) { if (this.shake <= 0) return; const { w, h } = this, a = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.65); a.addColorStop(0, '#ff2a3c00'); a.addColorStop(1, '#ff2a3c'); g.globalAlpha = this.shake * 0.6; g.fillStyle = a; g.fillRect(0, 0, w, h); g.globalAlpha = 1; }
-  private close(q: Basket | Pop | Fish | Match | Echo | Ring) { if (q.over && this.kick === 0 && this.shown === 0) this.finish(q.stars); }
+  private close(q: Trips | Ring) { if (!(q instanceof Ring) && q.saved) { q.saved = null; this.helped(); } if (q.over && this.kick === 0 && this.shown === 0) this.finish(q.stars); }
   endLine = '';
 
   private reveal(g: Ctx) {
@@ -333,7 +352,7 @@ export class MiniGame {
   }
   /** End of a trip: only the stars, the loot is shown on the next card. */
   private bye(g: Ctx) {
-    const { t, w, h } = this, ring = this.game instanceof Ring ? this.game : null; this.scene(g);
+    const { t, w, h } = this, ring = this.game instanceof Ring ? this.game : null; this.scene(g); if (!ring) this.friend(g);
     if (this.shown === 0) { this.shown = 1; if (!ring || ring.caught) sfx.reveal(); else sfx.hush(); if (!ring || ring.caught) for (const c of [GOLD, '#ff9dba', '#fff']) this.burst(w / 2, h * 0.45, 14, c, 320); }
     if (ring) { const s = Math.min(w * 0.5, h * 0.66), y = ring.caught ? -Math.abs(Math.sin(t * 5)) * 16 : 0, x = ring.caught ? 0 : Math.min(w, Math.max(0, t - 0.5) ** 2 * 260); g.save(); g.translate(w / 2 - s / 2 + x, h * 0.54 - s / 2 + y); drawCritter(g, this.critter!, s, ring.caught, [2, 3][Math.floor(t * 8) % 2]); g.restore(); }
     else for (let i = 0; i < 3; i++) { const a = t - 0.25 - i * 0.28, on = i < this.stars, r = Math.min(52, h * 0.13), x = w / 2 + (i - 1) * r * 2.4; this.star(g, x, h * 0.46, r, '#ffffff60', '#8a6440'); if (!on || a < 0) continue; if (this.shown === i + 1) { this.shown++; sfx.star(i); this.burst(x, h * 0.46, 10, GOLD, 200); } this.star(g, x, h * 0.46, r * (1 + Math.max(0, 1 - a * 5) * 1.1), GOLD, '#a35a00'); }
@@ -344,7 +363,7 @@ export class MiniGame {
   private over(g: Ctx, dt: number) {
     this.bits = this.bits.filter((b) => (b.t += dt) < b.life);
     for (const b of this.bits) { b.vy += 520 * dt; b.x += b.vx * dt; b.y += b.vy * dt; g.globalAlpha = 1 - b.t / b.life; if (b.c === GOLD && putMid(g, 'fx_spark', b.x, b.y, b.r * 5)) continue; g.fillStyle = b.c; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); } g.globalAlpha = 1;
-    const o = this.word; if (o && (o.t += dt) < 0.6) { g.globalAlpha = Math.min(1, (0.6 - o.t) * 4); this.text(g, o.text, this.needleX() + 34, this.laneY() - 48 - o.t * 30, 27, o.c, 'left'); g.globalAlpha = 1; }
+    const o = this.word; if (o && (o.t += dt) < 0.6) { g.globalAlpha = Math.min(1, (0.6 - o.t) * 4); if (o.mid) this.text(g, o.text, this.w / 2, this.h * 0.24 - o.t * 24, Math.min(28, this.w * 0.075), o.c, 'center'); else this.text(g, o.text, this.needleX() + 34, this.laneY() - 48 - o.t * 30, 27, o.c, 'left'); g.globalAlpha = 1; }
   }
   /** For automatic play tests: what a player would do right now. */
   get state() { return { game: this.raf ? this.game : null, t: this.t, phase: this.phase, tap: (x: number, y: number) => { this.px = x; this.py = y; this.down(true); this.hold = false; }, cells: (c: number, r: number) => this.cells(c, r).map((q) => [(q.x + q.w / 2) / this.w, (q.y + q.h / 2) / this.h]), buds: () => this.buds().map((b) => [b.x / this.w, b.y / this.h]), hold: (v: boolean) => { this.hold = v; }, slide: (x: number) => { this.px = x; } }; }

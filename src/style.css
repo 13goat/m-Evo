@@ -95,3 +95,6 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #2b6fd6;outline-offs
 .hearts{display:flex;gap:3px;flex-wrap:wrap}.center .hearts{justify-content:center}.hearts i{width:17px;height:16px;background:#dcc39a;clip-path:path('M8.5 16C-4 7 1-1 8.5 4 16-1 21 7 8.5 16Z')}.hearts i.on{background:#f0486c}
 .levels.jobs{grid-template-columns:repeat(4,minmax(0,1fr));width:min(460px,100%)}.pet.fairy .need>div{font-size:14px}.need .ok{color:#3f7a20}.need .ok img{width:20px;height:20px}
 .about .go{margin-top:6px}.about>div{display:grid;justify-items:start}
+
+/* choosing a pet for a trip: the play button stays in reach below the longer card */
+.row.stick{position:sticky;bottom:-10px;z-index:2;width:100%;justify-content:center;padding:10px 0;background:linear-gradient(#fff6dc00,#fff6dc 30%)}

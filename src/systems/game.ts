@@ -8,6 +8,7 @@ import { CRITTER_IDS, isSpot, PLOTS, reach, ROOM, SPOT_IDS, SPOTS, ZONES, type C
 import { RECIPE, RECIPES, type Kind, type Recipe } from '../data/recipes';
 import { weatherAt, type Weather } from '../data/weather';
 import { nextLevel, type Stars, type Tier } from './mini';
+import { SCENT } from '../data/skills';
 import { pick, rng } from './rng';
 import { cozy, fits, freeSpot, type Placed } from './room';
 
@@ -316,18 +317,26 @@ export class Game {
   tierOf(k: SpotId): Tier { return Math.max(0, Math.min(2, Math.floor(Number(this.s.tier[k]) || 0))) as Tier; }
   /** Harder levels do not bring more, they bring something rarer. */
   private find(k: SpotId, stars: Stars, tier: Tier, lucky: boolean): ItemId | null { const [rare, best] = SPOTS[k].finds; return tier === 0 || stars === 1 ? null : tier === 2 ? (stars === 3 ? best : rare) : stars === 3 || lucky ? rare : null; }
-  explore(k: SpotId, stars: Stars, weather = this.weather, tier: Tier = 0): { loot: Bag; critter: CritterId | null; find: ItemId | null; opened: Tier | null } | null {
+  /** Monsters never met at a spot: those about right now, and the weathers that bring out the rest. */
+  unmet(k: SpotId, weather = this.weather): { now: CritterId[]; later: Weather[] } {
+    const s = this.s, S = SPOTS[k], gone = S.rare.filter(([, c]) => !s.critters[c]);
+    return { now: [...gone.filter(([w]) => w === weather).map(([, c]) => c), ...S.critters.filter((c) => !s.critters[c])], later: gone.map(([w]) => w).filter((w) => w !== weather) };
+  }
+  /** The pet that helps most with the hearts a fairy still waits for, among those that have arrived. */
+  advise(k: SpotId): PetId | null { if (this.impressed(k)) return null; if (this.petHere('purr') && this.unmet(k).now.length) return 'purr'; const lv = this.tierOf(k); return lv === 2 ? null : lv === 1 && this.petHere('mandro') ? 'mandro' : 'slime'; }
+  explore(k: SpotId, stars: Stars, weather = this.weather, tier: Tier = 0): { loot: Bag; critter: CritterId | null; find: ItemId | null; opened: Tier | null; /** Purrpost led the way to it. */ sniffed: boolean } | null {
     if (!this.spotOpen(k) || tier > this.tierOf(k)) return null;
     const r = this.roll(), loot: Bag = {}, lotus = this.set === 'lotus';
     for (const [i, n] of SPOTS[k].loot) { const m = i === 'shard' ? (stars >= 2 ? n : 0) : i === 'pearl' ? (stars >= 2 || r() < 0.4 ? n : 0) : n + stars - 1 + (lotus ? 1 : 0); if (m) loot[i] = m; }
     if (stars === 3) loot.shard = (loot.shard ?? 0) + 1;
     this.add(loot);
     const rare = SPOTS[k].rare.find(([w]) => w === weather)?.[1], fresh = !!rare && !this.s.critters[rare]; // a new weather visitor is likelier, and comes first
-    const meet = r() < (fresh ? 0.75 : lotus ? 0.65 : 0.45) || this.s.missed >= 2; this.s.missed = meet ? 0 : this.s.missed + 1; // never three quiet trips in a row
-    const x = r(), c = SPOTS[k].critters, critter = !meet ? null : rare && (fresh || r() < 0.35) ? rare : (this.s.critters[c[0]] ? c[x < 0.45 ? 0 : x < 0.8 ? 1 : 2] : c[0]);
+    const nose = this.s.pal === 'purr' && this.petHere('purr') ? this.unmet(k, weather).now[0] : undefined, sniffed = !!nose && r() < SCENT[+this.s.pets.purr.evo];
+    const meet = sniffed || r() < (fresh ? 0.75 : lotus ? 0.65 : 0.45) || this.s.missed >= 2; this.s.missed = meet ? 0 : this.s.missed + 1; // never three quiet trips in a row
+    const x = r(), c = SPOTS[k].critters, critter = sniffed ? nose! : !meet ? null : rare && (fresh || r() < 0.35) ? rare : (this.s.critters[c[0]] ? c[x < 0.45 ? 0 : x < 0.8 ? 1 : 2] : c[0]);
     const find = this.find(k, stars, tier, r() < 0.4), opened = stars === 3 && tier === this.tierOf(k) && tier < 2 ? ((tier + 1) as Tier) : null;
     if (find) { this.s.inv[find]++; this.s.finds[find] = (this.s.finds[find] ?? 0) + 1; } if (opened) this.s.tier[k] = opened;
-    this.changed(null); return { loot, critter, find, opened };
+    this.changed(null); return { loot, critter, find, opened, sniffed };
   }
   double(loot: Bag) { this.add(loot); this.changed(null); }
   befriend(c: CritterId) { const first = !this.s.critters[c]; this.s.critters[c] = (this.s.critters[c] ?? 0) + 1; const coins = first ? 25 : 5; this.s.coins += coins; this.changed(null); return { first, coins }; }

@@ -1,4 +1,5 @@
 /** Rules of the mini-games: three for crafting, five for exploring, one for making friends. No drawing here. Nobody can fail: skill only decides the stars. A round that ends early on traps still brings home the basic amount. */
+import { NO_AID, type Aid } from '../data/skills';
 export type Stars = 1 | 2 | 3;
 export const MAX_LEVEL = 5;
 const at = <T>(list: T[], level: number): T => list[Math.min(level, list.length - 1)];
@@ -88,7 +89,12 @@ export const TIERS: Tier[] = [0, 1, 2], HEARTS = 3;
 /** What every exploring game shares: traps cost hearts, and a round without hearts is over at one star. */
 abstract class Trip {
   hearts = HEARTS; constructor(readonly tier: Tier) {}
-  protected hurt() { if (this.tier) this.hearts--; }
+  /** What the pet that came along still has to give, and what it did just now, for the screen to show. */
+  aid: Aid = NO_AID; saved: 'guard' | 'grace' | null = null;
+  /** Brings a pet's skill into the round. */
+  bring(a: Aid): this { this.aid = { ...a }; return this; }
+  protected use(k: 'guard' | 'grace') { if (this.aid[k] <= 0) return false; this.aid[k]--; this.saved = k; return true; }
+  protected hurt() { if (this.tier && !this.use('guard')) this.hearts--; }
   get out() { return this.hearts <= 0; }
   protected rate(s: Stars): Stars { return this.out ? 1 : s; }
 }
@@ -104,7 +110,9 @@ export class Basket extends Trip {
   }
   pos(d: this['drops'][number]) { const p = (this.t - d.at) / this.fall; return { x: d.x + Math.sin(d.sway + p * 7) * 0.04, y: p }; }
   /** What landed just now: caught, missed or a sting. */
-  update(dt: number) { this.t += dt; const now: ('got' | 'gone' | 'trap')[] = []; for (const d of this.drops) { if (d.hit !== null) continue; const p = this.pos(d); if (p.y >= 0.86) { d.hit = Math.abs(p.x - this.x) <= this.half; if (d.trap) { if (d.hit) { this.stung++; this.hurt(); now.push('trap'); } continue; } if (d.hit) this.got++; else this.gone++; now.push(d.hit ? 'got' : 'gone'); } } return now; }
+  update(dt: number) { this.t += dt; const now: ('got' | 'gone' | 'trap')[] = []; for (const d of this.drops) { if (d.hit !== null) continue; const p = this.pos(d); if (p.y >= 0.86) { d.hit = Math.abs(p.x - this.x) <= this.half; if (d.trap) { if (d.hit) { this.stung++; this.hurt(); now.push('trap'); } continue; } if (!d.hit && this.use('grace')) d.hit = true; if (d.hit) this.got++; else this.gone++; now.push(d.hit ? 'got' : 'gone'); } } return now; }
+  /** Where the next petal and any bee in the air will come down. */
+  get landing() { const next = this.drops.find((d) => d.hit === null && !d.trap); return this.drops.filter((d) => d === next || (d.trap && d.hit === null && this.t >= d.at)).map((d) => ({ x: d.x + Math.sin(d.sway + 0.86 * 7) * 0.04, trap: !!d.trap })); }
   get over() { return this.out || this.got + this.gone >= this.n; }
   get stars(): Stars { return this.rate(toStars(this.got / this.n)); }
 }
@@ -115,7 +123,9 @@ export class Pop extends Trip {
     super(tier); this.stay = [1.35, 1.15, 0.95][tier]; const gap = [0.8, 0.72, 0.64][tier], traps = [0, 6, 10][tier], all = n + traps, bad = new Set<number>(); while (bad.size < traps) bad.add(2 + Math.floor(r() * (all - 2)));
     const last = [-1, -1]; for (let i = 0; i < all; i++) { let h = Math.floor(r() * 9); while (last.includes(h)) h = (h + 4) % 9; last.shift(); last.push(h); this.ups.push({ hole: h, at: 0.7 + i * gap, kind: Math.floor(r() * 3), hit: false, trap: bad.has(i) }); } this.end = this.ups.at(-1)!.at + this.stay + 0.3;
   }
-  update(dt: number) { this.t += dt; }
+  update(dt: number) { const was = this.t; this.t += dt; for (const u of this.ups) { const end = u.at + this.stay; if (!u.hit && !u.trap && was < end && this.t >= end && this.use('grace')) { u.hit = true; this.got++; } } }
+  /** Stumps where something is about to pop up. */
+  get soon() { return this.ups.filter((u) => this.t >= u.at - 0.55 && this.t < u.at); }
   up(hole: number) { return this.ups.find((u) => u.hole === hole && !u.hit && this.t >= u.at && this.t < u.at + this.stay); }
   tap(hole: number): 'got' | 'trap' | false { const u = this.up(hole); if (!u) return false; u.hit = true; if (u.trap) { this.hurt(); return 'trap'; } this.got++; return 'got'; }
   get over() { return this.out || this.t > this.end || this.got >= this.n; }
@@ -123,7 +133,7 @@ export class Pop extends Trip {
 }
 /** River: hold to raise the float, let go to sink it, stay with the fish. Urchins drift in beside its path. */
 export class Fish extends Trip {
-  t = 0; y = 0.3; v = 0; done = 0; readonly half: number; readonly limit = 16; readonly need = 6.5; private readonly quick: number;
+  t = 0; y = 0.3; v = 0; done = 0; half: number; readonly limit = 16; readonly need = 6.5; private readonly quick: number;
   /** An urchin blinks for WARN seconds, then stings until it leaves. */
   readonly traps: { y: number; at: number; hit: boolean }[] = []; static readonly WARN = 0.9; static readonly STAY = 2.4; static readonly REACH = 0.075;
   constructor(private a: number, tier: Tier = 0) {
@@ -132,7 +142,10 @@ export class Fish extends Trip {
     for (let i = 0; i < [0, 4, 6][tier]; i++) { const at = 2 + i * [0, 3, 2.1][tier], path = Array.from({ length: 13 }, (_, k) => this.fishAt(at + (k / 12) * Fish.STAY)), near = (y: number) => Math.min(...path.map((p) => Math.abs(p - y))); const ys = Array.from({ length: 45 }, (_, k) => 0.06 + k * 0.02); this.traps.push({ y: ys.sort((p, q) => Math.abs(near(p) - 0.17) - Math.abs(near(q) - 0.17))[0], at, hit: false }); }
   }
   private fishAt(t: number) { t *= this.quick; return 0.5 + Math.sin(t * 0.9 + this.a) * 0.24 + Math.sin(t * 2.1 + this.a * 2) * 0.12; }
+  bring(a: Aid) { this.half *= 1 + a.grace * 0.1; return super.bring(a); }
   get fish() { return this.fishAt(this.t); }
+  /** Where the fish will be in a moment. */
+  get ahead() { return this.fishAt(this.t + 0.7); }
   get on() { return Math.abs(this.fish - this.y) <= this.half; }
   get progress() { return Math.min(1, this.done / this.need); }
   get over() { return this.out || this.progress >= 1 || this.t >= this.limit; }
@@ -151,13 +164,14 @@ export class Match extends Trip {
     super(tier); this.pairs = [6, 5, 6][tier]; this.rows = [3, 3, 4][tier]; this.peek = [0, 2.6, 3][tier];
     this.cards = [...Array.from({ length: this.pairs * 2 }, (_, i) => i >> 1), ...Array(4 * this.rows - this.pairs * 2).fill(-1)]; for (let i = this.cards.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [this.cards[i], this.cards[j]] = [this.cards[j], this.cards[i]]; }
   }
+  bring(a: Aid) { if (a.light) this.peek += this.tier ? 1.6 : 2; return super.bring(a); }
   update(dt: number) { if (this.peek > 0) this.peek -= dt; if (this.wait > 0 && (this.wait -= dt) <= 0) this.open = []; }
   up(i: number) { return this.peek > 0 || this.found.has(i) || this.open.includes(i); }
   tap(i: number): 'open' | 'pair' | 'wrong' | 'trap' | null {
     if (!(i in this.cards) || this.peek > 0 || this.out || this.found.has(i) || this.open.includes(i) || this.wait > 0) return null;
     this.open.push(i); if (this.cards[i] < 0) { this.hurt(); this.wait = 0.8; return 'trap'; } if (this.open.length < 2) return 'open';
     const [a, b] = this.open; if (this.cards[a] === this.cards[b]) { this.found.add(a).add(b); this.open = []; return 'pair'; }
-    this.wrong++; this.wait = 0.8; return 'wrong';
+    if (!this.use('grace')) this.wrong++; this.wait = 0.8; return 'wrong';
   }
   get over() { return this.out || this.found.size === this.pairs * 2; }
   get stars(): Stars { const [a, b] = [[6, 11], [3, 7], [4, 9]][this.tier]; return this.rate(this.wrong <= a ? 3 : this.wrong <= b ? 2 : 1); }
@@ -173,12 +187,17 @@ export class Echo extends Trip {
   get rounds() { return this.lengths.length; }
   /** The flower glowing now while the pattern plays, and whether it is a red one. */
   get lit(): { i: number; trap: boolean; n: number } | null { const l = this.shows[this.round] ?? [], n = Math.floor((this.t - 0.7) / this.gap); return this.showing && n >= 0 && n < l.length && (this.t - 0.7) % this.gap < this.gap * 0.72 ? { ...l[n], n } : null; }
-  update(dt: number) { if (this.showing && (this.t += dt) > 0.7 + (this.shows[this.round]?.length ?? 0) * this.gap) this.showing = false; }
+  /** One slip less than in the other games: here a single one costs a star. */
+  bring(a: Aid) { return super.bring({ ...a, grace: Math.max(0, a.grace - 1) }); }
+  private idle = 0; private lamp = true;
+  /** With a light along, the next flower glows after a moment of thought, once a round. */
+  get hint(): number | null { return this.aid.light && this.lamp && !this.showing && !this.over && this.idle > 2 ? this.seq[this.at] : null; }
+  update(dt: number) { if (!this.showing) this.idle += dt; if (this.showing && (this.t += dt) > 0.7 + (this.shows[this.round]?.length ?? 0) * this.gap) this.showing = false; }
   private replay() { this.showing = true; this.t = 0; this.at = 0; }
   tap(i: number): 'ok' | 'round' | 'wrong' | null {
-    if (this.showing || this.over) return null;
-    if (this.seq[this.at] !== i) { this.wrong++; this.hurt(); if (this.wrong >= 6) this.round = this.rounds; else this.replay(); return 'wrong'; }
-    if (++this.at < this.len) return 'ok'; this.round++; if (!this.over) this.replay(); return 'round';
+    if (this.showing || this.over) return null; if (this.hint !== null) this.lamp = false; this.idle = 0;
+    if (this.seq[this.at] !== i) { const red = this.tier > 0 && this.shows[this.round].some((q) => q.trap && q.i === i); if ((red && this.use('guard')) || this.use('grace')) { this.replay(); return 'wrong'; } this.wrong++; if (this.tier) this.hearts--; if (this.wrong >= 6) this.round = this.rounds; else this.replay(); return 'wrong'; }
+    if (++this.at < this.len) return 'ok'; this.round++; this.lamp = true; if (!this.over) this.replay(); return 'round';
   }
   get over() { return this.out || this.round >= this.rounds; }
   get stars(): Stars { return this.rate(this.wrong === 0 ? 3 : this.wrong <= 2 ? 2 : 1); }
