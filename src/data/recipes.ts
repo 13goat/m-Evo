@@ -1,18 +1,20 @@
 import type { L } from './lang';
 import { ITEMS, type Bag, type ItemId } from './items';
 import { PIECE_IDS, pieceCost, pieceName, SETS, setOf, slotOf, type PieceId } from './costume';
-import { FURN, type FurnId } from './furniture';
+import { FURN, NEST, type Furn, type FurnId } from './furniture';
 import type { PetId } from './pets';
 import type { CraftId } from './crafts';
 
 export type Kind = 'sew' | 'fire' | 'wood';
-export type Tab = 'story' | 'cook' | 'home' | 'wear';
+export type Tab = 'cook' | 'home' | 'yard' | 'wear';
 export type Out = { item: ItemId; n: number } | { furn: FurnId } | { piece: PieceId } | { story: 'bed' | 'bed_fire' | 'lamp' };
 export interface Recipe { id: string; name: L; tab: Tab; kind: Kind; cost: Bag; out: Out; /** Orders delivered before it is known. */ at: number; /** Known once this pet has evolved. */ evo?: PetId; /** The LV it takes in each skill, the main skill first. */ needs?: Partial<Record<CraftId, number>> }
 
-const story = (id: 'bed' | 'bed_fire' | 'lamp', name: L, kind: Kind, cost: Bag, evo?: PetId): Recipe => ({ id, name, tab: 'story', kind, cost, out: { story: id }, at: 0, evo });
+const story = (id: 'bed' | 'bed_fire' | 'lamp', name: L, kind: Kind, cost: Bag, evo?: PetId): Recipe => ({ id, name, tab: 'yard', kind, cost, out: { story: id }, at: 0, evo });
 const make = (item: ItemId, kind: Kind, cost: Bag, at: number, n = 1): Recipe => ({ id: item, name: ITEMS[item].name, tab: 'cook', kind, cost, out: { item, n }, at });
-const furn = (f: FurnId, kind: Kind, cost: Bag, at: number, evo?: PetId): Recipe => ({ id: 'f_' + f, name: FURN[f].name, tab: 'home', kind, cost, out: { furn: f }, at, evo });
+/** Things for the lawn, and where the pets sleep, are found together with the things of the camp. */
+export const shelfOf = (f: FurnId): Tab => ((FURN[f] as Furn).place === 'out' || Object.values(NEST).some((n) => n.id === f) ? 'yard' : 'home');
+const furn = (f: FurnId, kind: Kind, cost: Bag, at: number, evo?: PetId): Recipe => ({ id: 'f_' + f, name: FURN[f].name, tab: shelfOf(f), kind, cost, out: { furn: f }, at, evo });
 /** A design that takes several skills. Anyone may see it; making it is what needs practice. */
 const art = (f: FurnId, kind: Kind, cost: Bag, at: number, needs: Recipe['needs']): Recipe => ({ ...furn(f, kind, cost, at), needs });
 
