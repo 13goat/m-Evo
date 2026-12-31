@@ -336,9 +336,15 @@ def benches():
     pack('benches', it, 1000, 88)
 
 
+# ---- the potter's corner: a block of clay the game squeezes row by row, the empty wheel, and the knife with its point at the left edge (Design/prototype-art-v0.27)
+def clay():
+    load('scene_clay').convert('RGB').resize((1200, 800), Image.LANCZOS).save(OUT / 'scene_clay.webp', quality=80, method=6)
+    pack('clay', {n: trim(q) for n, q in zip(('p_clay', 'p_wheel', 'p_carver'), cells('clay_props', 3, 1))}, 1300, 88)
+
+
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests, sky, small, benches]
+    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests, sky, small, benches, clay]
     if sys.argv[1:]: old = json.loads((APP / 'src/data/atlas.json').read_text()); ATLAS.update(old['at']); META.update(old['meta']); parts = [f for f in parts if f.__name__ in sys.argv[1:]]
     for f in parts: f()
     (APP / 'src/data/atlas.json').write_text(json.dumps({'at': ATLAS, 'meta': META}, separators=(',', ':')) + '\n')

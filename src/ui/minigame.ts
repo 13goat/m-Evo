@@ -7,7 +7,7 @@ import { aidOf, SKILLS } from '../data/skills';
 import { PETS, type PetId } from '../data/pets';
 import { drawCritter } from '../draw/critter';
 import { drawIcon } from '../draw/icons';
-import { clothArt, has, PET_SHEET, put, putFrame, putMid, ratio, sheet } from '../draw/art';
+import { clothArt, has, PET_SHEET, put, putFrame, putMid, putRows, ratio, sheet } from '../draw/art';
 import { box, dark, dot, light, line, oval, poly, shape } from '../draw/pen';
 import { hushAll, hushMusic, sfx } from '../audio';
 import { putHand } from '../draw/hand';
@@ -34,6 +34,8 @@ const STAR: L[] = [['', ''], ['เสร็จแล้ว ใช้ได้ด
 export const TIER: Record<Tier, L> = { 0: ['ปกติ', 'Normal'], 1: ['ยาก', 'Hard'], 2: ['ยากมาก', 'Expert'] };
 export interface CraftJob { /** What these stars did, in words. */ note?: (s: Stars, shape?: Shape) => string | null; /** For the potter's wheel: the shape to aim for and the pottery LV. */ clay?: { ware: Ware; form: Form; lv: number }; /** The finished thing as these stars made it. */ shine?: (c: HTMLCanvasElement, s: Stars, shape?: Shape) => void; title: string; kind: Kind; level: number; /** How much wider the perfect mark is, and the fewest stars, thanks to the player's skill. */ ease: number; least: Stars; dye: string; use: string; auto: string | null; autoStars: Stars; paint: (c: HTMLCanvasElement) => void; bare?: (c: HTMLCanvasElement) => void; done: (s: Stars, byPet: boolean, shape?: Shape) => void }
 
+/** How far down its picture the point of the potter's knife is. */
+const TIP = 0.52;
 /** Seconds of guide before a tap can start the round, so the tap that opened the game does not skip it. */
 const READY = 0.9;
 /** Build-up, then release: a short test of timing or control, a held breath, and the finished thing bursts into colour. */
@@ -283,23 +285,26 @@ export class MiniGame {
   }
   /** The potter's wheel. The clay turns, so what the tool takes off one side is gone all round. */
   private wheel(g: Ctx, q: Clay, dt: number) {
-    q.update(dt, this.hold); const { w, h } = this, tall = { pot: 1.3, vase: 1.9, bowl: 0.85 }[this.ware], R = Math.min(w * 0.33, (h * 0.66) / tall), H = R * tall, cx = w / 2, foot = h * 0.85, top = foot - H, tilt = 0.13, spin = calm.matches ? 0 : this.t * 5;
-    this.room(g, 'wood', '#fffef8', '#e8cf9c', '#fff4dc8c', 0.9);
+    q.update(dt, this.hold); const { w, h } = this, tall = { pot: 1.3, vase: 1.9, bowl: 0.85 }[this.ware], R = Math.min(w * 0.33, h * 0.44, (h * 0.62) / tall), H = R * tall, cx = w / 2, foot = h * 0.8, top = foot - H, tilt = 0.147, spin = calm.matches ? 0 : this.t * 5;
+    this.room(g, 'clay', '#fffef8', '#e8cf9c', '#fff4dc48', 0.8);
     // the wheel
-    const disc = (y: number, r: number, c: string) => { g.fillStyle = c; g.beginPath(); g.ellipse(cx, y, r, r * 0.2, 0, 0, 7); g.fill(); }; const D = R * 1.32; disc(foot + 20, D, '#6d4526'); g.fillStyle = '#6d4526'; g.fillRect(cx - D, foot + 6, D * 2, 14); disc(foot + 6, D, '#b9834f'); g.strokeStyle = '#8f5f36'; g.lineWidth = 2; for (const r of [0.94, 1.14]) { g.beginPath(); g.ellipse(cx, foot + 6, R * r, R * r * 0.2, 0, spin, spin + 5); g.stroke(); }
+    const disc = (y: number, r: number, c: string) => { g.fillStyle = c; g.beginPath(); g.ellipse(cx, y, r, r * 0.2, 0, 0, 7); g.fill(); }; const D = R * 1.32; if (!put(g, 'p_wheel', cx - D, foot - D * 0.16, D * 2, (D * 2) / ratio('p_wheel'))) disc(foot + 20, D, '#6d4526'); g.strokeStyle = '#ffffff48'; g.lineWidth = 3; for (const a of [0, 3.14]) { g.beginPath(); g.ellipse(cx, foot, D * 0.93, D * 0.93 * 0.147, 0, spin + a, spin + a + 0.7); g.stroke(); }
     // the body: a side line down the right, the foot, and the same line up the left
     const n = Clay.ROWS - 1, Y = (i: number) => top + (i / n) * H, side = (at: (i: number) => number) => { g.beginPath(); const a = at(0) * R, b = at(n) * R; g.ellipse(cx, top, a, a * tilt, 0, Math.PI, 0); for (let i = 1; i <= n; i++) g.lineTo(cx + at(i) * R, Y(i)); g.ellipse(cx, foot, b, b * tilt, 0, 0, Math.PI); for (let i = n; i >= 0; i--) g.lineTo(cx - at(i) * R, Y(i)); g.closePath(); };
     const cut = (i: number) => q.cut[i], goal = (i: number) => q.goal(i / n), wet = g.createLinearGradient(cx - R, 0, cx + R, 0); for (const [p, c] of [[0, '#c9713f'], [0.28, '#eda06c'], [0.45, '#f3b27f'], [0.75, '#cf7a48'], [1, '#a3552c']] as const) wet.addColorStop(p, c);
-    side(cut); g.fillStyle = wet; g.fill(); g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = '#7d3f1f'; g.stroke();
+    side(cut); g.fillStyle = wet; g.fill(); const r0 = q.cut[0] * R;
+    // the painted block, squeezed row by row to what is left of it, and its top
+    const paint = has('p_clay'); if (paint) { g.save(); side(cut); g.clip(); const end = foot + R * tilt; for (let y = top; y < end; y += 2) { const r = q.cut[Math.min(n, Math.round(((y - top) / H) * n))] * R; putRows(g, 'p_clay', 0.17 + (0.67 * (y - top)) / (end - top), 0.012, cx - r, y, r * 2, 2.6); } g.restore(); g.save(); g.beginPath(); g.ellipse(cx, top, r0, r0 * tilt, 0, 0, 7); g.clip(); putRows(g, 'p_clay', 0, 0.147, cx - r0, top - r0 * tilt, r0 * 2, r0 * tilt * 2); g.restore(); side(cut); }
+    g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = '#7d3f1f'; g.stroke();
     g.save(); side(cut); g.clip(); g.lineWidth = 1.5; for (let k = 0; k < 13; k++) { const i = Math.round(((k + 0.5) / 13) * n), r = q.cut[i] * R; g.strokeStyle = k % 2 ? '#8f4a2430' : '#ffe0c040'; g.beginPath(); g.ellipse(cx, Y(i), r, r * tilt, 0, 0, Math.PI); g.stroke(); const a = (spin + k * 1.9) % 6.283; if (a < Math.PI) dot(g, '#8f4a2450', cx + Math.cos(a) * r * 0.94, Y(i) + Math.sin(a) * r * tilt, 2.4); } g.restore();
-    const r0 = q.cut[0] * R; g.fillStyle = '#b8693c'; g.beginPath(); g.ellipse(cx, top, r0 * 0.86, r0 * tilt * 0.8, 0, 0, 7); g.fill();
+    if (!paint) g.fillStyle = '#b8693c'; if (!paint) { g.beginPath(); g.ellipse(cx, top, r0 * 0.86, r0 * tilt * 0.8, 0, 0, 7); g.fill(); }
     // the shape hidden inside
     side(goal); g.fillStyle = '#fff3cf4d'; g.fill(); g.setLineDash([9, 6]); g.lineWidth = 3; g.strokeStyle = '#fffbe8'; g.stroke(); g.setLineDash([]);
     if (q.over) { if (this.phase === 'play') this.finish(q.stars); return; }
     // the tool, sliding down by itself
     const ty = top + Math.max(-0.1, q.y) * H, tx = cx + q.x * R, off = q.x - q.goal(q.y), on = q.y >= 0 && Math.abs(off) <= 0.07, tip = q.deep ? '#ff3b5c' : on ? GOLD : '#fff'; g.save(); g.translate(tx, ty); g.lineCap = 'round';
     g.strokeStyle = '#ffffffa0'; g.lineWidth = 2; g.setLineDash([3, 6]); g.beginPath(); g.moveTo(0, 12); g.lineTo(0, Math.max(12, foot - ty)); g.stroke(); g.setLineDash([]);
-    g.fillStyle = tip + '70'; g.beginPath(); g.arc(8, 0, 19, 0, 7); g.fill(); g.rotate(-0.16); box(g, '#c48a4e', 30, -8, 78, 16, 8); box(g, '#e0b040', 26, -7, 12, 14, 3); g.strokeStyle = '#5b6270'; g.lineWidth = 7; g.beginPath(); g.ellipse(13, 0, 13, 10, 0, 0, 7); g.stroke(); g.strokeStyle = '#d5dbe6'; g.lineWidth = 3.5; g.beginPath(); g.ellipse(13, 0, 13, 10, 0, 0, 7); g.stroke(); g.restore();
+    g.fillStyle = tip + '70'; g.beginPath(); g.arc(0, 0, 19, 0, 7); g.fill(); g.rotate(-0.16); const tw = Math.max(96, Math.min(150, R * 0.95)), th = tw / ratio('p_carver'); if (!put(g, 'p_carver', 0, -th * TIP, tw, th)) { box(g, '#c48a4e', 30, -8, 78, 16, 8); box(g, '#e0b040', 26, -7, 12, 14, 3); g.strokeStyle = '#5b6270'; g.lineWidth = 7; g.beginPath(); g.ellipse(13, 0, 13, 10, 0, 0, 7); g.stroke(); g.strokeStyle = '#d5dbe6'; g.lineWidth = 3.5; g.beginPath(); g.ellipse(13, 0, 13, 10, 0, 0, 7); g.stroke(); } g.restore();
     if (q.y >= 0 && q.x < 0.97 && Math.random() < 0.35) this.burst(tx, ty, 1, '#d98a58', 120);
     if (on && Math.floor(this.t * 5) !== this.beats) { this.beats = Math.floor(this.t * 5); sfx.blow(q.progress * 0.7); if (this.phase === 'play' && Math.random() < 0.5) this.burst(tx, ty, 2, GOLD, 90); }
     if (q.y >= 0 && !on) this.text(g, tr(off < 0 ? M.deep : M.thick), 16, 34, 21, off < 0 ? '#d02f3c' : '#8a5a30', 'left'); else if (on) this.text(g, tr(M.hot), 16, 34, 21, '#d07a00', 'left');

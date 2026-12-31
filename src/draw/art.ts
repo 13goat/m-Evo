@@ -11,10 +11,10 @@ import { gloss, type Shine } from './gloss';
 const AT = atlas.at as unknown as Record<string, [string, number, number, number, number]>;
 const FURN_AT = atlas.meta.furn as unknown as Record<string, [number, number, number, number]>;
 export const PET_SHEET = atlas.meta as unknown as Record<string, [w: number, h: number, ox: number, oy: number, tall: number]>;
-const SHEETS = ['icons', 'critters', 'furniture', 'crops', 'props', 'pieces', 'wear', 'room_wall', 'room_floor', 'naru_head', 'naru_hair', 'naru_big', 'naru_plain', 'naru_fox', 'naru_slime', 'naru_garden', 'naru_post', 'naru_lotus', 'pet_mandro', 'pet_mandro_evo', 'pet_purr', 'pet_purr_evo', 'pet_loto', 'pet_loto_evo', 'pet_slime', 'pet_slime_evo', 'extra', 'cloth', 'home', 'fairies', 'fairy_fx', 'guide_hand', 'rare', 'crafted', ...(AT.f_bench_r0 ? ['garden', 'benches'] : []), ...(AT.f_nestm_r0 ? ['nests'] : []), ...(AT.sky_open ? ['sky'] : []), 'skills', ...(AT.em_sulk ? ['small'] : [])];
+const SHEETS = ['icons', 'critters', 'furniture', 'crops', 'props', 'pieces', 'wear', 'room_wall', 'room_floor', 'naru_head', 'naru_hair', 'naru_big', 'naru_plain', 'naru_fox', 'naru_slime', 'naru_garden', 'naru_post', 'naru_lotus', 'pet_mandro', 'pet_mandro_evo', 'pet_purr', 'pet_purr_evo', 'pet_loto', 'pet_loto_evo', 'pet_slime', 'pet_slime_evo', 'extra', 'cloth', 'home', 'fairies', 'fairy_fx', 'guide_hand', 'rare', 'crafted', ...(AT.f_bench_r0 ? ['garden', 'benches'] : []), ...(AT.f_nestm_r0 ? ['nests'] : []), ...(AT.sky_open ? ['sky'] : []), 'skills', ...(AT.em_sulk ? ['small'] : []), ...(AT.p_clay ? ['clay'] : [])];
 /** Cells of the fairy sheet (three across, one fairy a row) and of the trail strip; `tall` is how much of the cell a fairy fills. */
 export const FAIRY_CELL = { w: 260, h: 260, tall: 240, fx: 64 };
-const LATER = ['scene_meadow', 'scene_forest', 'scene_river', 'scene_cave', 'scene_hill', 'scene_sew', 'scene_cook', 'scene_wood'];
+const LATER = ['scene_meadow', 'scene_forest', 'scene_river', 'scene_cave', 'scene_hill', 'scene_sew', 'scene_cook', 'scene_wood', 'scene_clay'];
 const img = new Map<string, HTMLImageElement>();
 const fetchOne = async (k: string) => { const m = new Image(); m.src = `./art/v4/${k}.webp`; try { await m.decode(); img.set(k, m); } catch { console.warn('picture missing', k); } };
 export async function loadArt(progress: (p: number) => void) { let n = 0; await Promise.all(SHEETS.map((k) => fetchOne(k).then(() => progress(++n / SHEETS.length)))); }
@@ -24,6 +24,8 @@ export const sheet = (k: string) => img.get(k);
 export const has = (id: string) => !!AT[id] && img.has(AT[id][0]);
 /** Draws one picture into a box. Returns false if it is not there. */
 export function put(g: Ctx, id: string, x: number, y: number, w: number, h: number) { const a = AT[id], m = a && img.get(a[0]); if (!m) return false; g.drawImage(m, a[1], a[2], a[3], a[4], x, y, w, h); return true; }
+/** Some rows of a picture, `from` and `rows` as shares of its height. */
+export function putRows(g: Ctx, id: string, from: number, rows: number, x: number, y: number, w: number, h: number) { const a = AT[id], m = a && img.get(a[0]); if (!m) return false; g.drawImage(m, a[1], a[2] + a[4] * from, a[3], a[4] * rows, x, y, w, h); return true; }
 /** Same, keeping its shape: as large as fits, centred on (x, y). */
 export function putMid(g: Ctx, id: string, x: number, y: number, s: number) { const a = AT[id]; if (!a) return false; const k = s / Math.max(a[3], a[4]); return put(g, id, x - (a[3] * k) / 2, y - (a[4] * k) / 2, a[3] * k, a[4] * k); }
 export const ratio = (id: string) => (AT[id] ? AT[id][3] / AT[id][4] : 1);
