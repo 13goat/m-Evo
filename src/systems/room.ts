@@ -24,5 +24,7 @@ export function freeSpot(items: readonly Placed[], id: FurnId, n: number): Place
   for (const r of [0, 1]) for (const c of cells) { const p = { id, r, x: c.x, y: FURN[id].layer === 'wall' ? 0 : c.y }; if (fits(items, p, n)) return p; }
   return null;
 }
+/** What one thing adds to the home. Better work is worth more: about a quarter extra for two stars, over half for three. */
+export const cozyOf = (id: FurnId, stars: 1 | 2 | 3 = 1) => { const c = FURN[id].cozy; return c + (stars === 3 ? Math.max(2, Math.round(c * 0.6)) : stars === 2 ? Math.max(1, Math.round(c * 0.25)) : 0); };
 /** Variety counts, copies do not. */
-export const cozy = (items: readonly Placed[]) => [...new Set(items.map((i) => i.id))].reduce((a, id) => a + FURN[id].cozy, 0);
+export const cozy = (items: readonly Placed[], stars: (id: FurnId) => 1 | 2 | 3 = () => 1) => [...new Set(items.map((i) => i.id))].reduce((a, id) => a + cozyOf(id, stars(id)), 0);

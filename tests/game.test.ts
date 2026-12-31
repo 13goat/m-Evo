@@ -7,6 +7,8 @@ import { SLOTS, SET_IDS } from '../src/data/costume';
 import { CROPS, ITEMS, RARE_IDS } from '../src/data/items';
 import { PET_IDS, PETS } from '../src/data/pets';
 import { FRIEND_COINS, fresh, Game, GIFT_EVERY } from '../src/systems/game';
+import { cozyOf } from '../src/systems/room';
+import { FURN_IDS } from '../src/data/furniture';
 import { fromCode, restore, toCode } from '../src/systems/save';
 
 const start = () => { let t = 1_800_000_000_000; const g = new Game(fresh(7), () => {}, () => t); return Object.assign(g, { skip: (s: number) => { t += s * 1000; } }); };
@@ -127,4 +129,8 @@ describe('exploring levels', () => {
 describe('older saves', () => {
   it('a 0.7.1 save loads with everything in place', () => { const g = open(), d = JSON.parse(JSON.stringify(g.s)); for (const k of ['fine', 'tier', 'finds']) delete d[k]; for (const i of RARE_IDS) delete d.inv[i]; d.inv.soup = 3; d.stars.soup = 3; const s = restore(d); expect(s.fine).toEqual({}); expect(s.tier).toEqual({}); expect(s.inv.nectar).toBe(0); expect(s.inv.soup).toBe(3); expect(s.stars.soup).toBe(3); });
   it('impossible stars on food are put right', () => { const g = open(), d = JSON.parse(JSON.stringify(g.s)); d.inv.soup = 2; d.fine = { soup: [5, 1], cloth: [1, 1], bread: 'x', nope: [1, 1] }; expect(restore(d).fine).toEqual({ soup: [1, 1] }); d.tier = { meadow: 99, forest: 'x' }; const q = new Game(restore(d)); expect(q.tierOf('meadow')).toBe(2); expect(q.tierOf('forest')).toBe(0); });
+});
+describe('a cozier home from better work', () => {
+  it('three stars always add more than two, and two more than one', () => { for (const f of FURN_IDS) { expect(cozyOf(f, 2)).toBeGreaterThan(cozyOf(f, 1)); expect(cozyOf(f, 3)).toBeGreaterThan(cozyOf(f, 2)); } });
+  it('the home counts the stars of what stands in it', () => { const g = open(); g.s.furn = { bed: 1 }; g.s.room.items = [{ id: 'bed', x: 0, y: 0, r: 0 }]; const was = g.cozyScore; g.s.stars.f_bed = 2; const two = g.cozyScore; g.s.stars.f_bed = 3; expect(was).toBeLessThan(two); expect(two).toBeLessThan(g.cozyScore); });
 });

@@ -7,7 +7,8 @@ import { hms } from '../data/time';
 import { WEATHER, weatherLeft, type Weather } from '../data/weather';
 import { CRITTERS, FAIRIES, habitat, SPOT_IDS, SPOTS, ZONES, type CritterId, type SpotId, type Zone } from '../data/places';
 import { RECIPE, RECIPES, type Recipe, type Tab } from '../data/recipes';
-import { cozy } from '../systems/room';
+import { cozyOf } from '../systems/room';
+import { crafted } from '../draw/adorn';
 import { COZY_STEPS, FRIEND_COINS, FRIEND_EVERY, fresh, type Game, type News, type Offer, type Way } from '../systems/game';
 import { mock, type Platform } from '../systems/platform';
 import { cloud, fromCode, pref, store, toCode } from '../systems/save';
@@ -118,18 +119,18 @@ export class Hud {
   }
   private drawEdit() {
     const w = this.world, home = w.zone === 'home'; $('bEdit').hidden = !home || w.editing; $('bEdit').textContent = tr(T.edit); $('bEdit').onclick = () => { sfx.tap(); w.startEdit(); };
-    $('editor').hidden = !w.editing; if (!w.editing) return; const e = w.edit, s = this.s, score = cozy(s.room.items), next = COZY_STEPS[s.cozyPaid];
+    $('editor').hidden = !w.editing; if (!w.editing) return; const e = w.edit, s = this.s, score = this.g.cozyScore, next = COZY_STEPS[s.cozyPaid];
     const strip = h('div', 'strip'), old = $('editor').querySelector('.strip')?.scrollLeft ?? 0;
     if (e) strip.append(h('b', '', tr(FURN[e.p.id].name), h('small', '', tr(w.editFits() ? ['ยังไม่ได้วาง ลากแล้วปล่อย หรือกดวาง', 'Not placed yet. Drag and let go, or press Place'] : ['ตรงนี้ไม่ว่าง ลองที่อื่น', 'No room here. Try elsewhere']))), btn('alt', [icon('turn'), tr(T.turn)], () => w.editTurn()), btn('go', [icon('check'), tr(T.put)], () => w.editPlace(), !w.editFits()), btn('alt', [icon('crate'), tr(T.store)], () => w.editStore()));
     else {
       const stock = FURN_IDS.filter((f) => this.g.stock(f) > 0);
-      strip.append(...stock.map((f) => { const b = btn('tile', [pic(furnUrl(f, this.g.shine('f_' + f))), h('small', '', tr(FURN[f].name)), h('em', '', `×${this.g.stock(f)}`)], () => { const p = this.g.freeSpot(f); if (p) w.hold(p); else this.toast(T.full); }); return b; }));
+      strip.append(...stock.map((f) => { const b = btn('tile', [pic(furnUrl(f, this.g.shine('f_' + f))), h('small', '', tr(FURN[f].name)), this.g.shine('f_' + f) > 1 ? starRow(this.g.shine('f_' + f)) : null, h('em', '', `×${this.g.stock(f)}`)], () => { const p = this.g.freeSpot(f); if (p) w.hold(p); else this.toast(T.full); }); return b; }));
       if (!stock.length) strip.append(h('p', '', tr(T.emptyStock)));
       for (const [k, l, list] of [['wall', T.wall, WALLS], ['floor', T.floor, FLOORS]] as const) strip.append(h('div', 'paints', h('small', '', tr(l)), h('div', '', ...list.map((c, i) => { const b = btn('dot' + (s.room[k] === i ? ' on' : ''), '', () => { this.g.paintRoom(k, i); }); b.style.setProperty('--c', c); b.ariaLabel = `${tr(l)} ${i + 1}`; return b; }))));
     }
     $('editor').replaceChildren(h('div', 'bar', h('span', '', `${tr(T.cozy)} ${score}${next ? `/${next}` : ''}`), h('p', '', e ? '' : tr(T.tapMove)), btn('go small', tr(T.done), () => { w.stopEdit(); this.draw(); })), strip); strip.scrollLeft = old;
   }
-  cozyCheck() { const n = this.g.cozyGift(cozy(this.s.room.items)); if (n) { sfx.coin(); this.banner([`บ้านน่าอยู่ขึ้น! +${n} เหรียญ`, `Cozier home! +${n} coins`], ['แต่งด้วยของหลายแบบจะได้คะแนนเพิ่ม', 'Different things count, copies do not']); } }
+  cozyCheck() { const n = this.g.cozyGift(this.g.cozyScore); if (n) { sfx.coin(); this.banner([`บ้านน่าอยู่ขึ้น! +${n} เหรียญ`, `Cozier home! +${n} coins`], ['แต่งด้วยของหลายแบบจะได้คะแนนเพิ่ม', 'Different things count, copies do not']); } }
 
   /** The label over furniture: is it in the hand, loose, blocked or down? */
   tag(state: 'held' | 'loose' | 'blocked' | 'placed' | null, x = 0, y = 0) {
@@ -231,9 +232,9 @@ export class Hud {
   }
   private recipeUrl(r: Recipe) { const o = r.out; return 'item' in o ? iconUrl(o.item) : 'furn' in o ? furnUrl(o.furn, this.g.shine(r.id)) : 'piece' in o ? pieceUrl(o.piece, undefined, this.g.shine(r.id)) : o.story === 'lamp' ? './art/lamp.webp' : bedUrl(this.s.bed?.dye ?? this.dye, o.story === 'bed_fire'); }
   /** What the stars of a recipe are good for. */
-  private starText(r: Recipe): L { return 'item' in r.out ? ['ดาวมากขึ้น ส่งให้ Pet แล้วสนิทเร็วขึ้น · 2 ดาว +1 · 3 ดาว +2', 'More stars, more bond when given to a pet: 2 stars +1, 3 stars +2'] : 'story' in r.out ? ['ของในแคมป์ ดาวเก็บไว้เป็นผลงาน', 'Camp things: stars are for your record'] : ['ดาวมากขึ้น ของยิ่งวาว · 2 ดาว วาว · 3 ดาว แวววาวมาก', 'More stars, more shine: 2 stars gleam, 3 stars sparkle']; }
+  private starText(r: Recipe): L { return 'item' in r.out ? ['ดาวมากขึ้น ส่งให้ Pet แล้วสนิทเร็วขึ้น · 2 ดาว +1 · 3 ดาว +2', 'More stars, more bond when given to a pet: 2 stars +1, 3 stars +2'] : 'story' in r.out ? ['ของในแคมป์ ดาวเก็บไว้เป็นผลงาน', 'Camp things: stars are for your record'] : 'furn' in r.out ? (([a, b]) => [`ดาวมากขึ้น บ้านน่าอยู่ขึ้น · 2 ดาว +${a} · 3 ดาว +${b}`, `More stars, a cozier home: 2 stars +${a}, 3 stars +${b}`] as L)(([2, 3] as const).map((n) => cozyOf((r.out as { furn: FurnId }).furn, n) - cozyOf((r.out as { furn: FurnId }).furn))) : ['ดาวมากขึ้น ของยิ่งวาว · 2 ดาว วาว · 3 ดาว แวววาวมาก', 'More stars, more shine: 2 stars gleam, 3 stars sparkle']; }
   /** The line under the stars at the end of a craft. */
-  private starNote(r: Recipe, st: Stars): string | null { if (st === 1 || 'story' in r.out || !this.g.free) return null; return tr('item' in r.out ? [`${st} ดาว! ส่งให้ Pet แล้วความผูกพันเพิ่มอีก +${st - 1}`, `${st} stars! +${st - 1} extra bond when given to a pet`] : st === 3 ? ['3 ดาว! แวววาวมาก', 'Three stars! It sparkles'] : ['2 ดาว! มีความวาว', 'Two stars! It gleams']); }
+  private starNote(r: Recipe, st: Stars): string | null { if (st === 1 || 'story' in r.out || !this.g.free) return null; return tr('item' in r.out ? [`${st} ดาว! ส่งให้ Pet แล้วความผูกพันเพิ่มอีก +${st - 1}`, `${st} stars! +${st - 1} extra bond when given to a pet`] : 'furn' in r.out ? (([n, c]) => [`${st} ดาว! ${c ? (st === 3 ? 'งานชิ้นเอก ' : 'มีลวดลายเพิ่ม ') : ''}บ้านน่าอยู่เพิ่มอีก +${n}`, `${st} stars! ${c ? (st === 3 ? 'A masterpiece. ' : 'Extra detail. ') : ''}+${n} cozier home`] as L)([cozyOf(r.out.furn, st) - cozyOf(r.out.furn), +crafted(r.out.furn)]) : st === 3 ? ['3 ดาว! แวววาวมาก', 'Three stars! It sparkles'] : ['2 ดาว! มีความวาว', 'Two stars! It gleams']); }
   /** The finished thing in use, shown before any material is spent. `bare` is the same picture without it. */
   private paint(g: CanvasRenderingContext2D, r: Recipe, w: number, hh: number, bare = false, shine = this.g.shine(r.id)) {
     const o = r.out, s = this.s, bed = (d: string, fire: boolean) => { const im = (k: string) => { const t = this.img(k) as HTMLCanvasElement; if (t.width > 400) g.drawImage(t, 34, 78, 452, 310); else g.drawImage(t, 34, 118); }; im(`bed_${d}_back`); const m = s.pets.slime.evo ? 'slime2_happy' : 'slime1_sleep', q = s.pets.slime.evo ? 1.2 : 0.98; const ps = 'pet_slime' + (s.pets.slime.evo ? '_evo' : ''), sh = sheet(ps); if (sh) { const [W, H] = PET_SHEET[ps], z = s.pets.slime.evo ? 0.92 : 0.78; g.drawImage(sh, s.pets.slime.evo ? W * 3 : W * 2, s.pets.slime.evo ? 0 : H, W, H, 260 - (W * z) / 2, 300 - H * z, W * z, H * z); } else g.drawImage(this.img(m), 234 - 145 * q, 306 - 179 * q, 300 * q, 179 * q); im(`bed_${d}${fire ? '_fire' : ''}_front`); };
@@ -253,7 +254,7 @@ export class Hud {
   private finishCraft(r: Recipe, st: Stars, byPet: boolean) {
     const g = this.g, story = !g.free, o = r.out, open = !$('sheet').hidden; const n = g.craft(r.id, st, byPet, this.dye); if (!n) { sfx.nope(); return; }
     if ('piece' in o) { g.wear(o.piece); this.world.cheer('naru'); } else if ('story' in o) this.world.cheer(o.story === 'lamp' ? 'naru' : 'bed');
-    if (story) return; if (byPet) sfx.made();
+    if (story) return; if ('furn' in o) this.cozyCheck(); if (byPet) sfx.made();
     this.toast([`ได้ ${tr(r.name)}${n > 1 ? ` ×${n}` : ''}${st === 3 && 'item' in o ? ' 3 ดาวได้สองเท่า!' : st === 2 ? ' โบนัส +5 เหรียญ' : ''}`, `${tr(r.name)}${n > 1 ? ` ×${n}` : ''}${st === 3 && 'item' in o ? ' Three stars, double!' : st === 2 ? ' Bonus +5 coins' : ''}`]);
     if (!open && 'item' in o) this.openCraft(r.id); else if (!open) this.showNews();
   }

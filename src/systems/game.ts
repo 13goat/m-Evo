@@ -8,7 +8,7 @@ import { RECIPE, RECIPES, type Kind, type Recipe } from '../data/recipes';
 import { weatherAt, type Weather } from '../data/weather';
 import { nextLevel, type Stars, type Tier } from './mini';
 import { pick, rng } from './rng';
-import { fits, freeSpot, type Placed } from './room';
+import { cozy, fits, freeSpot, type Placed } from './room';
 
 /** The first minute, in order. `free` is the open game after it. */
 export const STEPS = ['meet', 'gather', 'craftBed', 'placeBed', 'gift', 'craftHood', 'pet', 'evolve', 'flame', 'free'] as const;
@@ -35,7 +35,7 @@ export const CAMP_NODES = 3, BOND_FIRST = 3;
 export const GIFT_EVERY = 3 * 60_000, SHOW_EVERY = 60_000, SHOP_EVERY = 5 * 60_000;
 /** After evolving, every so much more bond earns a present. */
 export const FRIEND_EVERY = 10, FRIEND_COINS = 40;
-export const COZY_STEPS = [8, 16, 26, 38, 52, 68];
+export const COZY_STEPS = [8, 16, 26, 38, 52, 68, 90, 115];
 
 export const fresh = (seed = Math.floor(Math.random() * 1e9)): State => ({
   v: 1, step: 'meet', picked: Array(CAMP_NODES).fill(false), bed: null, lamp: false, night: false,
@@ -74,6 +74,8 @@ export class Game {
   treat(p: PetId, i: ItemId): { bond: number; present: Bag | null } | null { if (!this.free || !this.petHere(p) || !RARE_IDS.includes(i) || !this.take({ [i]: 1 })) return null; const bond = this.treatBond(i), present = this.befond(p, bond); this.changed(null); return { bond, present }; }
   /** How brightly something made by hand shines: its best stars so far. Bought things are plain until they are made. */
   shine(id: string): Stars { return this.s.stars[id] ?? 1; }
+  /** How cozy the home is now, with the stars of each piece counted. */
+  get cozyScore() { return cozy(this.s.room.items, (id) => this.shine('f_' + id)); }
   get wornShine(): Partial<Record<PieceId, Stars>> { return Object.fromEntries(Object.values(this.s.worn).filter((p) => this.shine(p!) > 1).map((p) => [p, this.shine(p!)])); }
   private pay(n: number) { if (this.s.coins < n) return false; this.s.coins -= n; return true; }
   get set() { return fullSet(this.s.worn); }

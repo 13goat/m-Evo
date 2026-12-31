@@ -19,7 +19,7 @@ import { canvas, dark, flower, oval, type Ctx } from '../draw/pen';
 import { EMOTE, Fairy, Person, PetActor, petTextures } from './actors';
 import { bedArt, FAIRY_CELL, has, put, putBalloon, putMid, sheet } from '../draw/art';
 import type { Look } from '../draw/doll';
-import { gloss } from '../draw/gloss';
+import { adorn } from '../draw/adorn';
 import { sfx } from '../audio';
 import { pref } from '../systems/save';
 
@@ -44,7 +44,9 @@ function drawPointer(g: Ctx) {
 }
 /** A thing on the ground the player can walk to and use. */
 interface Thing { x: number; y: number; w: number; h: number; go: () => void; on?: () => boolean; stand?: Pt; reach?: number }
-interface Node { item: ItemId; n: number; x: number; y: number; img: Img; glow: Img; shade: Phaser.GameObjects.Ellipse; grow: number; gone: boolean }
+/** Light round something lying on the ground, so a small thing is still easy to spot. */
+type Aura = Phaser.GameObjects.Container;
+interface Node { item: ItemId; n: number; x: number; y: number; img: Img; glow: Aura; shade: Phaser.GameObjects.Ellipse; grow: number; gone: boolean }
 /** How much closer than the old view each step looks: 1 is the old view, the last one is the farthest. */
 export const ZOOM = [1, 0.85, 0.72, 0.62, 0.52] as const;
 /** The step a new player starts with (0 is the closest): 3/5 on a touch screen, 2/5 with a mouse. */
@@ -58,7 +60,7 @@ export class World extends Phaser.Scene {
   locked = false; edit: Edit | null = null; editing = false; seed: CropId = 'carrot';
   private ground!: Ground; private map: ZoneMap | null = null; private things: Thing[] = []; private nodes: Node[] = []; private plots: { soil: Img; crop: Img; water: Img; badge: Img; clock: Phaser.GameObjects.Text; key: string }[] = [];
   private bedBack: Img | null = null; private bedFront: Img | null = null; private lamp: Img | null = null; private lampGlow: Img | null = null; private ghost!: Phaser.GameObjects.Container; private dusk!: Phaser.GameObjects.Rectangle; private glows: Img[] = [];
-  private gift: { img: Img; pet: PetId } | null = null; private giftWait = 8; private box: Img | null = null;
+  private gift: { img: Img; pet: PetId; glow: Aura } | null = null; private giftWait = 8; private box: Img | null = null;
   private arrow!: Img; private ring!: Phaser.GameObjects.Ellipse; private stars!: Emit; private hearts!: Emit; private glints!: Emit; private zz!: Emit; private trail!: Emit; private trailAt = new Phaser.Math.Vector2();
   private keys!: Record<string, Phaser.Input.Keyboard.Key>; private zoomed = 1; private dragging = false; private heartWait = 0; private shine = 0; private asks = new Map<PetId, Phaser.GameObjects.Container>();
   private furn: Img[] = []; private room: Img | null = null; private cursor: Img | null = null; private cells: Phaser.GameObjects.Graphics | null = null; private roomKey = ''; private chores: { i: number; do: 'harvest' | 'plant' | 'water' }[] = []; private animals: { c: CritterId; img: Img; tx: number; ty: number; t: number }[] = []; private look = ''; private built = false; private leaving = false;
@@ -75,7 +77,7 @@ export class World extends Phaser.Scene {
   constructor(private g: Game, private hud: Hud, private dpr: () => number) { super('world'); }
   init(d: { zone?: Place }) {
     this.fairy = null;
-    this.zone = d.zone ?? 'camp'; this.pets = new Map(); this.folk = []; this.things = []; this.nodes = []; this.plots = []; this.glows = []; this.furn = []; this.animals = []; this.chores = []; this.asks = new Map();
+    this.zone = d.zone ?? 'camp'; this.pets = new Map(); this.folk = []; this.things = []; this.nodes = []; this.life.clear(); this.plots = []; this.glows = []; this.furn = []; this.animals = []; this.chores = []; this.asks = new Map();
     this.bedBack = this.bedFront = this.lamp = this.lampGlow = this.box = this.room = this.cursor = this.cells = null; this.gift = null; this.edit = null; this.editing = false; this.locked = false; this.leaving = false; this.roomKey = ''; this.giftWait = 8; this.built = false; this.heartWait = 0; this.grab = null; this.placed = null; this.sky = []; this.weather = null;
   }
   preload() {
@@ -194,11 +196,16 @@ export class World extends Phaser.Scene {
   private thing(t: Thing) { this.things.push(t); return t; }
   private nodesFor(m: ZoneMap) {
     this.nodes = m.nodes.map(({ item, n, at: [x, y] }) => {
-      const plant = item === 'cotton', big = this.textures.exists('gr_' + item), shade = this.add.ellipse(x, y, plant ? 64 : 44, 18, 0x3c4614, 0.28).setDepth(y - 1), glow = this.add.image(x, y - 26, 'p_glow').setTint(0xfff2a0).setBlendMode('ADD').setScale(1.1).setDepth(y - 0.5);
-      const img = plant ? this.add.image(x, y, 'plant_cotton').setOrigin(0.5, 0.95).setScale(0.46) : big ? this.add.image(x, y, 'gr_' + item).setOrigin(0.5, 0.93).setScale(item === 'feather' ? 0.34 : 0.42) : this.icon(item, x, y, 52).setOrigin(0.5, 0.88);
+      const plant = item === 'cotton', big = this.textures.exists('gr_' + item), shade = this.add.ellipse(x, y, plant ? 64 : 24, plant ? 18 : 10, 0x3c4614, 0.28).setDepth(y - 1), glow = this.aura(x, y, plant ? 1.6 : 1);
+      const img = plant ? this.add.image(x, y, 'plant_cotton').setOrigin(0.5, 0.95).setScale(0.46) : big ? this.add.image(x, y, 'gr_' + item).setOrigin(0.5, 0.93).setScale(item === 'feather' ? 0.17 : 0.21) : this.icon(item, x, y, 26).setOrigin(0.5, 0.88);
       return { item, n, x, y, img: img.setDepth(y), glow, shade, grow: 0, gone: false };
     });
   }
+  private aura(x: number, y: number, k = 1): Aura {
+    const pool = this.add.ellipse(0, 0, 58 * k, 28 * k, 0xffe27a, 0.42), ring = this.add.ellipse(0, 0, 58 * k, 28 * k).setStrokeStyle(2.5, 0xfff6c8, 1), beam = this.add.image(0, -14 * k, 'p_glow').setTint(0xffdf70).setBlendMode('ADD').setScale(0.95 * k);
+    return this.add.container(x, y, [pool, ring, beam]).setDepth(y - 0.5);
+  }
+  private pulse(a: Aura, time: number) { const [pool, ring, beam] = a.list as [Phaser.GameObjects.Ellipse, Phaser.GameObjects.Ellipse, Img], u = ((time + a.x * 7) / 1500) % 1; pool.setAlpha(0.8 + Math.sin(time / 300 + a.x) * 0.2); ring.setScale(0.55 + u * 0.75).setAlpha(1 - u); beam.setAlpha(0.42 + Math.sin(time / 300 + a.x) * 0.2); }
   private buildCamp(bed: Pt | null) {
     const s = this.g.s;
     this.bedBack = this.add.image(0, 0, 'bed_rose_back').setOrigin(0.5, BED_Y()).setScale(BED()).setVisible(false); this.bedFront = this.add.image(0, 0, 'bed_rose_front').setOrigin(0.5, BED_Y()).setScale(BED()).setVisible(false);
@@ -233,8 +240,26 @@ export class World extends Phaser.Scene {
   }
   private furnTex(id: Placed['id'], r: number) {
     const shine = this.g.shine('f_' + id), key = `f_${id}_${r}_${shine}`, { w, d } = size(id, r), pad = 40, W = (w + d + 1) * HW + pad * 2, H = (w + d + 1) * HH + 3 * HZ + pad * 2, ox = (Math.max(d, 1) + 0.5) * HW + pad, oy = 3 * HZ + pad;
-    if (!this.textures.exists(key)) { const c = canvas(W * 2, H * 2), g = c.getContext('2d')!; g.scale(2, 2); g.translate(ox, oy); drawFurn(g, id, r); gloss(c, shine); this.textures.addCanvas(key, c); }
+    if (!this.textures.exists(key)) { const c = canvas(W * 2, H * 2), g = c.getContext('2d')!; g.scale(2, 2); g.translate(ox, oy); drawFurn(g, id, r); adorn(g, id, shine); this.textures.addCanvas(key, c); }
     return { key, ox: ox / W, oy: oy / H };
+  }
+  /** Three-star pieces that move: light and embers for the lamp, a butterfly round the flowers. */
+  private life = new Map<string, Phaser.GameObjects.Container>();
+  private liven(time: number) {
+    const on = new Set<string>();
+    if (!this.edit) for (const p of this.g.s.room.items) {
+      if ((p.id !== 'lampf' && p.id !== 'pot') || this.g.shine('f_' + p.id) < 3) continue; const k = `${p.id}_${p.x}_${p.y}`, [x, y] = iso(p.x + 0.5, p.y + 0.5), t = time / 1000 + p.x * 1.7 + p.y; on.add(k); let c = this.life.get(k);
+      if (p.id === 'lampf') {
+        if (!c) { const pool = this.add.image(0, 0, 'p_glow').setTint(0xffa850).setBlendMode('ADD').setAlpha(0.5), glow = this.add.image(0, -62, 'p_glow').setTint(0xffa840).setBlendMode('ADD'), sparks = [0, 1, 2, 3].map(() => this.add.circle(0, 0, 1.8, 0xffe08a)); this.life.set(k, (c = this.add.container(x, y, [pool, glow, ...sparks]).setDepth(y - 0.5))); }
+        const [pool, glow, ...sparks] = c.list as (Phaser.GameObjects.Ellipse & Img)[], fl = 1 + Math.sin(t * 5) * 0.04 + Math.sin(t * 11) * 0.02; pool.setScale(2.4 * fl, 1.2 * fl); glow.setScale(1.9 * fl).setAlpha(0.7);
+        sparks.forEach((q, i) => { const u = (t * 0.35 + i / 4) % 1; q.setPosition(Math.sin(t * 1.6 + i * 2.1) * (6 + u * 12), -58 - u * 44).setAlpha(1 - u); });
+      } else {
+        if (!c) { const wing = (s: number) => this.add.ellipse(s * 3.4, 0, 7, 9, 0xffc65a).setStrokeStyle(1, 0x9a5a20); this.life.set(k, (c = this.add.container(x, y, [wing(-1), wing(1), this.add.ellipse(0, 0, 2, 8, 0x6a4020)]))); }
+        const flap = 0.35 + Math.abs(Math.sin(t * 9)) * 0.65; (c.list as Img[]).forEach((q, i) => { if (i < 2) q.setScale(flap, 1).setX((i ? 1 : -1) * 3.4 * flap); });
+        c.setPosition(x + Math.sin(t * 0.9) * 26, y - 46 + Math.sin(t * 1.9) * 11).setAngle(Math.cos(t * 0.9) * 22).setDepth(y + Math.cos(t * 0.9) * 8 + 4);
+      }
+    }
+    for (const [k, c] of this.life) if (!on.has(k)) { c.destroy(); this.life.delete(k); }
   }
   private placeImg(m: Img | null, p: Placed, z = 0): Img {
     const f = FURN[p.id], t = this.furnTex(p.id, p.r), wall = f.layer === 'wall', [x, y] = wall ? (p.r % 2 ? iso(p.x, 0) : iso(0, p.x)) : iso(p.x, p.y), q = size(p.id, p.r), [, cy] = iso(p.x + q.w / 2, p.y + q.d / 2);
@@ -289,7 +314,7 @@ export class World extends Phaser.Scene {
   /** Redraws whatever the rules changed. */
   refresh() {
     if (!this.built) return; const s = this.g.s; this.dressUp();
-    this.nodes.forEach((n, i) => { const camp = this.zone === 'camp', live = camp ? !s.picked[i] : !n.gone, plant = n.item === 'cotton'; if (plant) n.img.setTexture(live ? 'plant_cotton' : 'plant_picked'); n.img.setVisible(plant || live); n.shade.setVisible(plant || live); n.glow.setVisible(live && s.step === 'gather'); });
+    this.nodes.forEach((n, i) => { const camp = this.zone === 'camp', live = camp ? !s.picked[i] : !n.gone, plant = n.item === 'cotton'; if (plant) n.img.setTexture(live ? 'plant_cotton' : 'plant_picked'); n.img.setVisible(plant || live); n.shade.setVisible(plant || live); n.glow.setVisible(live && (!plant || s.step === 'gather')); });
     if (this.bedBack && s.bed) {
       const [x, y] = s.bed.at ?? BED_AT, on = !!s.bed.at, d = s.bed.dye; this.bedBack.setTexture(`bed_${d}_back`).setPosition(x, y).setDepth(y - 25).setVisible(on); this.bedFront!.setTexture(`bed_${d}${s.bed.fire ? '_fire' : ''}_front`).setPosition(x, y).setDepth(y + 25).setVisible(on);
       (this.ghost.list[1] as Img).setTexture(`bed_${d}_back`); (this.ghost.list[2] as Img).setTexture(`bed_${d}_front`); const lx = x + (this.ground.free(x + 125, y + 12) ? 125 : -125);
@@ -338,7 +363,7 @@ export class World extends Phaser.Scene {
     const m = this.pets.get(p); if (this.gift || !m) return; const b = this.g.s.bed?.at, first = this.g.s.step === 'gift';
     const [x, y] = first && b ? this.ground.near(b[0] - 30, b[1] + 78) : this.ground.near(m.x - 50, m.y + 12);
     if (first && b && !m.inBed && !m.busy) { m.x = b[0]; m.y = b[1] + 30; m.inBed = true; m.mood = 'happy'; }
-    const img = this.icon(PETS[p].gift, m.x, m.y - 30, 50).setDepth(y + 30), s = img.scale; img.setScale(s * 0.3); this.gift = { img, pet: p }; this.tweens.add({ targets: img, x, scale: s, duration: 480 }); this.tweens.add({ targets: img, y: y - 14, duration: 480, ease: 'Bounce.easeOut' }); sfx.pick();
+    const img = this.icon(PETS[p].gift, m.x, m.y - 30, 25).setDepth(y + 30), s = img.scale; img.setScale(s * 0.3); this.gift = { img, pet: p, glow: this.aura(x, y - 4) }; this.tweens.add({ targets: img, x, scale: s, duration: 480 }); this.tweens.add({ targets: img, y: y - 14, duration: 480, ease: 'Bounce.easeOut' }); sfx.pick();
   }
   private wearScene(m: PetActor) { const n = this.naru; this.locked = true; n.stop(); this.close(n.x, n.y - 50, 1.5); this.time.delayedCall(420, () => { this.stars.explode(26, n.x, n.y - 70); sfx.made(); }); this.time.delayedCall(900, () => this.come(m, () => { this.locked = false; this.hud.say(['เหมือนหนูเลย!', 'You look like me!'], 'slime'); this.love(m, 3); this.open(); })); }
   private come(m: PetActor, then?: () => void) {
@@ -376,7 +401,7 @@ export class World extends Phaser.Scene {
     sfx.tap(); this.hud.hush(); if (this.g.s.step === 'meet') this.g.meet();
     this.naru.walkTo(n.x + (this.naru.x < n.x ? -34 : 34), n.y + 8, 14, () => { this.naru.lookAt(n.x); this.naru.pop(); if (!(this.zone === 'camp' ? this.g.gather(this.nodes.indexOf(n), n.item, n.n) : !n.gone && this.g.forage(n.item, n.n))) return; n.grow = this.zone === 'camp' ? 9 : this.fairy ? 45 : 18; n.gone = true; this.refresh(); sfx.pick(); this.stars.explode(9, n.x, n.y - 40); this.tweens.add({ targets: n.img, angle: { from: -9, to: 0 }, duration: 320, ease: 'Bounce.easeOut' }); const p = this.screen(n.x, n.y - 50); this.hud.fly(n.item, n.n, p.x, p.y); });
   }
-  private goGift() { const f = this.gift; if (!f) return; const g = f.img; sfx.tap(); this.naru.walkTo(...this.ground.near(g.x + (this.naru.x < g.x ? -30 : 30), g.y + 18), 14, () => { if (this.gift !== f) return; const item = this.g.takeGift(f.pet); if (!item) return; this.gift = null; this.giftWait = 16; g.destroy(); sfx.pick(); this.naru.pop(); const p = this.screen(g.x, g.y); this.hud.fly(item, 1, p.x, p.y); }); }
+  private goGift() { const f = this.gift; if (!f) return; const g = f.img; sfx.tap(); this.naru.walkTo(...this.ground.near(g.x + (this.naru.x < g.x ? -30 : 30), g.y + 18), 14, () => { if (this.gift !== f) return; const item = this.g.takeGift(f.pet); if (!item) return; this.gift = null; this.giftWait = 16; g.destroy(); f.glow.destroy(); sfx.pick(); this.naru.pop(); const p = this.screen(g.x, g.y); this.hud.fly(item, 1, p.x, p.y); }); }
   /** Walks to a pet, then hands over its order or lets it evolve. A pet that is somewhere else is met at camp. */
   run(e: { do: 'give' | 'evolve'; pet: PetId }) {
     const m = this.pets.get(e.pet); if (!m) { this.errand = e; this.travel('camp'); return; } if (this.locked) return;
@@ -509,10 +534,11 @@ export class World extends Phaser.Scene {
     });
     const t = this.target(), v = this.cameras.main.worldView, bob = Math.sin(time / 170) * 6 * px; this.arrow.setVisible(!!t && !this.hud.modal).setScale(px * (0.4 + Math.sin(time / 170) * 0.02));
     if (t) { const x = Phaser.Math.Clamp(t.x, v.x + 46 * px, v.right - 88 * px), y = Phaser.Math.Clamp(t.y - 34 * px + 20, v.y + (this.fairy ? 125 : 40) * px, v.bottom - 110 * px); this.arrow.setPosition(x, y + bob).setRotation(Math.abs(x - t.x) + Math.abs(y - t.y) > 30 + 34 * px ? Math.atan2(t.y - y, t.x - x) : Math.PI / 2); }
-    this.nodes.forEach((n) => n.glow.setAlpha(0.55 + Math.sin(time / 260) * 0.25)); this.gift?.img.setAngle(Math.sin(time / 240) * 8);
+    for (const n of this.nodes) { if (n.glow.visible) this.pulse(n.glow, time); if (n.item !== 'cotton') n.img.setY(n.y - 5 + Math.sin(time / 300 + n.x) * 2.5); } if (this.gift) { this.pulse(this.gift.glow, time); this.gift.img.setAngle(Math.sin(time / 240) * 8); }
+    if (this.zone === 'home') this.liven(time);
     if ((this.shine -= dt) <= 0) { this.shine = 0.45; if (Object.values(s.worn).some((p) => s.stars[p!] === 3)) this.stars.setParticleTint(0xffe27a).emitParticleAt(this.naru.x + Phaser.Math.Between(-30, 30), this.naru.y - Phaser.Math.Between(20, 110), 1);
-      // three-star furniture glints now and then
-      const f = this.zone === 'home' && !this.edit ? s.room.items.filter((p) => g.shine('f_' + p.id) === 3) : []; if (f.length) { const [x, y] = this.over(pick(f), 0.4 + Math.random() * 0.5); this.glints.emitParticleAt(x + Phaser.Math.Between(-26, 26), y + Phaser.Math.Between(-8, 12), 1); } }
+      // a spark rises now and then from what lies on the ground
+      const f = this.nodes.filter((n) => n.glow.visible && n.item !== 'cotton').map((n): Pt => [n.x, n.y]); if (this.gift) f.push([this.gift.glow.x, this.gift.glow.y]); if (f.length) { const [x, y] = pick(f); this.glints.emitParticleAt(x + Phaser.Math.Between(-20, 20), y - Phaser.Math.Between(4, 30), 1); } }
     if (this.zone === 'camp') { const night = this.dusk.alpha, fl = 1 + Math.sin(time / 90) * 0.05, m = this.pets.get('slime'); this.lampGlow!.setScale((1.3 + night * 2.6) * fl).setAlpha(0.6 - night * 0.18); const at: Pt[] = [m ? [m.x, m.y - 45] : [0, 0], [this.naru.x, this.naru.y - 60], s.bed?.at ?? [0, 0]], on = [!!m && s.pets.slime.evo, true, !!s.bed?.fire]; this.glows.forEach((q, i) => q.setPosition(...at[i]).setScale(1.9 * fl).setAlpha(on[i] ? night * 0.24 : 0)); }
     if (this.edit && this.cursor) this.cursor.y = this.cursor.getData('y') - (this.dragging ? 20 : 11 + Math.sin(time / 170) * 5);
     if (this.placed && (this.placed.t -= dt) <= 0) this.placed = null;
