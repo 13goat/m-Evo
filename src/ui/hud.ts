@@ -8,7 +8,7 @@ import { CRAFT_IDS, CRAFTS, craftsOf, LV_AT, LV_GIFT, MAX_LV, spotCraft, type Cr
 import { JOB_IDS, JOBS, type Job } from '../data/jobs';
 import { hms } from '../data/time';
 import { WEATHER, weatherLeft, type Weather } from '../data/weather';
-import { CRITTERS, FAIRIES, habitat, SPOT_IDS, SPOTS, ZONES, type CritterId, type SpotId, type Zone } from '../data/places';
+import { CRITTERS, FAIRIES, habitat, isSpot, SPOT_IDS, SPOTS, ZONES, type CritterId, type Place, type SpotId, type Zone } from '../data/places';
 import { RECIPE, RECIPES, type Recipe, type Tab } from '../data/recipes';
 import { cozyOf } from '../systems/room';
 import { crafted } from '../draw/adorn';
@@ -35,12 +35,15 @@ const need = (bag: Bag, have?: Record<ItemId, number>) => h('div', 'need', ...(O
 const starRow = (n: number) => { const on = cutUrl('mi_star_on', 48), i = h('i', 'st'); if (on) { i.append(...[1, 2, 3].map((k) => pic(k <= n ? on : cutUrl('mi_star_off', 48), 'one' + (k <= n ? '' : ' no')))); i.ariaLabel = `${n}/3`; } else i.textContent = starsOf(n); return i; };
 const starsOf = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
 
+/** The picture that stands for a place on the map and on the shortcut. */
+const placeIcon = (p: Place) => (isSpot(p) ? SPOTS[p].loot[0][0] : { camp: 'paw', farm: 'sprout', home: 'hammer', market: 'coin' }[p]), placeName = (p: Place) => (isSpot(p) ? SPOTS[p].name : ZONES[p].name), PLACES = [...Object.keys(ZONES), ...SPOT_IDS] as Place[];
+
 const T = {
   craft: ['คราฟต์', 'Craft'], bag: ['กระเป๋า', 'Bag'], costume: ['แต่งตัว', 'Costume'], orders: ['ออเดอร์', 'Orders'], map: ['แผนที่', 'Map'], emoji: ['ทักทาย', 'Emoji'], book: ['สมุดสะสม', 'Collection'], settings: ['ตั้งค่า', 'Settings'], close: ['ปิด', 'Close'], sound: ['เสียง', 'Sound'],
   sewIt: ['เย็บเลย', 'Sew it'], fireIt: ['จุดไฟเลย', 'Fire it up'], woodIt: ['ตอกเลย', 'Build it'], lack: ['ของยังไม่พอ', 'Need more materials'], again: ['เล่นเก็บดาวอีกครั้ง', 'Play again for stars'], owned: ['มีแล้ว', 'Owned'], keep: ['เก็บดาว', 'Keep the stars'], take: ['รับของ', 'Take it'], place: ['เอาไปวาง', 'Go place it'], wearIt: ['ใส่เลย', 'Wear it'],
   yard: ['แคมป์และสวน', 'Camp and garden'], cook: ['อาหารและผ้า', 'Food and cloth'], home: ['ของแต่งบ้าน', 'Furniture'], wear: ['ชุด', 'Costume'], none: ['ยังไม่มีอะไรตรงนี้', 'Nothing here yet'], wearLocked: ['ทำให้ Pet วิวัฒนาการก่อน แล้วชุดของเขาจะเย็บได้', 'Evolve a pet and its costume can be sewn'],
   sets: ['ครบเซ็ต', 'Sets'], off: ['ถอดชิ้นนี้', 'Take off'], wearSet: ['ใส่ทั้งเซ็ต', 'Wear all'], fullNow: ['ครบเซ็ตแล้ว', 'Full set'], mixed: ['ผสมเซ็ตอยู่ ใส่ครบ 7 ชิ้นจากเซ็ตเดียวจะได้พลังพิเศษ', 'Mixed look. Seven pieces from one set give a perk'],
-  allOrders: ['ดูออเดอร์ของทุกตัว', 'See every order'], stay: ['ให้รอตรงนี้', 'Wait here'], palHint: ['"พาไปด้วย" คือเลือก Pet ที่จะไปตลาดและออกสำรวจกับคุณ เลือกได้ทีละตัว ส่วนที่แคมป์กับฟาร์ม ทุกตัวเดินเล่นเอง ลากไปวางที่อื่นได้ด้วย', '"Take along" picks the pet that comes to the market and on trips, one at a time. At camp and on the farm every pet goes its own way. You can also drag a pet and set it down'], houseIn: ['เข้าบ้าน', 'Home'], houseOut: ['ออกบ้าน', 'Go out'], weather: ['สภาพอากาศ', 'Weather'],
+  allOrders: ['ดูออเดอร์ของทุกตัว', 'See every order'], stay: ['ให้รอตรงนี้', 'Wait here'], palHint: ['"พาไปด้วย" คือเลือก Pet ที่จะไปตลาดและออกสำรวจกับคุณ เลือกได้ทีละตัว ส่วนที่แคมป์กับฟาร์ม ทุกตัวเดินเล่นเอง ลากไปวางที่อื่นได้ด้วย', '"Take along" picks the pet that comes to the market and on trips, one at a time. At camp and on the farm every pet goes its own way. You can also drag a pet and set it down'], houseIn: ['เข้าบ้าน', 'Home'], houseOut: ['ออกบ้าน', 'Go out'], weather: ['สภาพอากาศ', 'Weather'], fav: ['ทางลัด', 'Shortcut'], favPick: ['เลือกที่ไปของปุ่มทางลัด', 'Pick where the shortcut leads'], favSet: ['ตั้งทางลัด', 'Shortcut'],
   swap: ['ขอเปลี่ยน', 'Another wish'], evolve: ['วิวัฒนาการ!', 'Evolve!'], pal: ['พาไปด้วย', 'Take along'], call: ['เรียกมาหา', 'Call over'], bond: ['ความผูกพัน', 'Bond'], evolved: ['วิวัฒนาการแล้ว', 'Evolved'],
   sell: ['ขายของ', 'Sell'], buy: ['ซื้อของ', 'Shop'], sellAll: ['ขายหมด', 'Sell all'], packets: ['เมล็ดพันธุ์ใหม่ ซื้อครั้งเดียวปลูกได้ตลอด', 'New seeds. Buy once, plant forever'], today: ['ของเข้าใหม่รอบนี้', 'In stock now'], sold: ['ซื้อแล้ว', 'Sold'], restock: ['ดูโฆษณาเพื่อเปลี่ยนของใหม่', 'Watch an ad for new stock'],
   go: ['ไปเลย', 'Go'], here: ['อยู่ที่นี่', 'You are here'], explore: ['ออกสำรวจ', 'Explore'], back: ['กลับ', 'Back'], nice: ['เยี่ยมเลย', 'Lovely'], double: ['ดูโฆษณา รับของสองเท่า', 'Watch an ad for double loot'], meet: ['เข้าไปทักทาย', 'Say hello'], rustle: ['มีเสียงกุกกักในพุ่มไม้...', 'Something rustles in the bushes...'], letgo: ['ปล่อยไปก่อน', 'Leave it be'],
@@ -65,7 +68,7 @@ export class Hud {
     if (has('ic_close')) for (const id of ['sClose', 'mClose']) $(id).replaceChildren(icon('close'));
     const on = (id: string, f: () => void) => { $(id).onclick = () => { sfx.tap(); f(); }; };
     document.querySelectorAll<HTMLImageElement>('[data-i]').forEach((m) => (m.src = iconUrl(m.dataset.i!)));
-    on('bCraft', () => this.openCraft()); on('bBag', () => this.openBag()); on('bWear', () => this.openCostume()); on('bOrders', () => this.openOrders()); on('bMap', () => this.openMap()); on('bGear', () => this.openSettings()); on('bBook', () => this.openBook());
+    on('bCraft', () => this.openCraft()); on('bBag', () => this.openBag()); on('bWear', () => this.openCostume()); on('bOrders', () => this.openOrders()); on('bMap', () => this.openMap()); on('bFav', () => this.goFav()); on('bGear', () => this.openSettings()); on('bBook', () => this.openBook());
     on('bIn', () => this.world.zoomBy(-1)); on('bOut', () => this.world.zoomBy(1));
     on('bSound', () => this.mute()); on('goal', () => { if (!this.g.free || this.blocked()) return; const { who, evo } = this.focus(); if (evo) this.world.run({ do: 'evolve', pet: who }); else if (this.s.ask[who]) this.lead(who, this.track === who ? this.trackItem : null); });
     on('bWeather', () => this.openWeather()); on('bHome', () => { if (this.blocked()) return; const z: Zone = this.world.zone === 'home' ? 'camp' : 'home'; if (this.g.zoneOpen(z)) this.world.travel(z); else this.toast(['ส่งออเดอร์แรกก่อน แล้วบ้านจะเปิดให้เข้า', 'Deliver your first order to open the house']); }); on('bEmoji', () => { $('emojis').hidden = !$('emojis').hidden; });
@@ -96,7 +99,7 @@ export class Hud {
     $('early').hidden = free; if (!free) $('early').replaceChildren(...(['cotton', 'feather', 'fiber'] as ItemId[]).map((k) => { const d = h('div', 'slot' + (s.inv[k] ? '' : ' empty'), icon(k), h('b', '', String(s.inv[k])), h('small', '', tr(ITEMS[k].name))); d.id = 'slot-' + k; return d; }));
     const can = this.g.recipes().length; $('bCraft').hidden = !can; $('bCraft').classList.toggle('hot', !!can && !free && !this.modal && (['craftBed', 'craftHood', 'flame'].includes(s.step))); const way = this.way(); if (way?.do === 'craft' && !this.modal && !edit) $('bCraft').classList.add('hot'); $('bMap').classList.toggle('hot', way?.do === 'trip' && !this.modal);
     $('zoom').hidden = w.zone === 'home'; $('zNow').textContent = `${w.zoomStep + 1}/${ZOOM.length}`; $<HTMLButtonElement>('bIn').disabled = !w.canZoom(-1); $<HTMLButtonElement>('bOut').disabled = !w.canZoom(1);
-    this.drawGoal(); this.drawWeather(); this.drawFarm(); this.drawEdit(); if (this.page && !$('sheet').hidden) this.drawSheet();
+    this.drawGoal(); this.drawFav(); this.drawWeather(); this.drawFarm(); this.drawEdit(); if (this.page && !$('sheet').hidden) this.drawSheet();
   }
   /** Whose wish the card in the corner shows: the one being followed, else whoever is ready, else the pet that walks along. */
   private focus(): { who: PetId; evo: boolean } {
@@ -401,16 +404,23 @@ export class Hud {
   }
 
   // ---- map and exploring
+  /** The place the shortcut leads to: camp until the player picks another. Kept on this device, like the other settings. */
+  private get fav(): Place { const p = pref('fav') as Place; return PLACES.includes(p) && (isSpot(p) ? this.g.spotOpen(p) : this.g.zoneOpen(p)) ? p : 'camp'; }
+  /** Straight to the favourite place. Already there, it opens the map to pick another. */
+  private goFav() { const p = this.fav; if (this.blocked() || !this.g.free) return; if (p === this.world.zone) this.openMap(); else if (isSpot(p)) this.goSpot(p); else this.world.travel(p); }
+  private drawFav() { const p = this.fav, b = $('bFav'), im = b.firstElementChild as HTMLImageElement, src = iconUrl(placeIcon(p)), at = p === this.world.zone; b.hidden = !this.g.free || this.world.editing; if (im.getAttribute('src') !== src) im.src = src; b.lastElementChild!.textContent = tr(at ? T.favSet : placeName(p)); b.title = b.ariaLabel = at ? tr(T.favPick) : `${tr(T.fav)}: ${tr(placeName(p))}`; }
+  /** Under the map: which place the shortcut leads to. */
+  private favRow(): Kid { const now = this.fav, row = h('div', 'favs', h('b', '', tr(T.favPick)), ...PLACES.filter((p) => (isSpot(p) ? this.g.spotOpen(p) : this.g.zoneOpen(p))).map((p) => { const b = btn(p === now ? 'on' : '', [icon(placeIcon(p)), tr(placeName(p))], () => { pref('fav', p); this.draw(); }); b.ariaPressed = String(p === now); return b; })); requestAnimationFrame(() => { const on = row.querySelector<HTMLElement>('.on'); if (on && now !== 'camp') row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2; }); return row; }
   openMap() {
     if (this.blocked() || !this.g.free) return;
     let at: number | null = null; // on a phone the map is wider than the screen and slides sideways
     this.open(T.map, () => {
       const g = this.g, s = this.s, way = this.way(), box = h('div', 'world'); box.style.backgroundImage = `url(${mapUrl()})`; const pin = (at: [number, number], name: L, ic: Node, ok: boolean, n: number, cls: string, go: () => void) => { const b = btn(`pin ${cls}${ok ? '' : ' shut'}`, [ok ? ic : icon('lock'), h('span', '', tr(name)), ok ? null : h('small', '', tr([`อีก ${n - s.orders} ออเดอร์`, `${n - s.orders} more orders`]))], () => (ok ? go() : this.toast([`ส่งออเดอร์อีก ${n - s.orders} ครั้งเพื่อเปิด`, `Deliver ${n - s.orders} more orders to open this`]))); b.style.left = at[0] + '%'; b.style.top = at[1] + '%'; box.append(b); };
-      for (const [z, q] of Object.entries(ZONES) as [Zone, (typeof ZONES)[Zone]][]) pin(q.map, q.name, icon({ camp: 'paw', farm: 'sprout', home: 'hammer', market: 'coin' }[z]), g.zoneOpen(z), q.at, z === this.world.zone ? 'zone now' : 'zone', () => { if (z === this.world.zone) this.toast(T.here); else { this.close(); this.world.travel(z); } });
-      for (const k of SPOT_IDS) pin(SPOTS[k].map, SPOTS[k].name, icon(SPOTS[k].loot[0][0]), g.spotOpen(k), SPOTS[k].at, 'spot' + (k === this.world.zone ? ' now' : '') + (way?.do === 'trip' && way.spot === k ? ' aim' : ''), () => { if (k === this.world.zone) this.toast(T.here); else { this.close(); this.goSpot(k); } });
+      for (const [z, q] of Object.entries(ZONES) as [Zone, (typeof ZONES)[Zone]][]) pin(q.map, q.name, icon(placeIcon(z)), g.zoneOpen(z), q.at, z === this.world.zone ? 'zone now' : 'zone', () => { if (z === this.world.zone) this.toast(T.here); else { this.close(); this.world.travel(z); } });
+      for (const k of SPOT_IDS) pin(SPOTS[k].map, SPOTS[k].name, icon(placeIcon(k)), g.spotOpen(k), SPOTS[k].at, 'spot' + (k === this.world.zone ? ' now' : '') + (way?.do === 'trip' && way.spot === k ? ' aim' : ''), () => { if (k === this.world.zone) this.toast(T.here); else { this.close(); this.goSpot(k); } });
       for (const k of SPOT_IDS) { const r = SPOTS[k].rare.find(([w]) => w === g.weather); if (r && g.spotOpen(k) && !s.critters[r[1]]) { const e = icon('w_' + r[0], 'here'); e.title = tr(['มี Monster เฉพาะอากาศนี้', 'A weather visitor is here']); e.style.left = SPOTS[k].map[0] + '%'; e.style.top = SPOTS[k].map[1] + '%'; box.append(e); } }
       const pan = h('div', 'pan', box); pan.onscroll = () => { at = pan.scrollLeft; }; requestAnimationFrame(() => { const p = pan.querySelector<HTMLElement>('.pin.aim') ?? pan.querySelector<HTMLElement>('.pin.now'); pan.scrollLeft = at ?? (p ? p.offsetLeft - pan.clientWidth / 2 : 0); });
-      return [way?.do === 'trip' ? h('p', 'hint next', tr(['แตะจุดที่กะพริบ: ', 'Tap the glowing place: ']) + tr(this.stepText(way))) : null, h('p', 'hint slide', tr(['เลื่อนแผนที่ไปทางซ้ายหรือขวาได้', 'Slide the map left or right'])), h('div', 'mapbox', pan, h('div', 'chip', icon('w_' + g.weather), tr(WEATHER[g.weather])))];
+      return [way?.do === 'trip' ? h('p', 'hint next', tr(['แตะจุดที่กะพริบ: ', 'Tap the glowing place: ']) + tr(this.stepText(way))) : null, h('p', 'hint slide', tr(['เลื่อนแผนที่ไปทางซ้ายหรือขวาได้', 'Slide the map left or right'])), h('div', 'mapbox', pan, h('div', 'chip', icon('w_' + g.weather), tr(WEATHER[g.weather]))), this.favRow()];
     }, 'full');
   }
   /** Off to a spot. The moonlit hill only opens at night, so by day the player may rest until dusk first. */
