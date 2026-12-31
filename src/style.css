@@ -105,3 +105,4 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #2b6fd6;outline-offs
 .about.flat{position:static}.need button.ok{box-shadow:0 0 0 2px #a9cf80}.need button:not(.ok):not(.no){box-shadow:0 0 0 2px #e6cf9f}
 @media(min-width:701px){.skills{grid-template-columns:repeat(6,minmax(0,1fr))}}
 .side .need button{padding:2px 9px 2px 5px;font-size:14px;gap:4px}.side .need button img{width:23px;height:23px}
+#toast{white-space:pre-line}

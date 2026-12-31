@@ -306,7 +306,7 @@ export class Hud {
   private finishCraft(r: Recipe, st: Stars, byPet: boolean) {
     const g = this.g, story = !g.free, o = r.out, open = !$('sheet').hidden; if (!byPet) st = Math.max(st, g.least(r)) as Stars; const n = g.craft(r.id, st, byPet, this.dye); if (!n) { sfx.nope(); return; }
     if ('piece' in o) { g.wear(o.piece); this.world.cheer('naru'); } else if ('story' in o) this.world.cheer(o.story === 'lamp' ? 'naru' : 'bed');
-    if (story) return; if ('furn' in o) this.cozyCheck(); if (byPet) sfx.made(); const taught = g.gains.length ? ` · ${this.gained()}` : '';
+    if (story) return; if ('furn' in o) this.cozyCheck(); if (byPet) sfx.made(); const taught = g.gains.length ? `\n${this.gained()}` : '';
     this.toast([`ได้ ${tr(r.name)}${n > 1 ? ` ×${n}` : ''}${st === 3 && 'item' in o ? ' 3 ดาวได้สองเท่า!' : st === 2 ? ' โบนัส +5 เหรียญ' : ''}${taught}`, `${tr(r.name)}${n > 1 ? ` ×${n}` : ''}${st === 3 && 'item' in o ? ' Three stars, double!' : st === 2 ? ' Bonus +5 coins' : ''}${taught}`]);
     if (!open && 'item' in o) this.openCraft(r.id); else if (!open) this.showNews();
   }
