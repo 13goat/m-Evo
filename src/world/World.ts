@@ -575,6 +575,15 @@ export class World extends Phaser.Scene {
   }
   /** The balloon over a pet: hand over what it wants, or see how to get it. */
   private goAsk(p: PetId) { if (this.g.sulky(p)) return this.goPet(this.pets.get(p)!); sfx.tap(); if (this.g.has(this.g.s.ask[p]!.needs)) this.run({ do: 'give', pet: p }); else this.hud.openPet(p); }
+  /** Pets come when called where they live: at camp, on the farm and at home. */
+  get canCall() { return this.g.free && (!!this.yard || this.zone === 'home') && !this.editing; }
+  /** Calls a pet over. One that strolls in the other place comes in by the signpost, and then stays near for a while. */
+  call(p: PetId) {
+    if (!this.canCall || this.locked || this.leaving || !this.g.petHere(p)) return; if (this.yard) this.strolls.settle(p, this.yard);
+    let m = this.pets.get(p); if (!m) { const [x, y] = this.ground.near(...this.map!.sign); m = new PetActor(this, p, x, y, this.g.s.pets[p].evo); this.pets.set(p, m); this.stars.explode(6, x, y - 20); this.drawAsks(); }
+    const q = m; q.stop(); q.stay = false; q.rest = 0; q.mood = 'happy'; sfx.squish(); this.hud.toast([`${tr(PETS[p].name)} กำลังมาหา`, `${tr(PETS[p].name)} is on its way`]);
+    const here = () => { q.rest = 12; q.face(this.naru.x); this.love(q, 5); }; this.come(q, here); if (!q.busy) here(); this.hud.draw();
+  }
   follows(p: PetId) { return this.g.s.pal === p && !this.pets.get(p)?.stay; }
   setFollow(p: PetId, on: boolean) { const m = this.pets.get(p); if (on) { if (m) m.stay = false; if (this.g.choosePal(p) && this.yard) this.hud.toast([`${tr(PETS[p].name)} จะไปด้วยตอนออกไปตลาดหรือสำรวจ`, `${tr(PETS[p].name)} will come along to the market and on trips`]); } else if (m) { m.stop(); m.stay = true; this.hud.draw(); } }
   private goPet(m: PetActor) {
