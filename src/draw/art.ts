@@ -49,6 +49,8 @@ export function putFurn(g: Ctx, id: FurnId, r: number) {
   g.save(); if (flip) g.scale(-1, 1); put(g, 'f_' + id + k, ...a); g.restore(); return true;
 }
 /** Only the front rim of a pet's bed, to go over whoever lies in it. */
+/** A painted bench of the workshop. It is painted facing the lower left and mirrored for the other wall. */
+export function putBench(g: Ctx, craft: string, r: number) { const a = FURN_AT['bench_' + craft + '_at']; if (!a || !has('f_bench_' + craft)) return false; g.save(); if (r) g.scale(-1, 1); put(g, 'f_bench_' + craft, ...a); g.restore(); return true; }
 export function putRim(g: Ctx, id: FurnId, r: number, stars: number) { const k = `${id}_${stars > 1 ? 's' + stars : 'r0'}`, a = FURN_AT[k]; if (!a) return; g.save(); if (r % 2) g.scale(-1, 1); put(g, `f_${k}_rim`, ...a); g.restore(); }
 /** The two and three star versions. They turn the way the plain piece does; `b` is the view from behind. */
 export function putCrafted(g: Ctx, id: FurnId, r: number, stars: number) {

@@ -1,10 +1,13 @@
 import { FURN, goes, type FurnId } from '../data/furniture';
+import { BENCHES, benchSize } from '../data/workshop';
 import { YARD_N, yardAt, yardOpen } from '../data/yard';
 /** A placed thing. Floor: x,y is the corner cell. Wall: r 0 = left wall, 1 = right wall, x = cell along it. */
 export interface Placed { id: FurnId; x: number; y: number; r: number }
 
 export const size = (id: FurnId, r: number) => { const f = FURN[id]; return f.layer === 'wall' ? { w: f.w, d: 1 } : r % 2 ? { w: f.d, d: f.w } : { w: f.w, d: f.d }; };
 export const turn = (p: Placed): Placed => ({ ...p, r: FURN[p.id].layer === 'wall' ? 1 - (p.r % 2) : (p.r + 1) % 4 });
+/** Does a thing on the floor stand where a bench of the workshop is? Rugs may lie under them. */
+export const onBench = (p: Placed) => { const a = size(p.id, p.r); return FURN[p.id].layer === 'floor' && BENCHES.some((o) => { const b = benchSize(o); return p.x < o.x + b.w && o.x < p.x + a.w && p.y < o.y + b.d && o.y < p.y + a.d; }); };
 /** Nearest position where the whole thing is inside the room. */
 export function clampTo(p: Placed, n: number): Placed {
   const { w, d } = size(p.id, p.r), c = (v: number, k: number) => Math.max(0, Math.min(n - k, v));
@@ -23,9 +26,9 @@ function clash(items: readonly Placed[], p: Placed, skip: number): boolean {
   });
 }
 /** First free position, searched from the middle outwards. */
-export function freeSpot(items: readonly Placed[], id: FurnId, n: number): Placed | null {
+export function freeSpot(items: readonly Placed[], id: FurnId, n: number, shut: (p: Placed) => boolean = () => false): Placed | null {
   const m = (n - 1) / 2, cells = Array.from({ length: n * n }, (_, i) => ({ x: i % n, y: Math.floor(i / n) })).sort((a, b) => Math.hypot(a.x - m, a.y - m) - Math.hypot(b.x - m, b.y - m));
-  for (const r of [0, 1]) for (const c of cells) { const p = { id, r, x: c.x, y: FURN[id].layer === 'wall' ? 0 : c.y }; if (fits(items, p, n)) return p; }
+  for (const r of [0, 1]) for (const c of cells) { const p = { id, r, x: c.x, y: FURN[id].layer === 'wall' ? 0 : c.y }; if (fits(items, p, n) && !shut(p)) return p; }
   return null;
 }
 /** The same question for the yard: open grass under every cell of it. `bed` is where the pets' bed stands. */

@@ -127,3 +127,7 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #2b6fd6;outline-offs
 @media(max-width:700px),(max-height:460px){#dock>#bHome.pill .way{left:-8px;bottom:2px;width:20px;height:18px}}
 /* indoors the room fills the middle, so the shortcut sits in the corner */
 #bFav.low{top:auto;translate:none;bottom:104px}@media(max-height:460px){#bFav.low{bottom:72px}}
+
+/* workshop */
+#bWork{position:absolute;right:16px;bottom:166px;display:flex;align-items:center;gap:8px;padding:8px 16px 8px 10px;min-height:52px;font-weight:600}#bWork img{width:32px;height:32px;object-fit:contain}#bWork.shut{opacity:.8}#bWork.shut img{filter:grayscale(1)}@media(max-height:460px){#bWork{bottom:132px;min-height:44px}}
+.atbench{display:flex;align-items:center;gap:10px;margin-bottom:10px}.atbench>img{width:38px;height:38px;object-fit:contain}.atbench>div{flex:1;max-width:260px}#toast{white-space:pre-line}

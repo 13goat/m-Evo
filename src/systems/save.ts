@@ -2,11 +2,12 @@ import { isNight, MORNING, SLEEP } from '../data/day';
 import { fresh, oldXp, STEPS, type State } from './game';
 import { PIECE_IDS } from '../data/costume';
 import { CRAFT_IDS } from '../data/crafts';
-import { FURN } from '../data/furniture';
+import { FLOORS, FURN, goes, WALLS } from '../data/furniture';
+import { WORK_N } from '../data/workshop';
 import { PET_IDS } from '../data/pets';
 import { DUST_MAX, JOB_IDS, type Job } from '../data/jobs';
 import { SPOT_IDS, type SpotId } from '../data/places';
-import { fits, yardFits, type Placed } from './room';
+import { fits, onBench, yardFits, type Placed } from './room';
 const KEY = 'mevo-save', CLOUD = 'mevo-cloud-mock';
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -34,6 +35,8 @@ export function restore(raw: unknown): State {
   s.pieces = s.pieces.filter((p) => PIECE_IDS.includes(p)); if (!s.pieces.length) s.pieces = f.pieces;
   for (const [k, p] of Object.entries(s.worn)) if (!s.pieces.includes(p!)) delete s.worn[k as never];
   const kept: Placed[] = []; for (const p of s.room.items) if (p && FURN[p.id] && fits(kept, p, 99)) kept.push(p); s.room.items = kept;
+  const shown: Placed[] = []; for (const p of s.work.items as unknown[]) if (isObj(p) && FURN[p.id as Placed['id']] && goes(p.id as Placed['id'], 'work') && [p.x, p.y, p.r].every(Number.isInteger) && fits(shown, p as unknown as Placed, WORK_N) && !onBench(p as unknown as Placed)) shown.push(p as unknown as Placed); s.work.items = shown;
+  for (const q of [s.room, s.work]) { if (!WALLS[q.wall]) q.wall = 0; if (!FLOORS[q.floor]) q.floor = 0; }
   const out: Placed[] = []; for (const p of s.yard as unknown[]) if (isObj(p) && FURN[p.id as Placed['id']] && [p.x, p.y, p.r].every(Number.isInteger) && yardFits(out, p as unknown as Placed, s.bed?.at ?? undefined)) out.push(p as unknown as Placed); s.yard = out;
   const lent: State['doubles'] = {}; for (const k of SPOT_IDS) { const d: unknown = s.doubles[k]; if (isObj(d)) lent[k] = { job: JOB_IDS.includes(d.job as Job) ? (d.job as Job) : null, n: n(d.n) }; } s.doubles = lent;
   const known = (k: unknown) => (SPOT_IDS.includes(k as SpotId) && lent[k as SpotId] ? (k as SpotId) : null); const v = isObj(raw.visit) ? raw.visit : {}; s.visit = { who: known(v.who), at: n(v.at), last: known(v.last) };

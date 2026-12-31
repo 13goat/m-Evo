@@ -47,7 +47,7 @@ export type FurnId = keyof typeof FURN;
 /** Whose bed is which, and how far in front of its middle the pet sits, small and evolved. Ember Slime has the big bed at camp. */
 export const NEST: Partial<Record<PetId, { id: FurnId; seat: [number, number] }>> = { mandro: { id: 'nestm', seat: [11, 20] }, purr: { id: 'nestp', seat: [15, 17] }, loto: { id: 'nestl', seat: [15, 17] } };
 export const FURN_IDS = Object.keys(FURN) as FurnId[];
-export type Spot = 'home' | 'yard';
+export type Spot = 'home' | 'yard' | 'work';
 /** May it be put down here? */
 export const goes = (id: FurnId, at: Spot) => { const p = (FURN[id] as Furn).place; return p === 'any' || (at === 'yard' ? p === 'out' : !p); };
 export const WALLS = ['#f6e3bd', '#dcebd0', '#f8d5d6', '#cfe0ee', '#e4d6ee'], FLOORS = ['#c98f56', '#a9764a', '#e0c08c', '#9fb0b8', '#b98aa0'];

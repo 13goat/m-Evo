@@ -2,7 +2,7 @@ import type { L } from './lang';
 import type { ItemId } from './items';
 import type { Weather } from './weather';
 
-export type Zone = 'camp' | 'farm' | 'home' | 'market';
+export type Zone = 'camp' | 'farm' | 'home' | 'market' | 'workshop';
 export type SpotId = 'meadow' | 'forest' | 'river' | 'cave' | 'hill';
 /** Anywhere Naru can walk. */
 export type Place = Zone | SpotId;
@@ -11,6 +11,7 @@ export type SpotGame = 'basket' | 'pop' | 'fish' | 'match' | 'echo';
 export const ZONES: Record<Zone, { name: L; at: number; map: [number, number] }> = {
   camp: { name: ['แคมป์', 'Camp'], at: 0, map: [18, 45] }, farm: { name: ['ฟาร์ม', 'Farm'], at: 0, map: [14, 78] },
   home: { name: ['ในบ้าน', 'Home'], at: 1, map: [19, 17] }, market: { name: ['ตลาด', 'Market'], at: 4, map: [51, 78] },
+  workshop: { name: ['Workshop', 'Workshop'], at: 1, map: [31, 27] }, // also needs woodwork, see workshop.ts
 };
 export interface Spot { name: L; about: L; at: number; map: [number, number]; game: SpotGame; loot: [ItemId, number][]; critters: CritterId[]; /** Only met here while this weather lasts. */ rare: [Weather, CritterId][]; /** Found on hard and on expert. */ finds: [ItemId, ItemId]; trap: string }
 export const SPOTS: Record<SpotId, Spot> = {
