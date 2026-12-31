@@ -97,4 +97,4 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #2b6fd6;outline-offs
 .about .go{margin-top:6px}.about>div{display:grid;justify-items:start}
 
 /* choosing a pet for a trip: the play button stays in reach below the longer card */
-.row.stick{position:sticky;bottom:-10px;z-index:2;width:100%;justify-content:center;padding:10px 0;background:linear-gradient(#fff6dc00,#fff6dc 30%)}
+.row.stick{position:sticky;bottom:-10px;z-index:2;width:100%;justify-content:center;padding:10px 0;background:linear-gradient(#f8e2bd00,#f8e2bd 30%)}
