@@ -11,11 +11,13 @@ import { CRITTER_IDS, FAIRIES, isSpot, SPOT_IDS, type CritterId, type Place, typ
 import { PIECE_IDS, SETS, setOf, SLOTS, slotOf, type PieceId, type Worn } from '../data/costume';
 import { Ground, type Pt } from '../systems/walk';
 import { clampTo, size, turn, type Placed } from '../systems/room';
+import { around, Balloons, Roam, type Yard } from '../systems/company';
 import type { Done, Game, Step, Task } from '../systems/game';
 import { JOBS, type Job } from '../data/jobs';
 import type { Hud } from '../ui/hud';
 import { drawCrop, drawIcon, DRAWN, oldFile, PAINTED } from '../draw/icons';
 import { drawCritter } from '../draw/critter';
+import { drawSulk } from '../draw/sulk';
 import { drawRoom, HH, HW, HZ, iso, unIso } from '../draw/iso';
 import { Night, shadowOf, type Light } from '../draw/light';
 import { canvas, dark, flower, oval, type Ctx } from '../draw/pen';
@@ -68,6 +70,8 @@ export class World extends Phaser.Scene {
   private gift: { img: Img; pet: PetId; glow: Aura } | null = null; private giftWait = 8; private box: Img | null = null;
   private arrow!: Img; private ring!: Phaser.GameObjects.Ellipse; private stars!: Emit; private hearts!: Emit; private glints!: Emit; private zz!: Emit; private trail!: Emit; private trailAt = new Phaser.Math.Vector2();
   private keys!: Record<string, Phaser.Input.Keyboard.Key>; private zoomed = 1; private dragging = false; private heartWait = 0; private shine = 0; private asks = new Map<PetId, Phaser.GameObjects.Container>();
+  /** Where the pets stroll and when their balloons are up. Kept while changing zones. */
+  private strolls = new Roam(); private balloons = new Balloons(); private asked = ''; private ready: Set<PetId> | null = null;
   private furn: Img[] = []; private yardGlow: Img[] = []; private yardLights: Light[] = []; private night: Night | null = null; private shades: Img[] = []; /** Shadows of the big bed and its lamp. */ private under: Img[] = []; private lawn: Phaser.GameObjects.Graphics | null = null; private room: Img | null = null; private cursor: Img | null = null; private cells: Phaser.GameObjects.Graphics | null = null; private roomKey = ''; private chores: { i: number; do: 'harvest' | 'plant' | 'water' }[] = []; private animals: { c: CritterId; img: Img; tx: number; ty: number; t: number }[] = []; private look = ''; private built = false; private leaving = false;
   /** The garden behind the room, always filling the screen. */ private view: Img | null = null;
   frames = { n: 0, t: 0, worst: 0 };
@@ -104,7 +108,7 @@ export class World extends Phaser.Scene {
     for (const [k, id, w, h] of REDONE) if (has(id)) bake(k, w, h, (g) => putMid(g, id, w / 2, h / 2, Math.max(w, h)));
     for (const id of ['feather', 'stone', 'wood', 'petal']) if (has('gr_' + id)) bake('gr_' + id, 240, 240, (g) => put(g, 'gr_' + id, 0, 0, 240, 240));
     for (const e of Object.values(EMOTE)) if (has('em_' + e)) bake('em_' + e, 128, 128, (g) => put(g, 'em_' + e, 0, 0, 128, 128));
-    bake('pointer', 168, 144, drawPointer);
+    bake('em_sulk', 128, 128, drawSulk); bake('pointer', 168, 144, drawPointer);
     if (has('ui_bubble')) bake('balloon', 180, 189, (g) => { g.scale(3, 3); putBalloon(g, 2, 0, 56, 54); });
     bake('dust', 96, 64, (g) => { if (putMid(g, 'fx_dust', 48, 32, 92)) return; for (const [x, y, w, c] of [[30, 42, 24, '#b9a890'], [66, 42, 24, '#b9a890'], [48, 34, 28, '#cbbca4'], [38, 30, 15, '#e2d6c2'], [60, 36, 12, '#e2d6c2']] as const) { const q = g.createRadialGradient(x, y, 2, x, y, w); q.addColorStop(0, c); q.addColorStop(0.65, c + 'cc'); q.addColorStop(1, c + '00'); g.fillStyle = q; g.beginPath(); g.ellipse(x, y, w, w * 0.72, 0, 0, 7); g.fill(); } });
     if (has('bed_back')) for (const d of DYE) for (const f of ['back', 'front', 'fire_front'] as const) bake(`bed_${d}_${f}`, 800, 548, (g) => g.drawImage(bedArt(d, f)!, 0, 0));
@@ -146,7 +150,7 @@ export class World extends Phaser.Scene {
     if (home) this.buildRoom();
     if (isSpot(this.zone)) this.fairy = new Fairy(this, this.zone, ...m!.fairy!, this.icon(FAIRIES[this.zone].icon, 0, 0, 38));
     if (m && this.g.free) { this.add.image(m.sign[0], m.sign[1], 'sign').setOrigin(0.5, 0.95).setScale(0.32).setDepth(m.sign[1]); this.thing({ x: m.sign[0], y: m.sign[1], w: 90, h: 120, go: () => this.hud.openMap() }); }
-    if (this.g.free) this.invite(m ? Phaser.Math.Between(...m.folk) : Math.random() < 0.35 ? 1 : 0);
+    if (this.g.free && m) this.invite(Phaser.Math.Between(...m.folk)); // nobody else comes into the player's home
 
     const cam = this.cameras.main; cam.setBackgroundColor(home ? '#5d4660' : this.zone === 'cave' ? '#4b3a66' : this.zone === 'hill' ? '#1f2a52' : '#7fae4a'); this.view = home && this.textures.exists('home') ? this.add.image(0, 0, 'home').setDepth(-9000) : null;
     if (m) cam.startFollow(this.naru.sprite, false, 0.09, 0.09, 0, this.eye);
@@ -158,13 +162,29 @@ export class World extends Phaser.Scene {
     this.built = true; this.enter(s.step, true); this.hud.ready(); const e = this.errand; this.errand = null; if (e) this.time.delayedCall(350, () => this.run(e)); this.hud.arrived();
   }
 
-  /** Everyone who has arrived is at camp and at home. Elsewhere: whoever lives there, and the pet that follows Naru. */
-  private belongs(p: PetId) { return this.g.petHere(p) && (this.zone === 'camp' || this.zone === 'home' || p === this.g.s.pal || PETS[p].home === this.zone); }
+  /** Everyone who has arrived is at home. At camp and on the farm: whoever strolls there just now. Elsewhere: whoever lives there, and the pet that follows Naru. */
+  private belongs(p: PetId) { return this.g.petHere(p) && (this.yard ? this.strolls.where(p) === this.zone : this.zone === 'home' || p === this.g.s.pal || PETS[p].home === this.zone); }
+  /** Is this one of the two places where pets go their own way? */
+  private get yard(): Yard | null { return this.zone === 'camp' || this.zone === 'farm' ? this.zone : null; }
+  /** Where to look for a pet that is not here. */
+  yardOf(p: PetId) { return this.strolls.where(p); }
+  /** Once a second: pets set off between camp and farm. One that is being looked for, carried or told to wait stays where it is. */
+  private stroll() {
+    const g = this.g, w = this.hud.way(); if (!g.free || !g.s.orders || this.locked || this.editing || this.leaving || this.hud.modal) return;
+    const kept = (p: PetId) => { const m = this.yard && this.pets.get(p); return this.hud.track === p || this.errand?.pet === p || (w?.do === 'gift' && w.pet === p) || (!!m && (m.held || m.stay || m.rest > 0)); };
+    for (const p of this.strolls.tick(1, PET_IDS.filter((q) => g.petHere(q)), kept)) {
+      if (!this.yard) continue; const [x, y] = this.ground.near(...this.map!.sign), m = this.pets.get(p);
+      if (this.strolls.where(p) !== this.zone) { if (m) this.lead(m, x, y, () => { this.pets.delete(p); this.drawAsks(); this.stars.explode(6, m.x, m.y - 20); this.time.delayedCall(0, () => m.destroy()); }); } // not before its own update has ended
+      else if (!m) { const n = new PetActor(this, p, x, y, g.s.pets[p].evo); this.pets.set(p, n); this.stars.explode(6, x, y - 20); this.lead(n, ...this.offPlots(...this.wander())); }
+    }
+  }
   /** A pet that has just arrived, or was just asked along, joins at once instead of at the next visit. */
   private arrivals() { for (const p of PET_IDS) if (!this.pets.has(p) && this.belongs(p)) { const [x, y] = this.ground.near(...this.offPlots(this.naru.x + 95, this.naru.y + 14)); this.pets.set(p, new PetActor(this, p, x, y, this.g.s.pets[p].evo)); this.stars.explode(18, x, y - 40); } }
+  /** The part of the farm the open plots cover: left, top, right, bottom. */
+  private get beds() { return [335, 200, 945, 268 + (this.g.plotCount / 4 - 1) * 98 + 85] as const; }
   /** On the farm pets wait beside the plots, never on them. */
   private offPlots(x: number, y: number): Pt {
-    if (this.zone !== 'farm') return [x, y]; const l = 335, r = 945, t = 200, b = 268 + (this.g.plotCount / 4 - 1) * 98 + 85; if (x < l || x > r || y < t || y > b) return [x, y];
+    if (this.zone !== 'farm') return [x, y]; const [l, t, r, b] = this.beds; if (x < l || x > r || y < t || y > b) return [x, y];
     return ([[l, y], [r, y], [x, t], [x, b]] as Pt[]).sort((p, q) => Math.hypot(p[0] - x, p[1] - y) - Math.hypot(q[0] - x, q[1] - y))[0];
   }
 
@@ -375,11 +395,19 @@ export class World extends Phaser.Scene {
     if (has('ui_bubble')) { const k = `balloon${w}${ok}`; if (!this.textures.exists(k)) { const c = canvas((w + 4) * 3, 156), g = c.getContext('2d')!; g.scale(3, 3); putBalloon(g, 2, 0, w, 42, ok); this.textures.addCanvas(k, c); } return this.add.image(0, 5, k).setOrigin(0.5, 1).setScale(1 / 3); }
     const b = this.add.graphics(); return b.fillStyle(ok ? 0xe4ffc8 : 0xfffdf6, 1).lineStyle(3, ok ? 0x4c8a2c : 0x5a3318, 1).fillRoundedRect(-w / 2, -44, w, 40, 14).strokeRoundedRect(-w / 2, -44, w, 40, 14).fillTriangle(-6, -5, 6, -5, 0, 4);
   }
-  /** What each pet is wishing for, floating over its head. */
+  /** What a pet is wishing for, floating over its head while its balloon is up. */
   private drawAsks() {
     for (const c of this.asks.values()) c.destroy(); this.asks.clear(); if (!this.g.free || this.editing) return;
-    for (const [p] of this.pets) { const o = this.g.s.ask[p]; if (!o) continue; const ids = Object.keys(o.needs) as ItemId[], ok = this.g.has(o.needs), w = ids.length * 34 + 14, b = this.balloon(w, ok); const c = this.add.container(0, 0, [b, ...ids.map((k, i) => this.icon(k, (i - (ids.length - 1) / 2) * 34, -24, 30))]).setDepth(9200); this.asks.set(p, c); }
+    const s = this.g.s, was = this.ready, full = PET_IDS.filter((p) => s.ask[p] && this.g.has(s.ask[p]!.needs)); this.ready = new Set(full); if (was) for (const p of full) if (!was.has(p)) this.balloons.now(p); // everything it wants is in the bag
+    this.asked = this.askKey();
+    for (const [p] of this.pets) {
+      if (!this.shows(p)) continue; if (this.g.sulky(p)) { this.asks.set(p, this.add.container(0, 0, [this.balloon(52, false), this.add.image(0, -24, 'em_sulk').setScale(36 / 128)]).setDepth(9200)); continue; }
+      const o = s.ask[p]; if (!o) continue; const ids = Object.keys(o.needs) as ItemId[], ok = this.g.has(o.needs), w = ids.length * 34 + 14, b = this.balloon(w, ok); const c = this.add.container(0, 0, [b, ...ids.map((k, i) => this.icon(k, (i - (ids.length - 1) / 2) * 34, -24, 30))]).setDepth(9200); this.asks.set(p, c);
+    }
   }
+  /** Now and then a pet shows its wish, or a sulky face when nobody has cared for it in a long time. The very first wish stays up until it is met. */
+  private shows(p: PetId) { return !this.g.s.orders || this.balloons.up(p); }
+  private askKey() { return [...this.pets.keys()].map((p) => `${p}${this.shows(p)}${this.g.sulky(p)}`).join(); }
 
   // ---- the first minute, told in small scenes
   enter(step: Step, resumed = false) {
@@ -414,7 +442,7 @@ export class World extends Phaser.Scene {
     const side = m.x > this.naru.x ? 1 : -1, beside = (k: number) => this.ground.near(...this.offPlots(this.naru.x + k * (50 + m.half), this.naru.y + 12)); let [x, y] = beside(side); if (Math.hypot(x - this.naru.x, y - this.naru.y) < 45) [x, y] = beside(-side);
     if (this.g.free && Math.hypot(m.x - x, m.y - y) < 24) return; this.zz.emitting = false; m.mood = 'happy'; this.lead(m, x, y, then); }
   /** Sends a pet the way feet would go, so it uses the bridge too. */
-  private lead(m: PetActor, x: number, y: number, then?: () => void) { const via = this.ground.route(m.x, m.y, x, y), next = () => { const p = via.shift()!; m.goTo(p[0], p[1], via.length ? next : then); }; next(); }
+  private lead(m: PetActor, x: number, y: number, then?: () => void) { const via = this.zone === 'farm' ? around(this.beds, [m.x, m.y], [x, y]) : this.ground.route(m.x, m.y, x, y), next = () => { const p = via.shift()!; m.goTo(p[0], p[1], via.length ? next : then); }; next(); }
   evolveScene(p: PetId) {
     const m = this.pets.get(p); if (!m) { this.g.evolve(p); this.hud.evolved(p); return; }
     this.locked = true; this.hud.hush(); this.naru.stop(); this.naru.lookAt(m.x); this.close(m.x, m.y - 40, 1.65); sfx.charge(); m.goTo(m.x, m.y);
@@ -466,7 +494,8 @@ export class World extends Phaser.Scene {
     if (this.zone !== 'home') return; const list = this.g.s.dust.list, n = this.g.roomSize; for (const [id, d] of this.dust) if (!list.some((q) => q.id === id)) { d.img.destroy(); this.dust.delete(id); }
     for (const q of list) { const [x, y] = this.ground.near(...iso(q.x * n, q.y * n)); let d = this.dust.get(q.id); if (!d) { this.dust.set(q.id, (d = { x, y, img: this.add.image(x, y, 'dust').setOrigin(0.5, 0.8).setScale(0.5) })); } d.x = x; d.y = y; d.img.setPosition(x, y).setDepth(y - 1).setAlpha(this.editing ? 0.25 : 1); }
   }
-  private goDust(id: number) { const [x, y] = this.dustAt(id); sfx.tap(); this.naru.walkTo(...this.ground.near(x + (this.naru.x < x ? -26 : 26), y + 6), 14, () => { this.naru.lookAt(x); const r = this.g.sweep(id); if (!r) return; this.naru.pop(); sfx.coin(); this.show(r, x, y); if (r.item) this.hud.toast([`เจอ${tr(ITEMS[r.item].name)}ใต้ฝุ่น!`, `${tr(ITEMS[r.item].name)} under the dust!`]); }); }
+  private goDust(id: number) { const [x, y] = this.dustAt(id); sfx.tap(); this.naru.walkTo(...this.ground.near(x + (this.naru.x < x ? -26 : 26), y + 6), 14, () => { this.naru.lookAt(x); this.takeDust(id); }); }
+  private takeDust(id: number) { const [x, y] = this.dustAt(id), r = this.g.sweep(id); if (!r) return; this.naru.pop(); sfx.coin(); this.show(r, x, y); if (r.item) this.hud.toast([`เจอ${tr(ITEMS[r.item].name)}ใต้ฝุ่น!`, `${tr(ITEMS[r.item].name)} under the dust!`]); }
   /** The fairy shares itself: light gathers, then a second, paler spirit flies out of it and round Naru. */
   splitScene(k: SpotId, then: () => void) {
     const f = this.fairy; if (!f || this.zone !== k) { then(); return; } this.locked = true; this.naru.stop(); this.naru.lookAt(f.x); f.greet(this.naru.x); sfx.charge(); const x = f.x, y = f.y;
@@ -494,26 +523,37 @@ export class World extends Phaser.Scene {
   }
   private goNode(n: Node) {
     sfx.tap(); this.hud.hush(); if (this.g.s.step === 'meet') this.g.meet();
-    this.naru.walkTo(n.x + (this.naru.x < n.x ? -34 : 34), n.y + 8, 14, () => { this.naru.lookAt(n.x); this.naru.pop(); if (!(this.zone === 'camp' ? this.g.gather(this.nodes.indexOf(n), n.item, n.n) : !n.gone && this.g.forage(n.item, n.n))) return; n.grow = this.zone === 'camp' ? 9 : this.fairy ? 45 : 18; n.gone = true; this.refresh(); sfx.pick(); this.stars.explode(9, n.x, n.y - 40); this.tweens.add({ targets: n.img, angle: { from: -9, to: 0 }, duration: 320, ease: 'Bounce.easeOut' }); const p = this.screen(n.x, n.y - 50); this.hud.fly(n.item, n.n, p.x, p.y); });
+    this.naru.walkTo(n.x + (this.naru.x < n.x ? -34 : 34), n.y + 8, 14, () => { this.naru.lookAt(n.x); this.takeNode(n); });
   }
-  private goGift() { const f = this.gift; if (!f) return; const g = f.img; sfx.tap(); this.naru.walkTo(...this.ground.near(g.x + (this.naru.x < g.x ? -30 : 30), g.y + 18), 14, () => { if (this.gift !== f) return; const item = this.g.takeGift(f.pet); if (!item) return; this.gift = null; this.giftWait = 16; g.destroy(); f.glow.destroy(); sfx.pick(); this.naru.pop(); const p = this.screen(g.x, g.y); this.hud.fly(item, 1, p.x, p.y); }); }
-  /** Walks to a pet, then hands over its order or lets it evolve. A pet that is somewhere else is met at camp. */
+  private takeNode(n: Node) {
+    if (!(this.zone === 'camp' ? this.g.gather(this.nodes.indexOf(n), n.item, n.n) : !n.gone && this.g.forage(n.item, n.n))) return; this.naru.pop(); n.grow = this.zone === 'camp' ? 9 : this.fairy ? 45 : 18; n.gone = true; this.refresh(); sfx.pick(); this.stars.explode(9, n.x, n.y - 40); this.tweens.add({ targets: n.img, angle: { from: -9, to: 0 }, duration: 320, ease: 'Bounce.easeOut' }); const p = this.screen(n.x, n.y - 50); this.hud.fly(n.item, n.n, p.x, p.y);
+  }
+  /** Whatever lies on the ground is picked up by walking into it. Only while walking: standing on a spot where something grows back must not harvest it over and over. */
+  private touch() {
+    const { x, y } = this.naru, hit = (tx: number, ty: number, w: number, h: number) => Math.abs(tx - x) < w && Math.abs(ty - y) < h;
+    if (this.g.free || this.g.s.step === 'gather') for (const [i, n] of this.nodes.entries()) if (this.live(n, i) && hit(n.x, n.y, n.item === 'cotton' ? 44 : 32, 24)) this.takeNode(n);
+    const f = this.gift; if (f && hit(f.glow.x, f.glow.y + 4, 32, 24)) this.takeGift(f);
+    if (this.g.free) for (const [id, d] of [...this.dust]) if (hit(d.x, d.y, 26, 18)) this.takeDust(id);
+  }
+  private goGift() { const f = this.gift; if (!f) return; const g = f.img; sfx.tap(); this.naru.walkTo(...this.ground.near(g.x + (this.naru.x < g.x ? -30 : 30), g.y + 18), 14, () => { this.takeGift(f); }); }
+  private takeGift(f: NonNullable<World['gift']>) { if (this.gift !== f) return; const g = f.img, p = this.screen(g.x, g.y); this.gift = null; const item = this.g.takeGift(f.pet); if (!item) { this.gift = f; return; } this.giftWait = 16; this.tweens.killTweensOf(g); g.destroy(); f.glow.destroy(); sfx.pick(); this.naru.pop(); this.hud.fly(item, 1, p.x, p.y); }
+  /** Walks to a pet, then hands over its order or lets it evolve. A pet that is somewhere else is met where it strolls. */
   run(e: { do: 'give' | 'evolve'; pet: PetId }) {
-    const m = this.pets.get(e.pet); if (!m) { this.errand = e; this.travel('camp'); return; } if (this.locked) return;
+    const m = this.pets.get(e.pet); if (!m) { this.errand = e; this.travel(this.yardOf(e.pet)); return; } if (this.locked) return;
     m.stop(); m.rest = 12; this.chores = []; this.hud.hush(); const side = this.naru.x < m.x ? -1 : 1;
     this.naru.walkTo(...this.ground.near(m.x + side * (30 + m.half * 0.8), m.y + 10), 16, () => { m.rest = 1.5; this.naru.lookAt(m.x); if (e.do === 'evolve') { this.evolveScene(e.pet); return; } if (this.hud.hand(e.pet)) { this.naru.pop(); this.love(m, 9); m.mood = 'happy'; this.stars.explode(16, m.x, m.y - m.h * 0.6); this.tweens.add({ targets: m, puff: 1.16, yoyo: true, duration: 150, repeat: 2 }); } });
   }
   /** The balloon over a pet: hand over what it wants, or see how to get it. */
-  private goAsk(p: PetId) { sfx.tap(); if (this.g.has(this.g.s.ask[p]!.needs)) this.run({ do: 'give', pet: p }); else this.hud.openPet(p); }
+  private goAsk(p: PetId) { if (this.g.sulky(p)) return this.goPet(this.pets.get(p)!); sfx.tap(); if (this.g.has(this.g.s.ask[p]!.needs)) this.run({ do: 'give', pet: p }); else this.hud.openPet(p); }
   follows(p: PetId) { return this.g.s.pal === p && !this.pets.get(p)?.stay; }
-  setFollow(p: PetId, on: boolean) { const m = this.pets.get(p); if (on) { if (m) m.stay = false; this.g.choosePal(p); } else if (m) { m.stop(); m.stay = true; this.hud.draw(); } }
+  setFollow(p: PetId, on: boolean) { const m = this.pets.get(p); if (on) { if (m) m.stay = false; if (this.g.choosePal(p) && this.yard) this.hud.toast([`${tr(PETS[p].name)} จะไปด้วยตอนออกไปตลาดหรือสำรวจ`, `${tr(PETS[p].name)} will come along to the market and on trips`]); } else if (m) { m.stop(); m.stay = true; this.hud.draw(); } }
   private goPet(m: PetActor) {
     const side = this.naru.x < m.x ? -1 : 1, step = this.g.s.step; sfx.tap(); if (this.g.free) { m.stop(); m.rest = 8; }
     this.naru.walkTo(...this.ground.near(m.x + side * (30 + m.half * 0.8), m.y + 10), 16, () => {
       this.naru.lookAt(m.x); m.face(this.naru.x);
       if (step === 'meet') { this.hud.say(['ถ้ามีเบาะนุ่ม ๆ ก็คงดี', 'A soft bed would be nice'], 'slime'); sfx.squish(); this.tweens.add({ targets: m, puff: 1.12, yoyo: true, duration: 140 }); this.g.meet(); return; }
       if (this.gift && step === 'gift') return this.goGift(); if (this.heartWait > 0) return;
-      this.heartWait = 0.7; this.love(m, 5); m.mood = 'happy'; this.tweens.add({ targets: m, puff: 1.1, yoyo: true, duration: 150, repeat: 1 }); this.g.pet();
+      this.heartWait = 0.7; const sulky = this.g.free && this.g.care(m.id); this.love(m, sulky ? 12 : 5); m.mood = 'happy'; if (sulky) { this.drawAsks(); this.hud.toast([`${tr(PETS[m.id].name)} หายงอนแล้ว!`, `${tr(PETS[m.id].name)} is happy again!`]); } this.tweens.add({ targets: m, puff: 1.1, yoyo: true, duration: 150, repeat: 1 }); this.g.pet();
       if (this.g.free) this.time.delayedCall(420, () => { m.rest = 2; this.hud.openPet(m.id); });
     });
   }
@@ -572,7 +612,7 @@ export class World extends Phaser.Scene {
   /** Letting go: a carried pet is set down, a dragged piece of furniture is placed, a plain tap on a pet visits it. */
   private release() {
     const g = this.grab, was = this.dragging; this.grab = null; this.dragging = false;
-    if (g) { const m = g.m; if (!m.held) { if (!this.locked && !this.hud.modal) this.goPet(m); return; } m.held = false; m.stay = true; [m.x, m.y] = this.ground.near(m.x, m.y); sfx.squish(); this.stars.explode(8, m.x, m.y - 8); this.tweens.add({ targets: m, puff: 0.86, yoyo: true, duration: 110 }); this.hud.toast([`${tr(PETS[m.id].name)} จะรออยู่ตรงนี้`, `${tr(PETS[m.id].name)} will wait here`]); return; }
+    if (g) { const m = g.m; if (!m.held) { if (!this.locked && !this.hud.modal) this.goPet(m); return; } m.held = false; m.stay = true; if (this.g.care(m.id)) this.drawAsks(); [m.x, m.y] = this.ground.near(m.x, m.y); sfx.squish(); this.stars.explode(8, m.x, m.y - 8); this.tweens.add({ targets: m, puff: 0.86, yoyo: true, duration: 110 }); this.hud.toast([`${tr(PETS[m.id].name)} จะรออยู่ตรงนี้`, `${tr(PETS[m.id].name)} will wait here`]); return; }
     if (this.editing && this.edit && was && !(this.press.fresh && !this.press.moved)) this.editPlace();
   }
   private walk(x: number, y: number, mark: boolean) { const [wx, wy] = this.ground.near(x, y); this.naru.walkTo(wx, wy); if (mark) { sfx.tap(); this.ring.setPosition(wx, wy).setScale(1).setAlpha(1); this.tweens.killTweensOf(this.ring); this.tweens.add({ targets: this.ring, scale: 1.7, alpha: 0, duration: 420 }); } }
@@ -582,8 +622,8 @@ export class World extends Phaser.Scene {
   guide(): { x: number; y: number; go: () => void } | null {
     const w = this.hud.way(), s = this.g.s; if (!w || this.locked || this.editing) return null; const sign = (z: Place) => { const q = this.map?.sign; return q ? { x: q[0], y: q[1] - 122, go: () => (isSpot(z) ? this.hud.goSpot(z) : this.travel(z)) } : null; };
     if (w.do === 'craft') return null; if (w.do === 'trip') return w.spot !== this.zone ? sign(w.spot) : this.fairy ? { x: this.fairy.x, y: this.fairy.top - 78, go: () => this.goFairy() } : null;
-    if (w.do === 'deliver') { const p = this.hud.track!, m = this.pets.get(p), go = () => this.run({ do: 'give', pet: p }); return m ? { x: m.x, y: m.y - m.h - 74, go } : sign('camp'); }
-    if (w.do === 'gift') { const f = this.gift, m = this.pets.get(w.pet); return f && f.pet === w.pet ? { x: f.img.x, y: f.img.y - 44, go: () => this.goGift() } : m ? null : sign('camp'); }
+    if (w.do === 'deliver') { const p = this.hud.track!, m = this.pets.get(p), go = () => this.run({ do: 'give', pet: p }); return m ? { x: m.x, y: m.y - m.h - 74, go } : sign(this.yardOf(p)); }
+    if (w.do === 'gift') { const f = this.gift, m = this.pets.get(w.pet); return f && f.pet === w.pet ? { x: f.img.x, y: f.img.y - 44, go: () => this.goGift() } : m ? null : sign(this.yardOf(w.pet)); }
     const z = w.do === 'pick' ? w.zone : 'farm'; if (z !== this.zone) return sign(z);
     if (w.do === 'pick') { const n = this.nodes.filter((q, k) => q.item === w.item && (z === 'camp' ? !s.picked[k] : !q.gone)).sort((a, b) => Math.hypot(a.x - this.naru.x, a.y - this.naru.y) - Math.hypot(b.x - this.naru.x, b.y - this.naru.y))[0]; return n ? { x: n.x, y: n.y - (n.item === 'cotton' ? 118 : 66), go: () => this.goNode(n) } : null; }
     const open = s.plots.slice(0, this.g.plotCount), of = (f: (p: (typeof open)[number], i: number) => boolean) => open.findIndex(f); let i = w.do === 'harvest' ? of((p, k) => p?.crop === w.crop && this.g.ripe(k)) : w.do === 'wait' ? of((p) => p?.crop === w.crop && !p.wet) : of((p) => !p); if (w.do === 'plant' && i < 0) i = of((_, k) => this.g.ripe(k)); if (i < 0) return null;
@@ -609,12 +649,16 @@ export class World extends Phaser.Scene {
     if (this.view) { const c = this.cameras.main; this.view.setPosition(c.scrollX + c.width / 2, c.scrollY + c.height / 2).setScale(Math.max(c.width / 1200, c.height / 800) / c.zoom); }
     this.frames.n++; this.frames.t += ms; if (this.frames.n > 60) this.frames.worst = Math.max(this.frames.worst, ms);
     const kx = play ? +(k.D.isDown || k.RIGHT.isDown) - +(k.A.isDown || k.LEFT.isDown) : 0, ky = play ? +(k.S.isDown || k.DOWN.isDown) - +(k.W.isDown || k.UP.isDown) : 0; if (kx || ky) this.chores = [];
-    if (!this.hud.modal) this.naru.update(dt, kx, ky); this.trailAt.set(this.naru.x + Phaser.Math.Between(-28, 28), this.naru.y - Phaser.Math.Between(0, 90)); this.trail.setDepth(this.naru.y - 0.5);
+    const [ox, oy] = [this.naru.x, this.naru.y]; if (!this.hud.modal) this.naru.update(dt, kx, ky); if (play && !this.hud.modal && Math.hypot(this.naru.x - ox, this.naru.y - oy) > 0.3) this.touch(); this.trailAt.set(this.naru.x + Phaser.Math.Between(-28, 28), this.naru.y - Phaser.Math.Between(0, 90)); this.trail.setDepth(this.naru.y - 0.5);
     this.edges(); const px = this.dpr() / this.cameras.main.zoom; // one screen pixel in world units: the arrow keeps its size at every zoom
     // near a fairy the camera shows both, also on a phone
-    if (this.fairy) { const f = this.fairy, far = Math.hypot(f.x - this.naru.x, f.y - this.naru.y), o = this.cameras.main.followOffset; f.update(dt, far); o.x += ((far < 340 ? (this.naru.x - f.x) / 2 : 0) - o.x) * Math.min(1, dt * 2.5); } this.heartWait -= dt; const now = Date.now(), tick = (this.second -= dt) <= 0; if (tick) { this.second = 1; this.hud.tick(); this.helpers(); if (g.free && this.map && g.weather !== this.weather) this.setWeather(g.weather); }
+    if (this.fairy) { const f = this.fairy, far = Math.hypot(f.x - this.naru.x, f.y - this.naru.y), o = this.cameras.main.followOffset; f.update(dt, far); o.x += ((far < 340 ? (this.naru.x - f.x) / 2 : 0) - o.x) * Math.min(1, dt * 2.5); } this.heartWait -= dt; const now = Date.now(), tick = (this.second -= dt) <= 0; if (tick) { this.second = 1; this.hud.tick(); this.helpers(); this.stroll(); if (g.free && this.map && g.weather !== this.weather) this.setWeather(g.weather); }
     this.input.manager.canvas.style.cursor = this.grab?.m.held || (this.edit && this.dragging) ? 'grabbing' : this.editing ? 'grab' : '';
-    for (const [p, m] of this.pets) { m.update(dt); if (!g.free || !play || m.busy || m.held || m.stay || m.rest > 0) continue; if (p === s.pal && Math.hypot(m.x - this.naru.x, m.y - this.naru.y) > 190) this.come(m); else if (p !== s.pal && Math.random() < dt * 0.12) { const [x, y] = this.ground.near(m.x + Phaser.Math.Between(-120, 120), m.y + Phaser.Math.Between(-60, 60)), [ox, oy] = this.offPlots(x, y); this.lead(m, ox, oy); } }
+    for (const [p, m] of this.pets) {
+      m.update(dt); if (!this.pets.has(p)) continue; if (this.yard && this.strolls.where(p) !== this.zone && !m.busy) this.strolls.settle(p, this.yard); // called back on its way out
+      if (!g.free || !play || m.busy || m.held || m.stay || m.rest > 0) continue; const own = !!this.yard || p !== s.pal, [rx, ry] = this.yard ? [280, 130] : [120, 60]; if (!own && Math.hypot(m.x - this.naru.x, m.y - this.naru.y) > 190) this.come(m); else if (own && Math.random() < dt * 0.14) this.lead(m, ...this.offPlots(...this.ground.near(m.x + Phaser.Math.Between(-rx, rx), m.y + Phaser.Math.Between(-ry, ry))));
+    }
+    if (g.free && !this.hud.modal && !this.editing) { for (const p of this.pets.keys()) this.balloons.tick(dt, p, g.sulky(p)); if (this.askKey() !== this.asked) this.drawAsks(); }
     if (!this.hud.modal) for (const d of this.doubles.values()) d.update(dt);
     for (const [p, c] of this.asks) { const m = this.pets.get(p)!; c.setScale(Math.max(1, Math.min(1.4, 0.9 * px))).setPosition(m.x, m.y - m.h - (m.held ? 46 : 12) + Math.sin(time / 380) * 3); }
     for (const f of this.folk) { f.p.update(dt); f.wait -= dt; f.talk -= dt; if (f.wait <= 0 && !f.p.moving && !this.editing) { f.wait = 2 + Math.random() * 5; f.p.walkTo(...this.wander(), 8); } if (f.talk <= 0) { f.talk = 6 + Math.random() * 9; f.p.emote(pick(REPLIES)); } }

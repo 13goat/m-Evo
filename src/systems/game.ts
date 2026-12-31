@@ -11,6 +11,7 @@ import { weatherAt, type Weather } from '../data/weather';
 import { nextLevel, type Stars, type Tier } from './mini';
 import { SCENT } from '../data/skills';
 import { pick, rng } from './rng';
+import { CARE } from './company';
 import { cozy, fits, freeSpot, yardFits, yardSpot, type Placed } from './room';
 
 /** The first minute, in order. `free` is the open game after it. */
@@ -33,7 +34,7 @@ export interface Dust { id: number; x: number; y: number }
 export interface State {
   v: 1; step: Step; picked: boolean[]; bed: { dye: BedDye; fire: boolean; at: [number, number] | null } | null; lamp: boolean; night: boolean;
   inv: Record<ItemId, number>; /** How many of what was cooked or woven are two-star and three-star work. */ fine: Partial<Record<ItemId, [two: number, three: number]>>; coins: number; orders: number;
-  pets: Record<PetId, { bond: number; evo: boolean }>; pal: PetId; ask: Partial<Record<PetId, Order>>;
+  pets: Record<PetId, { bond: number; evo: boolean }>; pal: PetId; ask: Partial<Record<PetId, Order>>; /** When each pet last got some attention, in seconds of play. */ cared: Partial<Record<PetId, number>>;
   plots: (Plot | null)[]; packets: CropId[];
   made: string[]; stars: Record<string, Stars>; /** How hard each crafting game is just now. It goes up and down. */ skill: Record<string, number>; /** Points in each skill. They only grow. */ xp: Record<CraftId, number>;
   pieces: PieceId[]; worn: Worn; dyes: Partial<Record<PieceId, Dye>>;
@@ -60,7 +61,7 @@ export function oldXp(made: string[], stars: Record<string, Stars>): Record<Craf
 export const fresh = (seed = Math.floor(Math.random() * 1e9)): State => ({
   v: 1, step: 'meet', picked: Array(CAMP_NODES).fill(false), bed: null, lamp: false, night: false,
   inv: Object.fromEntries(ITEM_IDS.map((i) => [i, 0])) as State['inv'], fine: {}, coins: 0, orders: 0,
-  pets: Object.fromEntries(PET_IDS.map((p) => [p, { bond: 0, evo: false }])) as State['pets'], pal: 'slime', ask: {},
+  pets: Object.fromEntries(PET_IDS.map((p) => [p, { bond: 0, evo: false }])) as State['pets'], pal: 'slime', ask: {}, cared: {},
   plots: Array(12).fill(null), packets: ['carrot', 'cotton'], made: [], stars: {}, skill: { sew: 0, fire: 0, wood: 0 }, xp: { wood: 0, carve: 0, paint: 0, clay: 0, sew: 0, cook: 0 },
   pieces: SLOTS.map((k) => `fox_${k}` as PieceId), worn: Object.fromEntries(SLOTS.map((k) => [k, `fox_${k}`])) as Worn, dyes: {},
   furn: {}, room: { items: [], wall: 0, floor: 0 }, yard: [], cozyPaid: 0, critters: {}, missed: 0, tier: {}, finds: {}, doubles: {}, dust: { at: 0, list: [] }, visit: { who: null, at: 0, last: null },
@@ -89,9 +90,13 @@ export class Game {
   bondFor(p: PetId) { const o = this.s.ask[p]; return o ? (this.set === 'slime' ? 2 : 1) + this.bonus(o.needs) : 0; }
   /** Adds bond. Past evolving, every FRIEND_EVERY points bring a present from the pet. */
   private befond(p: PetId, n: number): Bag | null { const q = this.s.pets[p], was = Math.floor(q.bond / FRIEND_EVERY); q.bond += n; if (!q.evo || Math.floor(q.bond / FRIEND_EVERY) === was) return null; const bag: Bag = { [PETS[p].gift]: 3 }; this.add(bag); this.s.coins += FRIEND_COINS; return bag; }
+  /** Petting, carrying, presents, orders and trips together all count. Returns whether the pet had been sulking. */
+  care(p: PetId) { const was = this.sulky(p); this.s.cared[p] = this.s.clock; return was; }
+  /** Has nobody cared for this pet in a long time? It only shows: bond never goes down. */
+  sulky(p: PetId) { return this.free && this.petHere(p) && this.s.clock - (this.s.cared[p] ??= this.s.clock) > CARE; }
   /** How much bond a rare find is worth to a pet. */
   treatBond(i: ItemId) { return ITEMS[i].sell >= 100 ? 8 : 4; }
-  treat(p: PetId, i: ItemId): { bond: number; present: Bag | null } | null { if (!this.free || !this.petHere(p) || !RARE_IDS.includes(i) || !this.take({ [i]: 1 })) return null; const bond = this.treatBond(i), present = this.befond(p, bond); this.changed(null); return { bond, present }; }
+  treat(p: PetId, i: ItemId): { bond: number; present: Bag | null } | null { if (!this.free || !this.petHere(p) || !RARE_IDS.includes(i) || !this.take({ [i]: 1 })) return null; const bond = this.treatBond(i), present = this.befond(p, bond); this.care(p); this.changed(null); return { bond, present }; }
   /** How brightly something made by hand shines: its best stars so far. Bought things are plain until they are made. */
   shine(id: string): Stars { return this.s.stars[id] ?? 1; }
   /** How cozy the home and its yard are now, with the stars of each piece counted. */
@@ -263,7 +268,7 @@ export class Game {
   deliver(p: PetId): { coins: number; shards: number; bond: number; present: Bag | null } | null {
     const o = this.s.ask[p], s = this.s, bond = this.bondFor(p); if (!this.free || !o || !this.petHere(p) || !this.take(o.needs, true)) return null;
     const was = s.orders, coins = Math.round(o.coins * (this.set === 'post' ? 1.25 : 1));
-    s.coins += coins; s.inv.shard += o.shards; const present = this.befond(p, bond); s.orders++; delete s.ask[p];
+    s.coins += coins; s.inv.shard += o.shards; const present = this.befond(p, bond); this.care(p); s.orders++; delete s.ask[p];
     for (const z of Object.keys(ZONES) as Zone[]) if (ZONES[z].at === s.orders) this.news.push({ zone: z });
     for (const k of SPOT_IDS) if (SPOTS[k].at === s.orders) this.news.push({ spot: k });
     for (const q of PET_IDS) if (PETS[q].at === s.orders) this.news.push({ pet: q });
@@ -350,7 +355,7 @@ export class Game {
   /** The pet that helps most with the hearts a fairy still waits for, among those that have arrived. */
   advise(k: SpotId): PetId | null { if (this.impressed(k)) return null; if (this.petHere('purr') && this.unmet(k).now.length) return 'purr'; const lv = this.tierOf(k); return lv === 2 ? null : lv === 1 && this.petHere('mandro') ? 'mandro' : 'slime'; }
   explore(k: SpotId, stars: Stars, weather = this.weather, tier: Tier = 0): { loot: Bag; critter: CritterId | null; find: ItemId | null; opened: Tier | null; /** Purrpost led the way to it. */ sniffed: boolean } | null {
-    if (!this.spotOpen(k) || tier > this.tierOf(k)) return null;
+    if (!this.spotOpen(k) || tier > this.tierOf(k)) return null; this.care(this.s.pal);
     const r = this.roll(), loot: Bag = {}, lotus = this.set === 'lotus';
     for (const [i, n] of SPOTS[k].loot) { const m = i === 'shard' ? (stars >= 2 ? n : 0) : i === 'pearl' ? (stars >= 2 || r() < 0.4 ? n : 0) : n + stars - 1 + (lotus ? 1 : 0); if (m) loot[i] = m; }
     if (stars === 3) loot.shard = (loot.shard ?? 0) + 1;
