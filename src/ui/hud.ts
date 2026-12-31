@@ -21,6 +21,7 @@ import { mock, type Platform } from '../systems/platform';
 import { cloud, fromCode, pref, store, toCode } from '../systems/save';
 import { TIERS, type Stars, type Tier } from '../systems/mini';
 import { drawIcon, oldFile } from '../draw/icons';
+import { handCursor } from '../draw/hand';
 import { setMuted, sfx } from '../audio';
 import { EMOJI, ZOOM, type World } from '../world/World';
 import { EMOTE } from '../world/actors';
@@ -90,7 +91,7 @@ export class Hud {
   private img(k: string): CanvasImageSource { const id = oldFile(k) ?? k, t = this.world.textures; return (t.exists(id) ? t.get(id).getSourceImage() : null) as unknown as CanvasImageSource; }
   get modal(): HTMLElement | null { return ['ad', 'mini', 'sheet'].map((i) => $(i)).find((m) => !m.hidden) ?? null; }
   loading(p: number) { const i = document.querySelector<HTMLElement>('#load i'); if (i) i.style.width = 66 + p * 34 + '%'; }
-  ready() { document.getElementById('load')?.remove(); $('ui').hidden = false; this.draw(); }
+  ready() { handCursor(); document.getElementById('load')?.remove(); $('ui').hidden = false; this.draw(); }
   time(ms: number) { return hms(ms); }
   private mute() { this.muted = !this.muted; pref('mute', this.muted ? '1' : '0'); setMuted(this.muted); this.draw(); }
 
@@ -145,7 +146,8 @@ export class Hud {
     const w = this.world, home = w.indoors; $('bEdit').hidden = !w.canEdit || w.editing; $('bEdit').textContent = tr(w.zone === 'workshop' ? ['จัดห้องโชว์ผลงาน', 'Arrange the display'] : home ? T.edit : T.editYard); $('bEdit').onclick = () => { sfx.tap(); w.startEdit(); };
     $('editor').hidden = !w.editing; if (!w.editing) return; const e = w.edit, s = this.s, score = this.g.cozyScore, next = COZY_STEPS[s.cozyPaid];
     const strip = h('div', 'strip'), old = $('editor').querySelector('.strip')?.scrollLeft ?? 0;
-    if (e) strip.append(h('b', '', tr(FURN[e.p.id].name), h('small', '', tr(w.editFits() ? ['ยังไม่ได้วาง ลากแล้วปล่อย หรือกดวาง', 'Not placed yet. Drag and let go, or press Place'] : ['ตรงนี้ไม่ว่าง ลองที่อื่น', 'No room here. Try elsewhere']))), btn('alt', [icon('turn'), tr(T.turn)], () => w.editTurn()), btn('go', [icon('check'), tr(T.put)], () => w.editPlace(), !w.editFits()), btn('alt', [icon('crate'), tr(T.store)], () => w.editStore()));
+    if (w.haul) strip.append(h('b', '', tr(RECIPE[w.haul.what === 'lamp' ? 'lamp' : s.bed!.fire ? 'bed_fire' : 'bed'].name), h('small', '', tr(w.haulFits() ? ['ลากไปวางที่ใหม่ หรือกดวาง', 'Drag it to a new place, or press Place'] : ['ตรงนี้ไม่ว่าง ลองที่อื่น', 'No room here. Try elsewhere']))), btn('go', [icon('check'), tr(T.put)], () => w.haulPlace(), !w.haulFits()), btn('alt', tr(['ไว้ที่เดิม', 'Put back']), () => w.haulBack()));
+    else if (e) strip.append(h('b', '', tr(FURN[e.p.id].name), h('small', '', tr(w.editFits() ? ['ยังไม่ได้วาง ลากแล้วปล่อย หรือกดวาง', 'Not placed yet. Drag and let go, or press Place'] : ['ตรงนี้ไม่ว่าง ลองที่อื่น', 'No room here. Try elsewhere']))), btn('alt', [icon('turn'), tr(T.turn)], () => w.editTurn()), btn('go', [icon('check'), tr(T.put)], () => w.editPlace(), !w.editFits()), btn('alt', [icon('crate'), tr(T.store)], () => w.editStore()));
     else {
       const stock = FURN_IDS.filter((f) => goes(f, home ? 'home' : 'yard') && this.g.stock(f) > 0);
       // a piece with a shape of its own has its own tile, next to the plain ones
@@ -154,7 +156,7 @@ export class Hud {
       if (!stock.length) strip.append(h('p', '', tr(home ? T.emptyStock : T.emptyYard)));
       if (home) for (const [k, l, list] of [['wall', T.wall, WALLS], ['floor', T.floor, FLOORS]] as const) strip.append(h('div', 'paints', h('small', '', tr(l)), h('div', '', ...list.map((c, i) => { const b = btn('dot' + (this.g.roomAt(w.spot)[k] === i ? ' on' : ''), '', () => { this.g.paintRoom(k, i, w.spot); }); b.style.setProperty('--c', c); b.ariaLabel = `${tr(l)} ${i + 1}`; return b; }))));
     }
-    $('editor').replaceChildren(h('div', 'bar', h('span', '', `${tr(T.cozy)} ${score}${next ? `/${next}` : ''}`), h('p', '', e ? '' : tr(home ? T.tapMove : T.tapYard)), btn('go small', tr(T.done), () => { w.stopEdit(); this.draw(); })), strip); strip.scrollLeft = old;
+    $('editor').replaceChildren(h('div', 'bar', h('span', '', `${tr(T.cozy)} ${score}${next ? `/${next}` : ''}`), h('p', '', e || w.haul ? '' : tr(home ? T.tapMove : T.tapYard)), btn('go small', tr(T.done), () => { w.stopEdit(); this.draw(); })), strip); strip.scrollLeft = old;
   }
   cozyCheck() { const n = this.g.cozyGift(this.g.cozyScore); if (n) { sfx.coin(); this.banner([`บ้านน่าอยู่ขึ้น! +${n} เหรียญ`, `Cozier home! +${n} coins`], ['แต่งด้วยของหลายแบบจะได้คะแนนเพิ่ม', 'Different things count, copies do not']); } }
 

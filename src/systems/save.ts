@@ -8,6 +8,7 @@ import { WORK_N } from '../data/workshop';
 import { PET_IDS } from '../data/pets';
 import { DUST_MAX, JOB_IDS, type Job } from '../data/jobs';
 import { SPOT_IDS, type SpotId } from '../data/places';
+import { MAPS } from '../data/zones';
 import { fits, onBench, yardFits, type Placed } from './room';
 const KEY = 'mevo-save', CLOUD = 'mevo-cloud-mock';
 
@@ -41,7 +42,8 @@ export function restore(raw: unknown): State {
   const kept: Placed[] = []; for (const p of s.room.items) if (p && FURN[p.id] && fits(kept, p, 99)) kept.push(p); s.room.items = kept;
   const shown: Placed[] = []; for (const p of s.work.items as unknown[]) if (isObj(p) && FURN[p.id as Placed['id']] && goes(p.id as Placed['id'], 'work') && [p.x, p.y, p.r].every(Number.isInteger) && fits(shown, p as unknown as Placed, WORK_N) && !onBench(p as unknown as Placed)) shown.push(p as unknown as Placed); s.work.items = shown;
   for (const q of [s.room, s.work]) { if (!WALLS[q.wall]) q.wall = 0; if (!FLOORS[q.floor]) q.floor = 0; }
-  const out: Placed[] = []; for (const p of s.yard as unknown[]) if (isObj(p) && FURN[p.id as Placed['id']] && [p.x, p.y, p.r].every(Number.isInteger) && yardFits(out, p as unknown as Placed, s.bed?.at ?? undefined)) out.push(p as unknown as Placed); s.yard = out;
+  const la: unknown = raw.lampAt; s.lampAt = s.lamp && Array.isArray(la) && la.length === 2 && la.every(Number.isFinite) && la[0] > 0 && la[0] < MAPS.camp.w && la[1] > 0 && la[1] < MAPS.camp.h ? [la[0], la[1]] : null;
+  const out: Placed[] = []; for (const p of s.yard as unknown[]) if (isObj(p) && FURN[p.id as Placed['id']] && [p.x, p.y, p.r].every(Number.isInteger) && yardFits(out, p as unknown as Placed, s.bed?.at ?? undefined, -1, s.lampAt)) out.push(p as unknown as Placed); s.yard = out;
   // a shaped piece that lost its place goes back to the store with its shape
   const still = new Set<Placed>([...s.room.items, ...s.work.items, ...s.yard]), left: Partial<Record<Placed['id'], number>> = {}, clay: State['clay'] = [];
   for (const c of [...(s.clay as unknown[]), ...stood.filter((p) => !still.has(p))]) if (isObj(c) && okMark(c.id as Placed['id'], c.s)) { const id = c.id as Placed['id']; left[id] ??= (s.furn[id] ?? 0) - [...still].filter((p) => p.id === id).length; if (left[id]! > 0) { left[id]!--; clay.push({ id, s: c.s }); } }

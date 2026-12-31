@@ -20,5 +20,5 @@ function lawn(x: number, y: number): boolean {
   ok = LAWNS.some((l) => all.every(([a, b]) => inside(l, a, b))) && all.every(([a, b]) => inside(CAMP.walk, a, b) && !CAMP.rocks.some(([rx, ry, r]) => (a - rx) ** 2 + ((b - ry) * 1.6) ** 2 < r * r)) && !near(...mid, GIFT, 70, 40) && !CAMP.nodes.some((n) => near(...mid, n.at, 50, 30));
   grass.set(k, ok); return ok;
 }
-/** May something stand on this cell? The pets' bed, wherever the player put it, keeps room for its lamp and for whoever visits. */
-export const yardOpen = (x: number, y: number, bed: Pt = BED): boolean => x >= 0 && y >= 0 && x < YARD_N && y < YARD_N && lawn(x, y) && !near(...yardAt(x + 0.5, y + 0.5), [bed[0], bed[1] + 15], 165, 92);
+/** May something stand on this cell? The pets' bed, wherever the player put it, keeps room for whoever visits, and so does the lantern once it has a place of its own. */
+export const yardOpen = (x: number, y: number, bed: Pt = BED, lamp?: Pt | null): boolean => !(lamp && near(...yardAt(x + 0.5, y + 0.5), lamp, 46, 27)) && x >= 0 && y >= 0 && x < YARD_N && y < YARD_N && lawn(x, y) && !near(...yardAt(x + 0.5, y + 0.5), [bed[0], bed[1] + 15], 165, 92);

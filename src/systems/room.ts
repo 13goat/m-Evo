@@ -33,15 +33,15 @@ export function freeSpot(items: readonly Placed[], id: FurnId, n: number, shut: 
   return null;
 }
 /** The same question for the yard: open grass under every cell of it. `bed` is where the pets' bed stands. */
-export function yardFits(items: readonly Placed[], p: Placed, bed?: [number, number], skip = -1): boolean {
+export function yardFits(items: readonly Placed[], p: Placed, bed?: [number, number], skip = -1, lamp?: [number, number] | null): boolean {
   if (!goes(p.id, 'yard')) return false; const { w, d } = size(p.id, p.r);
-  for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) if (!yardOpen(p.x + i, p.y + j, bed)) return false;
+  for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) if (!yardOpen(p.x + i, p.y + j, bed, lamp)) return false;
   return !clash(items, p, skip);
 }
 /** The free place in the yard nearest to a point on the camp map. */
-export function yardSpot(items: readonly Placed[], id: FurnId, px: number, py: number, bed?: [number, number]): Placed | null {
+export function yardSpot(items: readonly Placed[], id: FurnId, px: number, py: number, bed?: [number, number], lamp?: [number, number] | null): Placed | null {
   let best: Placed | null = null, far = 1e9;
-  for (const r of [0, 1]) { const { w, d } = size(id, r); for (let x = 0; x < YARD_N; x++) for (let y = 0; y < YARD_N; y++) { const [a, b] = yardAt(x + w / 2, y + d / 2), k = Math.hypot(a - px, b - py) + r; if (k < far && yardFits(items, { id, x, y, r }, bed)) { far = k; best = { id, x, y, r }; } } }
+  for (const r of [0, 1]) { const { w, d } = size(id, r); for (let x = 0; x < YARD_N; x++) for (let y = 0; y < YARD_N; y++) { const [a, b] = yardAt(x + w / 2, y + d / 2), k = Math.hypot(a - px, b - py) + r; if (k < far && yardFits(items, { id, x, y, r }, bed, -1, lamp)) { far = k; best = { id, x, y, r }; } } }
   return best;
 }
 /** What one thing adds to the home. Better work is worth more: about a quarter extra for two stars, over half for three. */

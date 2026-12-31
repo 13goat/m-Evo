@@ -2,7 +2,7 @@
 *{box-sizing:border-box;margin:0;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:#7fae4a;color:var(--ink);font:16px/1.45 Mitr,system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
-button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:var(--hand,pointer);touch-action:manipulation}
 button:focus-visible,canvas:focus-visible{outline:3px solid #2b6fd6;outline-offset:2px}
 .card:focus{outline:none}.x{border-radius:14px}
 #game,#game canvas{position:fixed;inset:0;display:block}
@@ -59,7 +59,7 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #2b6fd6;outline-offs
 /* 16px or more: iOS zooms the whole page in on a smaller text box, and keeps it zoomed after a reload */
 .opts{display:grid;gap:12px}textarea{width:100%;height:64px;border-radius:12px;border:2px solid #d9bd85;padding:8px;font:16px ui-monospace,monospace;resize:none;user-select:text;-webkit-user-select:text;background:#fff;color:var(--ink)}
 .fake{height:180px;margin:14px 0;border-radius:18px;display:grid;place-items:center;background:repeating-linear-gradient(45deg,#ffe3a8 0 18px,#ffd68a 18px 36px)}.fake img{width:170px}#ad .card{width:min(460px,100%);text-align:center}
-#mini .card{width:min(780px,100%)}#mini header{align-items:baseline}#mLevel{color:var(--mute);white-space:nowrap}#mView{display:block;width:100%;height:min(460px,58vh);margin-top:8px;border-radius:20px;touch-action:none;cursor:pointer}#mini .row{min-height:56px;align-items:center;margin-top:10px}#mAuto{min-height:44px;padding:0 14px;color:var(--mute);text-decoration:underline;text-underline-offset:4px}
+#mini .card{width:min(780px,100%)}#mini header{align-items:baseline}#mLevel{color:var(--mute);white-space:nowrap}#mView{display:block;width:100%;height:min(460px,58vh);margin-top:8px;border-radius:20px;touch-action:none;cursor:var(--hand,pointer)}#mini .row{min-height:56px;align-items:center;margin-top:10px}#mAuto{min-height:44px;padding:0 14px;color:var(--mute);text-decoration:underline;text-underline-offset:4px}
 #load{position:fixed;inset:0;z-index:9;display:grid;place-content:center;justify-items:center;gap:14px;background:#7fae4a}#load img{width:190px;animation:bob .6s infinite alternate}#load div{width:220px;height:16px;border-radius:9px;background:#4d7328;overflow:hidden}#load i{display:block;height:100%;width:0;background:#ffd36b}
 #bMap.hot{animation:bob .6s infinite alternate}#bHome.shut img{filter:grayscale(1);opacity:.5}
 .seed{height:70px;width:58px}.seed .cost{display:inline-flex;align-items:center;gap:2px}.seed .cost img{width:14px;height:14px}.seed .secs{color:var(--mute)}
@@ -131,3 +131,4 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #2b6fd6;outline-offs
 /* workshop */
 #bWork{position:absolute;right:16px;bottom:166px;display:flex;align-items:center;gap:8px;padding:8px 16px 8px 10px;min-height:52px;font-weight:600}#bWork img{width:32px;height:32px;object-fit:contain}#bWork.shut{opacity:.8}#bWork.shut img{filter:grayscale(1)}@media(max-height:460px){#bWork{bottom:132px;min-height:44px}}
 .atbench{display:flex;align-items:center;gap:10px;margin-bottom:10px}.atbench>img{width:38px;height:38px;object-fit:contain}.atbench>div{flex:1;max-width:260px}#toast{white-space:pre-line}
+button:not(:disabled):active,#mView:active{cursor:var(--hand-down,pointer)}button:disabled{cursor:default}

@@ -33,4 +33,15 @@ describe('the garden at camp', () => {
     delete d.yard; expect(restore(d).yard).toEqual([]); const old = new Game(restore(d)); expect(old.move(0, { id: 'mailbox', x: 2, y: 2, r: 0 })).toBe(true); expect(old.store(0)).toBe(true); expect(old.put({ id: 'mailbox', x: 0, y: 0, r: 0 })).toBe(false);
   });
   it('every outdoor thing has a recipe', () => { for (const f of FURN_IDS) { expect(RECIPE['f_' + f]).toBeTruthy(); expect(goes(f, 'home') || goes(f, 'yard')).toBe(true); } });
+  it('lets the big bed and the lantern be moved, but never into each other or the garden', () => {
+    const g = open(), lamp: [number, number] = [1165, 237]; g.s.lamp = true; expect(g.moveCamp('lamp', [1050, 240], lamp)).toBe(false); expect(g.s.lampAt).toBeNull();
+    expect(g.moveCamp('bed', [760, 560], lamp)).toBe(true); expect(g.s.bed!.at).toEqual([760, 560]); expect(g.s.lampAt).toEqual(lamp); // the lantern stays behind
+    expect(g.moveCamp('bed', [945, 595], lamp)).toBe(false); // a plant grows there
+    expect(g.moveCamp('lamp', [1100, 580], lamp)).toBe(true); expect(g.s.lampAt).toEqual([1100, 580]);
+    g.s.furn = { fence: 1 }; const f = g.yardSpot('fence', 1100, 580)!; expect(g.put(f, 'yard')).toBe(true); const [x, y] = yardAt(f.x + 1, f.y + 0.5); expect(g.moveCamp('lamp', [x, y], g.s.lampAt!)).toBe(false); expect(g.moveCamp('bed', [x, y], g.s.lampAt!)).toBe(false);
+  });
+  it('keeps a moved lantern in the save, and leaves it beside the bed in old ones', () => {
+    const g = open(); g.s.lamp = true; const old = JSON.parse(JSON.stringify(g.s)); delete old.lampAt; expect(restore(old).lampAt).toBeNull(); expect(restore(old).bed!.at).toEqual([1040, 225]);
+    g.moveCamp('lamp', [1100, 580], [1165, 237]); expect(restore(JSON.parse(JSON.stringify(g.s))).lampAt).toEqual([1100, 580]); expect(restore({ ...old, lampAt: ['x', 3] }).lampAt).toBeNull(); expect(restore({ ...old, lampAt: [99999, 3] }).lampAt).toBeNull();
+  });
 });

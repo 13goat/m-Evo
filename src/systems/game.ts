@@ -1,3 +1,4 @@
+import { GIFT, MAPS } from '../data/zones';
 import { BED_DYES, DYES, fullSet, PIECE_IDS, piecePrice, setOf, SLOTS, slotOf, type BedDye, type Dye, type PieceId, type Slot, type Worn } from '../data/costume';
 import { FURN, FURN_IDS, goes, type FurnId, type Spot } from '../data/furniture';
 import { CROP_IDS, CROPS, ITEM_IDS, ITEMS, RARE_IDS, WATER_CUT, type Bag, type CropId, type ItemId } from '../data/items';
@@ -36,7 +37,7 @@ export interface Done { item: ItemId | null; n: number; coins: number }
 /** A patch of dust at home. `x` and `y` are shares of the room, 0 to 1. */
 export interface Dust { id: number; x: number; y: number }
 export interface State {
-  v: 1; step: Step; picked: boolean[]; bed: { dye: BedDye; fire: boolean; at: [number, number] | null } | null; lamp: boolean; /** The time of day, 0 to 24, and whether that is night. */ hour: number; night: boolean;
+  v: 1; step: Step; picked: boolean[]; bed: { dye: BedDye; fire: boolean; at: [number, number] | null } | null; lamp: boolean; /** Where the lantern stands, once it was moved. Until then it stands beside the bed. */ lampAt: [number, number] | null; /** The time of day, 0 to 24, and whether that is night. */ hour: number; night: boolean;
   inv: Record<ItemId, number>; /** How many of what was cooked or woven are two-star and three-star work. */ fine: Partial<Record<ItemId, [two: number, three: number]>>; coins: number; orders: number;
   pets: Record<PetId, { bond: number; evo: boolean }>; pal: PetId; ask: Partial<Record<PetId, Order>>; /** When each pet last got some attention, in seconds of play. */ cared: Partial<Record<PetId, number>>;
   plots: (Plot | null)[]; packets: CropId[];
@@ -63,7 +64,7 @@ export function oldXp(made: string[], stars: Record<string, Stars>): Record<Craf
 }
 
 export const fresh = (seed = Math.floor(Math.random() * 1e9)): State => ({
-  v: 1, step: 'meet', picked: Array(CAMP_NODES).fill(false), bed: null, lamp: false, hour: MORNING, night: false,
+  v: 1, step: 'meet', picked: Array(CAMP_NODES).fill(false), bed: null, lamp: false, lampAt: null, hour: MORNING, night: false,
   inv: Object.fromEntries(ITEM_IDS.map((i) => [i, 0])) as State['inv'], fine: {}, coins: 0, orders: 0,
   pets: Object.fromEntries(PET_IDS.map((p) => [p, { bond: 0, evo: false }])) as State['pets'], pal: 'slime', ask: {}, cared: {},
   plots: Array(12).fill(null), packets: ['carrot', 'cotton'], made: [], stars: {}, skill: { sew: 0, fire: 0, wood: 0 }, xp: { wood: 0, carve: 0, paint: 0, clay: 0, sew: 0, cook: 0 },
@@ -322,10 +323,23 @@ export class Game {
   stock(id: FurnId) { return (this.s.furn[id] ?? 0) - [...this.s.room.items, ...this.s.work.items, ...this.s.yard].filter((i) => i.id === id).length; }
   /** Of those, the ones that look like the picture, without a shape of their own. */
   plain(id: FurnId) { return this.stock(id) - this.s.clay.filter((c) => c.id === id).length; }
-  fits(p: Placed, at: Spot, skip = -1) { return at === 'yard' ? yardFits(this.s.yard, p, this.s.bed?.at ?? undefined, skip) : fits(this.placedAt(at), p, this.sizeOf(at), skip) && !(at === 'work' && onBench(p)); }
+  fits(p: Placed, at: Spot, skip = -1) { return at === 'yard' ? yardFits(this.s.yard, p, this.s.bed?.at ?? undefined, skip, this.s.lampAt) : fits(this.placedAt(at), p, this.sizeOf(at), skip) && !(at === 'work' && onBench(p)); }
   put(p: Placed, at: Spot = 'home') { const k = this.s.clay.findIndex((c) => c.id === p.id && c.s === p.s); if ((p.s ? k < 0 : this.plain(p.id) < 1) || !goes(p.id, at) || !this.fits(p, at)) return false; if (p.s) this.s.clay.splice(k, 1); this.placedAt(at).push({ ...p }); this.changed(null); return true; }
   freeSpot(id: FurnId, at: Spot = 'home') { return freeSpot(this.placedAt(at), id, this.sizeOf(at), at === 'work' ? onBench : undefined); }
-  yardSpot(id: FurnId, px: number, py: number) { return yardSpot(this.s.yard, id, px, py, this.s.bed?.at ?? undefined); }
+  yardSpot(id: FurnId, px: number, py: number) { return yardSpot(this.s.yard, id, px, py, this.s.bed?.at ?? undefined, this.s.lampAt); }
+  /** Would the bed or the lantern get in the way of the other, of the present, of a plant or of anything in the garden? `lamp` is where the lantern stands now. */
+  campFits(what: 'bed' | 'lamp', at: [number, number], lamp: [number, number]) {
+    const bed = what === 'bed' ? at : this.s.bed?.at, post = what === 'lamp' ? at : lamp; if (!bed) return false; const was = what === 'bed' ? this.s.bed!.at! : lamp; if (Math.hypot(at[0] - was[0], at[1] - was[1]) < 2) return true; // its own place is always good
+    if (this.s.lamp && ((post[0] - bed[0]) / 108) ** 2 + ((post[1] - 12 - bed[1]) / 58) ** 2 < 1) return false;
+    if (((at[0] - GIFT[0]) / (what === 'bed' ? 130 : 60)) ** 2 + ((at[1] - GIFT[1]) / (what === 'bed' ? 75 : 40)) ** 2 < 1) return false;
+    if (MAPS.camp.nodes.some((n) => ((at[0] - n.at[0]) / (what === 'bed' ? 105 : 45)) ** 2 + ((at[1] - n.at[1]) / (what === 'bed' ? 56 : 26)) ** 2 < 1)) return false; // what grows there stays easy to pick
+    return this.s.yard.every((p, i) => yardFits(this.s.yard, p, bed, i, this.s.lamp ? post : null));
+  }
+  /** Moves the big bed or the lantern. The lantern stays where it is when the bed goes. */
+  moveCamp(what: 'bed' | 'lamp', at: [number, number], lamp: [number, number]) {
+    if (!this.free || !this.s.bed?.at || (what === 'lamp' && !this.s.lamp) || !this.campFits(what, at, lamp)) return false; const to: [number, number] = [Math.round(at[0]), Math.round(at[1])];
+    if (what === 'bed') { if (this.s.lamp) this.s.lampAt = [Math.round(lamp[0]), Math.round(lamp[1])]; this.s.bed.at = to; } else this.s.lampAt = to; this.changed(null); return true;
+  }
   move(i: number, p: Placed, at: Spot = 'home') { const l = this.placedAt(at), o = l[i]; if (!o || o.id !== p.id || o.s !== p.s || !this.fits(p, at, i)) return false; l[i] = { ...p }; this.changed(null); return true; }
   store(i: number, at: Spot = 'home') { const l = this.placedAt(at); const p = l[i]; if (!p) return false; l.splice(i, 1); if (p.s) this.s.clay.push({ id: p.id, s: p.s }); this.changed(null); return true; }
   paintRoom(k: 'wall' | 'floor', n: number, at: Spot = 'home') { this.roomAt(at)[k] = n; this.changed(null); }
