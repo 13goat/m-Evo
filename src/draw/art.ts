@@ -85,9 +85,10 @@ const PAINTED: Partial<Record<FurnId, Record<string, Pane[]>>> = {
 };
 /** What the player's own hand left on a carved or painted piece, over the picture of it. The back of a screen stays as it is. */
 export function putMark(g: Ctx, id: FurnId, r: number, stars: number, s: Shape) {
-  const o = pose(id, r, stars); if (!o) return; const { a, W, H, k, flip } = o, C = CARVED[id], c = C?.at[k], P = PAINTED[id]?.[k]; if (!c && !P) return;
+  const o = pose(id, r, stars); if (!o) return; const { a, W, H, k, flip } = o, C = CARVED[id], c = C?.at[k], P = PAINTED[id]?.[k]; if (!c && !P && !BELLY[id]) return;
   g.save(); if (flip) g.scale(-1, 1); g.translate(a[0], a[1]); g.scale(a[2] / W, a[3] / H);
   if (c) { g.transform(c[2], c[2] * (c[4] ?? 0), 0, c[3], c[0], c[1]); carved(g, s, C!.c); }
+  if (BELLY[id]) belly(g, id, stars, s);
   for (const { from, to, q, cut } of P ?? []) { g.save(); g.beginPath(); for (let i = 0; i < cut.length; i += 2) g.lineTo(cut[i], cut[i + 1]); g.closePath(); g.clip(); g.save(); g.transform(q[2] / (to - from), q[3] / (to - from), 0, q[4], q[0], q[1]); g.translate(-from, 0); painting(g, s); g.restore(); g.beginPath(); for (let i = 0; i < cut.length; i += 2) g.lineTo(cut[i], cut[i + 1]); g.closePath(); g.lineWidth = 5; g.strokeStyle = '#5a331830'; g.stroke(); g.restore(); }
   g.restore();
 }
@@ -97,6 +98,16 @@ const THROWN: Partial<Record<FurnId, { mid: number[]; top: number; foot: number[
   pot: { mid: [63.5, 64, 71], top: 97, foot: [150, 150, 150], unit: 47, plant: 30, body: [41.5, 38.5, 37, 36.5, 36, 35.5, 34.5] },
   vase: { mid: [60, 60, 60], top: 12, foot: [150, 152, 158], unit: 66, body: [26, 23, 25, 37, 46.5, 53, 57.5, 59.5, 60, 58, 55.5, 51.5, 46, 38.5, 36] },
 };
+/** Where a picture goes round a vase, for each star: its highest and lowest row in front. */
+const BELLY: Partial<Record<FurnId, [number, number][]>> = { vase: [[54, 145], [63, 143], [72, 147]] };
+/** A picture painted round the belly. Its edges bend with the vase, and light and shade lie over it. */
+function belly(g: Ctx, id: FurnId, stars: number, s: Shape) {
+  const T = THROWN[id]!, mid = T.mid[stars - 1], foot = T.foot[stars - 1], [a, b] = BELLY[id]![stars - 1], half = (y: number) => along(T.body, (y - T.top) / (foot - T.top)) - 1.5, A = half(a - 7), B = half(b - 7);
+  const path = () => { g.beginPath(); g.ellipse(mid, a - 7, A, 7, 0, Math.PI, 0, true); for (let y = a - 7; y <= b - 7; y += 2) g.lineTo(mid + half(y), y); g.ellipse(mid, b - 7, B, 7, 0, 0, Math.PI); for (let y = b - 7; y >= a - 7; y -= 2) g.lineTo(mid - half(y), y); g.closePath(); };
+  g.save(); path(); g.clip(); g.save(); g.translate(mid - 59, a - 8); g.scale(118, b - a + 9); painting(g, s); g.restore();
+  const q = g.createLinearGradient(mid - 59, 0, mid + 59, 0); for (const [p, c] of [[0, '#4a241255'], [0.16, '#4a241210'], [0.3, '#fff4d84a'], [0.48, '#fff4d800'], [0.75, '#4a241218'], [1, '#4a241278']] as const) q.addColorStop(p, c); g.fillStyle = q; g.fillRect(mid - 62, a - 10, 124, b - a + 14); g.restore();
+  path(); g.lineWidth = 1.6; g.strokeStyle = '#5a331890'; g.stroke();
+}
 /** Where the plant ends and the clay begins, in the units a piece is drawn in. Null for pieces without a plant. */
 export function plantEnd(id: FurnId, stars: number) { const T = THROWN[id], k = `${id}_${stars > 1 ? 's' + stars : 'r0'}`, box = FURN_AT[k], a = AT['f_' + k]; return T?.plant && box && a ? box[1] + ((T.top - 2) / a[4]) * box[3] : null; }
 const POT_W = 176;

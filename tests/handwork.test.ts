@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { along, FORMS, packShape } from '../src/data/clay';
 import { craftsOf } from '../src/data/crafts';
 import { FURN, type FurnId } from '../src/data/furniture';
-import { HANDMADE, MOTIFS, okMark, openCarved, openPainted, packCarved, packPainted, PAINTS, pickAt, RIM, SCENES } from '../src/data/hand';
-import { handmade, RECIPE, RECIPES } from '../src/data/recipes';
+import { HANDMADE, isPainted, MOTIFS, okMark, openCarved, openPainted, packCarved, packPainted, PAINTS, pickAt, RIM, SCENES } from '../src/data/hand';
+import { BENCH_KIND, handmade, kindAt, RECIPE, RECIPES } from '../src/data/recipes';
 import { Game, fresh } from '../src/systems/game';
 import { Carve, Paint } from '../src/systems/handwork';
 import { restore } from '../src/systems/save';
@@ -27,6 +28,14 @@ describe('painting', () => {
   it.each(SCENES.map((s, i) => ({ i, n: s.name[1], lv: s.lv })))('$n: every area can be filled before it dries', ({ i, lv }) => { const q = paint(new Paint(i, lv)); expect(q.got).toEqual(Array(q.areas).fill(1)); expect(q.stars).toBe(3); expect(paint(new Paint(i, lv), false).stars).toBe(1); for (let k = 0; k < q.areas; k++) expect(q.own.filter((o) => o === k).length, 'size of ' + SCENES[i].areas[k].name[1]).toBeGreaterThan(8); });
   it('waits for a colour as long as it takes, and only takes one', () => { const q = new Paint(0); for (let i = 0; i < 9999; i++) q.update(D); expect(q.i).toBe(0); expect(q.stroke(0.5, 0.5)).toBe(0); expect(q.pick(4)).toBe(true); expect(q.pick(5)).toBe(false); expect(q.cols).toEqual([4]); });
   it('remembers the picture and its colours', () => { const m = paint(new Paint(5, 3)).mark; expect(okMark('picture', m)).toBe(true); expect(openPainted(m)).toEqual({ scene: 5, cols: [0, 1, 2, 3, 4] }); });
+});
+describe('every bench plays its own work', () => {
+  it('a design starts with the work of a skill it trains, and at a bench with the work of that bench', () => { for (const r of RECIPES) { const ks = craftsOf(r); if (ks.length) expect(r.needs ? ks.map((k) => BENCH_KIND[k]) : [BENCH_KIND[ks[0]]], r.id).toContain(r.kind); for (const k of ks) expect(kindAt(r, k), r.id + k).toBe(r.id === 'f_altar' && k !== 'carve' ? null : BENCH_KIND[k]); expect(kindAt(r, null)).toBe(r.kind); } });
+  it('a vase keeps the cut of the wheel or the picture of the brush, also in a saved game', () => {
+    const g = open(), P = packPainted(4, [1, 0, 0, 0]), C = packShape(() => 0.5); g.s.xp.clay = g.s.xp.paint = 50; expect([isPainted(P), isPainted(C)]).toEqual([true, false]); g.craft('f_vase', 3, false, 'rose', P, 'paint'); g.craft('f_vase', 2, false, 'rose', C, 'clay');
+    expect(restore(copy(g.s)).clay).toEqual([{ id: 'vase', s: P }, { id: 'vase', s: C }]); expect(okMark('pot', P)).toBe(false); expect(okMark('vase', P + '1')).toBe(true); for (const l of Object.values(FORMS)) for (const f of l) expect(isPainted(packShape((t) => along(f.r, t)))).toBe(false);
+  });
+  it('a round at another bench trains the difficulty of the game that was played', () => { const g = open(); for (const k of Object.keys(g.s.xp)) g.s.xp[k as never] = 50 as never; g.s.skill.wood = 1; g.s.skill.sew = 1; g.craft('f_screen', 3, false, 'rose', undefined, 'sew'); expect([g.s.skill.sew, g.s.skill.wood]).toEqual([2, 1]); });
 });
 describe('craft and handicraft', () => {
   it('stranger designs only turn up with practice', () => { for (const l of [MOTIFS, SCENES]) for (let lv = 1; lv <= 5; lv++) { const r = rng(lv), got = Array.from({ length: 90 }, () => l[pickAt(l, lv, r)].lv); expect(Math.max(...got)).toBe(lv); } });

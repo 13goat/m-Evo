@@ -186,21 +186,21 @@ export class Game {
   /** The skills that are not good enough yet for a design. */
   short(r: Recipe): { k: CraftId; need: number; lv: number }[] { return (Object.entries(r.needs ?? {}) as [CraftId, number][]).map(([k, need]) => ({ k, need, lv: this.lv(k) })).filter((q) => q.lv < q.need); }
   private mainLv(r: Recipe) { const k = craftsOf(r)[0]; return k ? this.lv(k) : 1; }
-  /** How much wider the perfect mark is, and the fewest stars, for own work on a design. Its main skill decides. */
-  ease(r: Recipe) { return easeOf(this.mainLv(r)); }
+  /** How much wider the perfect mark is, and the fewest stars, for own work on a design. Its main skill decides; at a bench the perfect mark goes by the skill of that bench. */
+  ease(r: Recipe, at: CraftId | null = null) { return easeOf(at ? this.lv(at) : this.mainLv(r)); }
   least(r: Recipe): Stars { return leastOf(this.mainLv(r)); }
   /** What the last piece of work or trip taught, for the screen to show. */
   gains: Gain[] = [];
   private learn(ks: CraftId[], n: number) { const shut = !this.zoneOpen('workshop'); this.gains = ks.map((k) => { const was = this.lv(k); this.s.xp[k] += n; const lv = this.lv(k); if (lv > was) this.news.push({ craft: k, lv }); return { k, n, was, lv }; }); if (shut && this.zoneOpen('workshop')) this.news.push({ zone: 'workshop' }); }
   /** Remembers the best stars. `played` is how the round really went, and sets how hard the next one is; pottery, carving and painting go by their LV alone. */
-  private scored(r: Recipe, stars: Stars, played = stars) { this.s.stars[r.id] = Math.max(this.s.stars[r.id] ?? 0, stars) as Stars; if (r.kind in this.s.skill) this.s.skill[r.kind] = nextLevel(this.s.skill[r.kind], played); }
-  practise(id: string, stars: Stars) { const r = RECIPE[id]; if (!r || !this.owned(r)) return false; this.gains = []; this.scored(r, Math.max(stars, this.least(r)) as Stars, stars); this.changed(null); return true; }
+  private scored(r: Recipe, stars: Stars, played: Stars, kind: Kind) { this.s.stars[r.id] = Math.max(this.s.stars[r.id] ?? 0, stars) as Stars; if (kind in this.s.skill) this.s.skill[kind] = nextLevel(this.s.skill[kind], played); }
+  practise(id: string, stars: Stars, kind: Kind = RECIPE[id]?.kind) { const r = RECIPE[id]; if (!r || !this.owned(r)) return false; this.gains = []; this.scored(r, Math.max(stars, this.least(r)) as Stars, stars, kind); this.changed(null); return true; }
 
-  /** Materials are taken here, at the end, so leaving a mini-game half way costs nothing. Returns how many were made. `stars` is how the round went; a practised hand never ends below `least`. */
-  craft(id: string, stars: Stars = 1, byPet = false, dye: BedDye = 'rose', shape?: Shape): number {
+  /** Materials are taken here, at the end, so leaving a mini-game half way costs nothing. Returns how many were made. `stars` is how the round went and `kind` which game it was; a practised hand never ends below `least`. */
+  craft(id: string, stars: Stars = 1, byPet = false, dye: BedDye = 'rose', shape?: Shape, kind: Kind = RECIPE[id]?.kind): number {
     const r = RECIPE[id], s = this.s;
     if (!this.canCraft(id) || (byPet && this.firstTime(id) && this.free) || !BED_DYES.includes(dye) || !this.take(this.cost(r))) return 0;
-    this.gains = []; const least = this.least(r); if (!byPet && stars < least) { this.scored(r, least, stars); stars = least; } else if (byPet) s.stars[id] = Math.max(s.stars[id] ?? 0, stars) as Stars; else this.scored(r, stars);
+    this.gains = []; const least = this.least(r); if (!byPet && stars < least) { this.scored(r, least, stars, kind); stars = least; } else if (byPet) s.stars[id] = Math.max(s.stars[id] ?? 0, stars) as Stars; else this.scored(r, stars, stars, kind);
     if (!byPet && this.free) this.learn(craftsOf(r), WORK_XP[stars] + (this.firstTime(id) ? FIRST_XP : 0));
     if (!s.made.includes(id)) s.made.push(id);
     const o = r.out; let n = 1;

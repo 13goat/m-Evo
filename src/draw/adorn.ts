@@ -1,6 +1,6 @@
 import { FURN, type FurnId } from '../data/furniture';
 import type { Shape } from '../data/clay';
-import { bare, blessOf, HANDMADE } from '../data/hand';
+import { bare, blessOf, HANDMADE, isPainted } from '../data/hand';
 import { has, plantEnd, putBare, putCrafted, putMark, putShaped } from './art';
 import { drawFurn, HH } from './iso';
 import { drawWare, isWare } from './ware';
@@ -13,7 +13,7 @@ export const crafted = (id: FurnId) => has(`f_${id}_s3`);
 /** Furniture as it was made. Pieces without better paintings yet look the same at every star. */
 export function drawMade(g: Ctx, id: FurnId, r: number, stars: Shine, shape?: Shape, laid = false) {
   const n = blessOf(shape); if (shape && n !== null) return drawBlessed(g, id, r, stars, bare(shape), n);
-  if (laid && putBare(g, id, r, stars)) return; if (isWare(id)) return drawWare(g, id, r, stars, shape); const clay = HANDMADE[id] === 'clay';
+  if (laid && putBare(g, id, r, stars)) return; if (isWare(id)) return drawWare(g, id, r, stars, shape); const clay = HANDMADE[id] === 'clay' && !(shape && isPainted(shape)); // a vase may be cut on the wheel or painted
   if (shape && clay && putShaped(g, id, r, stars, shape)) return; if (stars === 1 || !putCrafted(g, id, r, stars)) drawFurn(g, id, r); if (shape && !clay) mark(g, id, r, stars, shape);
 }
 function mark(g: Ctx, id: FurnId, r: number, stars: Shine, shape: Shape) {
@@ -23,7 +23,7 @@ function mark(g: Ctx, id: FurnId, r: number, stars: Shine, shape: Shape) {
 
 /** A gift of the god of art: fine gold over the work and a thin gold line round it. The player's own carving, picture and shape stay as they were. */
 function drawBlessed(g: Ctx, id: FurnId, r: number, stars: Shine, shape: Shape, n: number) {
-  const W = g.canvas.width, H = g.canvas.height, t = g.getTransform(), clay = HANDMADE[id] === 'clay', sheet = () => canvas(W, H), c = sheet(), q = c.getContext('2d')!; q.setTransform(t); drawMade(q, id, r, stars, clay ? shape : undefined);
+  const W = g.canvas.width, H = g.canvas.height, t = g.getTransform(), clay = HANDMADE[id] === 'clay' && !isPainted(shape), sheet = () => canvas(W, H), c = sheet(), q = c.getContext('2d')!; q.setTransform(t); drawMade(q, id, r, stars, clay ? shape : undefined);
   const hard = sheet(), e = hard.getContext('2d')!, px = q.getImageData(0, 0, W, H); for (let i = 3; i < px.data.length; i += 4) px.data[i] = px.data[i] > 190 ? 255 : 0; e.putImageData(px, 0, 0); // the work alone, without its soft shadow
   const gold = sheet(), o = gold.getContext('2d')!; o.save(); o.setTransform(t); const top = plantEnd(id, stars); if (top !== null) { o.beginPath(); o.rect(-200, top, 400, 400); o.clip(); } const k = Math.max(FURN[id].w, FURN[id].d) > 1 ? 1.6 : 1; o.scale(k, k); pattern(o, n, clay); o.restore(); o.globalCompositeOperation = 'destination-in'; o.drawImage(hard, 0, 0);
   q.save(); q.setTransform(1, 0, 0, 1, 0, 0); q.drawImage(gold, 0, 0); q.restore(); if (!clay) mark(q, id, r, stars, shape);
