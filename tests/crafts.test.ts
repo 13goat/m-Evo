@@ -11,7 +11,7 @@ const open = (orders = 40) => { const g = new Game(fresh(7), () => {}, () => 1_8
 const old = (g: Game) => { const d = JSON.parse(JSON.stringify(g.s)); delete d.xp; return d; };
 
 describe('skills', () => {
-  it('every design but the first ones at camp trains a skill', () => { for (const r of RECIPES) expect(craftsOf(r).length, r.id).toBe(r.tab === 'story' ? 0 : r.needs ? Object.keys(r.needs).length : 1); });
+  it('every design but the first ones at camp and the campfire trains a skill', () => { for (const r of RECIPES) expect(craftsOf(r).length, r.id).toBe('story' in r.out || r.id === 'f_campfire' ? 0 : r.needs ? Object.keys(r.needs).length : 1); });
   it('costumes are sewing whatever game they use', () => { for (const r of RECIPES) if ('piece' in r.out) expect(craftsOf(r)).toEqual(['sew']); });
   it('five places train five different skills', () => { expect(new Set(SPOT_IDS.map(spotCraft)).size).toBe(5); expect(SPOT_IDS.map(spotCraft)).not.toContain('clay'); });
   it('LV follows the points', () => { expect([0, 7, 8, 21, 22, 44, 45, 79, 80, 999].map(lvOf)).toEqual([1, 1, 2, 2, 3, 3, 4, 4, 5, 5]); expect(LV_GIFT.length).toBe(LV_AT.length); });
@@ -37,7 +37,7 @@ describe('skills', () => {
 });
 describe('designs for several skills', () => {
   const arts = RECIPES.filter((r) => r.needs);
-  it('there are three, never sold', () => { expect(arts.length).toBe(3); for (const r of arts) expect(FURN[(r.out as { furn: 'vase' }).furn].price).toBe(0); });
+  it('there are four with the altar, never sold', () => { expect(arts.length).toBe(4); for (const r of arts) expect(FURN[(r.out as { furn: 'vase' }).furn].price).toBe(0); });
   it('says which skill is short, and opens at the right LV', () => {
     const g = open(), r = RECIPE.f_shelfc; expect(g.known(r)).toBe(true); expect(g.short(r)).toEqual([{ k: 'wood', need: 3, lv: 1 }, { k: 'carve', need: 2, lv: 1 }]); const w = g.s.inv.wood; expect(g.craft('f_shelfc', 3)).toBe(0); expect(g.s.inv.wood).toBe(w);
     g.s.xp.wood = 22; expect(g.short(r).map((q) => q.k)).toEqual(['carve']); g.s.xp.carve = 8; expect(g.craft('f_shelfc', 2)).toBe(1); expect(g.gains.map((q) => [q.k, q.n])).toEqual([['wood', 5], ['carve', 5]]);

@@ -4,7 +4,7 @@ import type { PetId } from './pets';
 /** Coordinates are pixels of the zone's background picture. `home` is built from the room grid instead. */
 export type Pt = [number, number];
 export interface ZoneMap { bg: string; w: number; h: number; walk: Pt[]; rocks: [number, number, number][]; naru: Pt; pets: Partial<Record<PetId, Pt>>; nodes: { item: ItemId; n: number; at: Pt }[]; folk: [min: number, max: number]; sign: Pt; /** The shrine a fairy floats over, and where to stand to talk to it. */ fairy?: Pt; meet?: Pt }
-export const MAPS: Record<Exclude<Zone, 'home'> | SpotId, ZoneMap> = {
+export const MAPS: Record<Exclude<Zone, 'home' | 'workshop'> | SpotId, ZoneMap> = {
   camp: {
     bg: 'bg', w: 1983, h: 793, folk: [0, 2], sign: [1545, 345],
     walk: [[10, 350], [120, 345], [205, 330], [205, 250], [260, 238], [392, 238], [400, 140], [560, 128], [700, 150], [820, 120], [900, 100], [1000, 112], [1250, 135], [1290, 205], [1440, 218], [1500, 245], [1555, 298], [1600, 292], [1870, 292], [1885, 250], [1975, 205], [1975, 340], [1872, 342], [1860, 398], [1662, 408], [1622, 450], [1600, 520], [1530, 580], [1462, 628], [1200, 652], [900, 652], [560, 662], [330, 650], [250, 600], [100, 585], [10, 545]],

@@ -213,7 +213,7 @@ def extras():
 def scenes():
     for s in ('meadow', 'forest', 'river', 'cave', 'hill'): load(f'scene_{s}').convert('RGB').resize((1200, 800), Image.LANCZOS).save(OUT / f'scene_{s}.webp', quality=80, method=6)
     load('world_map').convert('RGB').crop((0, 51, 1536, 972)).resize((1400, 840), Image.LANCZOS).save(OUT / 'map.webp', quality=80, method=6)
-    load('farm_ground').convert('RGB').crop((0, 106, 1536, 918)).resize((1500, 793), Image.LANCZOS).save(OUT / 'farm.webp', quality=82, method=6)
+    load('farm_ground').convert('RGB').resize((1500, 793), Image.LANCZOS).save(OUT / 'farm.webp', quality=82, method=6)
     for s in ('wall', 'floor'): load(f'room_{s}').convert('RGB').resize((640, 640), Image.LANCZOS).save(OUT / f'room_{s}.webp', quality=82, method=6)
 
 
@@ -339,9 +339,88 @@ def nests():
     pack('nests', it, 1400, 88)
 
 
+def sky(): # the little sky god by the clock: open, smile, blink / asleep, sun, moon. All faces keep one scale and place, so nothing jumps when it blinks. sky_god_<event>.png adds a dress for an event
+    it = {}
+    for f in sorted(RAW.glob('sky_god*.png')):
+        if f.stem.endswith('_v2'): continue
+        tag = f.stem[len('sky_god'):].strip('_'); im = cells(f.stem, 3, 2); b = [solid(q) for q in im[:4]]; x0, y0, x1, y1 = min(q[0] for q in b), min(q[1] for q in b), max(q[2] for q in b), max(q[3] for q in b); k = 192 / max(x1 - x0, y1 - y0)
+        for n, q in zip(('open', 'smile', 'blink', 'sleep'), im): it['sky_' + (tag + '_' if tag else '') + n] = size(q.crop((x0, y0, x1, y1)), (x1 - x0) * k, (y1 - y0) * k)
+        if not tag: it['sky_sun'], it['sky_moon'] = (fit(q, 96, 96, 2) for q in im[4:6])
+    if it: pack('sky', it, 1000, 90)
+
+
+# ---- the pouting face, and the little butterfly round three-star flowers: wings open, wings half closed, cut alike so the body stays put (Design/prototype-art-v0.25)
+def small():
+    face, wide, half = cells('small_faces_butterfly', 3, 2)[:3]; x0, y0, x1, y1 = solid(wide); k = 96 / (x1 - x0)
+    pack('small', {'em_sulk': fit(face, 128, 128, 3), **{f'fly_{i}': size(im.crop((x0, y0, x1, y1)), 96, (y1 - y0) * k) for i, im in enumerate((wide, half))}}, 400, 88)
+
+
+# ---- the benches of the workshop: front view only, mirrored for the other wall. All six keep one scale and one floor line (Design/prototype-art-v0.26)
+def benches():
+    it = {}; at = META['furn']; im = cells('workshop_benches', 3, 2); u = 114 / max(b[2] - b[0] for b in map(solid, im))
+    for k, q in zip(('wood', 'carve', 'paint', 'clay', 'sew', 'cook'), im):
+        b = solid(q); w, h = (b[2] - b[0]) * u, (b[3] - b[1]) * u; it['f_bench_' + k] = size(q.crop(b), w * 2.6, h * 2.6); at[f'bench_{k}_at'] = [round(20 - w / 2, 1), round(57 - h, 1), round(w, 1), round(h, 1)]
+    pack('benches', it, 1000, 88)
+
+
+# ---- the potter's corner: a block of clay the game squeezes row by row, the empty wheel, and the knife with its point at the left edge (Design/prototype-art-v0.27)
+def clay():
+    load('scene_clay').convert('RGB').resize((1200, 800), Image.LANCZOS).save(OUT / 'scene_clay.webp', quality=80, method=6)
+    pack('clay', {n: trim(q) for n, q in zip(('p_clay', 'p_wheel', 'p_carver'), cells('clay_props', 3, 1))}, 1300, 88)
+
+
+# ---- the carver's and the painter's corners, their tools, and the framed sheet the picture is painted on (Design/prototype-art-v0.28)
+def handwork():
+    for s in ('carve', 'paint'): load(f'scene_{s}').convert('RGB').resize((1200, 800), Image.LANCZOS).save(OUT / f'scene_{s}.webp', quality=80, method=6)
+    pack('handwork', {n: trim(q) for n, q in zip(('p_chisel', 'p_mallet', 'p_brush', 'p_pot', 'p_easel'), cells('carve_paint_props', 3, 2))}, 1300, 88)
+
+
+# ---- the table without its little vase, for when something else stands on it: wood is taken from beside the vase, along the grain
+TABLES = {'r0': [(196, 30, 66, 45), (199, 84, 42, 36), (190, 110, 68, 44)], 's2': [(197, 34, 72, 46), (192, 90, 44, 40), (192, 114, 70, 44)], 's3': [(206, 34, 76, 46), (190, 108, 62, 58), (200, 128, 74, 46)]} # where the vase is
+def bare():
+    it = {}
+    for k, holes in TABLES.items():
+        s, x, y, w, h = ATLAS['f_table_' + k]; im = np.array(Image.open(OUT / f'{s}.webp').convert('RGBA').crop((x, y, x + w, y + h))).astype(float)
+        rim_y = (im[..., 3] > 128).argmax(0); (ml, cl), (mr, cr) = (np.polyfit(q, rim_y[q], 1) for q in (np.arange(25, 95), np.arange(w - 95, w - 25))); bx = (cr - cl) / (ml - mr); L, B, R = (3, 3 * ml + cl), (bx, bx * ml + cl), (w - 3, (w - 3) * mr + cr) # the two far edges
+        yy, xx = np.mgrid[0:h, 0:w].astype(float); U = np.array(B, float) - L; V = np.array(R, float) - B; det = U[0] * V[1] - U[1] * V[0]
+        A = ((xx - L[0]) * V[1] - (yy - L[1]) * V[0]) / det; C = (U[0] * (yy - L[1]) - U[1] * (xx - L[0])) / det
+        hole = np.zeros((h, w), bool)
+        for cx, cy, rx, ry in holes: hole |= ((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2 < 1
+        hole |= (yy < 60) & ((C < 0) | (A > 1))
+        def get(a, c):
+            px = L[0] + a * U[0] + c * V[0]; py = L[1] + a * U[1] + c * V[1]; x0 = np.clip(np.floor(px).astype(int), 0, w - 2); y0 = np.clip(np.floor(py).astype(int), 0, h - 2); fx = np.clip(px - x0, 0, 1)[:, None]; fy = np.clip(py - y0, 0, 1)[:, None]
+            return (im[y0, x0] * (1 - fx) + im[y0, x0 + 1] * fx) * (1 - fy) + (im[y0 + 1, x0] * (1 - fx) + im[y0 + 1, x0 + 1] * fx) * fy
+        out = im.copy(); ys, xs = np.nonzero(hole); a, c = A[ys, xs], C[ys, xs]
+        def edge(line, other, lo): # where the hole starts, for every line of the wood
+            b = np.round(line * 100).astype(int); d = {}
+            for q, o in zip(b, other): d[q] = (min if lo else max)(d.get(q, 9 if lo else -9), o)
+            return np.array([d[q] for q in b])
+        a0 = edge(c, a, True) - 0.02; a1 = edge(c, a, False) + 0.02; c1 = edge(a, c, False) + 0.02; rim = (a > 0.8) & (1 - a < c); back = lambda d, n: n - np.abs(d % (2 * n) - n)
+        one = get(np.where(rim, a, a0 - back(a - a0, np.clip(a0 - 0.2, 0.05, 0.22))), np.where(rim, c1 + back(c1 - c, 0.22), c)); two = get(a1 + back(a1 - a, 0.12), c); t = np.where(rim | (a1 > 0.76), 0, np.clip((a - a0) / (a1 - a0), 0, 1))[:, None]; out[ys, xs] = one * (1 - t) + two * t
+        tip = (np.abs(xx - bx) < 16) & (yy < B[1] + 5 + 0.012 * (xx - bx) ** 2); out[..., 3] = np.where(tip, 0, out[..., 3]) # the far corner is rounded
+        it['f_table_' + k + '_bare'] = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+    pack('bare', it, 1200, 88)
+
+
+# ---- glazed pottery: uncut bodies for each star, and what goes with the teapot (Design/prototype-art-v0.29). Nearly white: the game adds the glaze
+def pottery():
+    a, b = cells('pottery_parts', 3, 2), cells('pottery_fine', 3, 2); half = lambda im, x0, x1: im.crop((x0, 0, x1, im.height))
+    it = {f'w_{n}_{s}': trim(q) for s, row in ((1, a[:3]), (2, b[:3]), (3, b[3:])) for n, q in zip(('vased', 'jar', 'teaset'), row)}
+    it |= {'w_lid': trim(a[3]), 'w_spout': trim(half(a[4], 0, 256)), 'w_handle': trim(half(a[4], 256, 512)), 'w_tray': trim(a[5])}
+    pack('pottery', {k: size(q, q.width * 0.6, q.height * 0.6) for k, q in it.items()}, 1100, 88)
+
+
+# ---- the God of Art, four faces cut alike so it does not jump, and its altar: a base of 2 x 2 floor tiles (Design/prototype-art-v0.30)
+def god():
+    im = cells('god_art', 4, 1); b = [solid(q) for q in im]; x0, y0, x1, y1 = (f(q[i] for q in b) for i, f in enumerate((min, min, max, max))); k = 360 / (x1 - x0)
+    it = {'god_' + n: size(q.crop((x0, y0, x1, y1)), 360, (y1 - y0) * k) for n, q in zip(('open', 'blink', 'happy', 'bless'), im)}
+    a = load('altar_art'); b = solid(a); w, h = (b[2] - b[0]) * 0.2, (b[3] - b[1]) * 0.2; it['f_altar_r0'] = size(a.crop(b), w * 2.6, h * 2.6); META['furn']['altar_r0'] = [round(-w / 2, 1), round(80 - h, 1), round(w, 1), round(h, 1)]
+    pack('god', it, 1100, 88)
+
+
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests]
+    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests, sky, small, benches, clay, handwork, bare, pottery, god]
     if sys.argv[1:]: old = json.loads((APP / 'src/data/atlas.json').read_text()); ATLAS.update(old['at']); META.update(old['meta']); parts = [f for f in parts if f.__name__ in sys.argv[1:]]
     for f in parts: f()
     (APP / 'src/data/atlas.json').write_text(json.dumps({'at': ATLAS, 'meta': META}, separators=(',', ':')) + '\n')

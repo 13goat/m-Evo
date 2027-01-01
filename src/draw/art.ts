@@ -6,25 +6,29 @@ import { HEADS as LOOKS } from '../data/heads';
 import { DYES, setOf, type Dye, type SetId, type Slot } from '../data/costume';
 import type { FurnId } from '../data/furniture';
 import type { Look } from './doll';
+import { along, openShape, type Shape } from '../data/clay';
 import { canvas, type Ctx } from './pen';
 import { gloss, type Shine } from './gloss';
+import { carved, painting } from './handwork';
 
 const AT = atlas.at as unknown as Record<string, [string, number, number, number, number]>;
 const FURN_AT = atlas.meta.furn as unknown as Record<string, [number, number, number, number]>;
 export const PET_SHEET = atlas.meta as unknown as Record<string, [w: number, h: number, ox: number, oy: number, tall: number]>;
-const SHEETS = ['icons', 'critters', 'furniture', 'crops', 'props', 'pieces', 'wear', 'room_wall', 'room_floor', 'head', 'fig_skin', 'fig_big', 'fig_girl', 'fig_fox', 'fig_slime', 'fig_garden', 'fig_post', 'fig_lotus', 'pet_mandro', 'pet_mandro_evo', 'pet_purr', 'pet_purr_evo', 'pet_loto', 'pet_loto_evo', 'pet_slime', 'pet_slime_evo', 'extra', 'cloth', 'home', 'fairies', 'fairy_fx', 'guide_hand', 'rare', 'crafted', ...(AT.f_bench_r0 ? ['garden'] : []), ...(AT.f_nestm_r0 ? ['nests'] : []), 'skills'];
+const SHEETS = ['icons', 'critters', 'furniture', 'crops', 'props', 'pieces', 'wear', 'room_wall', 'room_floor', 'head', 'fig_skin', 'fig_big', 'fig_girl', 'fig_fox', 'fig_slime', 'fig_garden', 'fig_post', 'fig_lotus', 'pet_mandro', 'pet_mandro_evo', 'pet_purr', 'pet_purr_evo', 'pet_loto', 'pet_loto_evo', 'pet_slime', 'pet_slime_evo', 'extra', 'cloth', 'home', 'fairies', 'fairy_fx', 'guide_hand', 'rare', 'crafted', ...(AT.f_bench_r0 ? ['garden', 'benches'] : []), ...(AT.f_nestm_r0 ? ['nests'] : []), ...(AT.sky_open ? ['sky'] : []), 'skills', ...(AT.em_sulk ? ['small'] : []), ...(AT.p_clay ? ['clay'] : []), ...(AT.p_chisel ? ['handwork'] : []), ...(AT.f_table_r0_bare ? ['bare'] : []), ...(AT.w_lid ? ['pottery'] : []), ...(AT.god_open ? ['god'] : [])];
 /** Cells of the fairy sheet (three across, one fairy a row) and of the trail strip; `tall` is how much of the cell a fairy fills. */
 export const FAIRY_CELL = { w: 260, h: 260, tall: 240, fx: 64 };
-const LATER = ['scene_meadow', 'scene_forest', 'scene_river', 'scene_cave', 'scene_hill', 'scene_sew', 'scene_cook', 'scene_wood'];
+const LATER = ['scene_meadow', 'scene_forest', 'scene_river', 'scene_cave', 'scene_hill', 'scene_sew', 'scene_cook', 'scene_wood', 'scene_clay', 'scene_carve', 'scene_paint'];
 const img = new Map<string, HTMLImageElement>();
 const fetchOne = async (k: string) => { const m = new Image(); m.src = `./art/v4/${k}.webp`; try { await m.decode(); img.set(k, m); } catch { console.warn('picture missing', k); } };
 export async function loadArt(progress: (p: number) => void) { let n = 0; await Promise.all(SHEETS.map((k) => fetchOne(k).then(() => progress(++n / SHEETS.length)))); }
-/** Mini-game backgrounds, fetched while the player is still at camp. */
-export const loadLater = () => { for (const k of LATER) void fetchOne(k); };
+/** Fetched while the player is still at camp, so nothing has to wait for the network later: the explorer's map first, then the mini-game backgrounds, then the ground of every spot. */
+export const loadLater = async () => { await fetchOne('map'); await Promise.all(LATER.map(fetchOne)); for (const k of ['meadow', 'forest', 'river', 'cave', 'hill']) await fetchOne('map_' + k); };
 export const sheet = (k: string) => img.get(k);
 export const has = (id: string) => !!AT[id] && img.has(AT[id][0]);
 /** Draws one picture into a box. Returns false if it is not there. */
 export function put(g: Ctx, id: string, x: number, y: number, w: number, h: number) { const a = AT[id], m = a && img.get(a[0]); if (!m) return false; g.drawImage(m, a[1], a[2], a[3], a[4], x, y, w, h); return true; }
+/** Some rows of a picture, `from` and `rows` as shares of its height. */
+export function putRows(g: Ctx, id: string, from: number, rows: number, x: number, y: number, w: number, h: number) { const a = AT[id], m = a && img.get(a[0]); if (!m) return false; g.drawImage(m, a[1], a[2] + a[4] * from, a[3], a[4] * rows, x, y, w, h); return true; }
 /** Same, keeping its shape: as large as fits, centred on (x, y). */
 export function putMid(g: Ctx, id: string, x: number, y: number, s: number) { const a = AT[id]; if (!a) return false; const k = s / Math.max(a[3], a[4]); return put(g, id, x - (a[3] * k) / 2, y - (a[4] * k) / 2, a[3] * k, a[4] * k); }
 export const ratio = (id: string) => (AT[id] ? AT[id][3] / AT[id][4] : 1);
@@ -50,11 +54,75 @@ export function putFurn(g: Ctx, id: FurnId, r: number) {
   const back = !!FURN_AT[id + '_r1'], [k, flip] = back ? ([['_r0', 0], ['_r1', 0], ['_r1', 1], ['_r0', 1]] as const)[r] : ([['_r0', 0], ['_r0', 1], ['_r0', 0], ['_r0', 1]] as const)[r], a = FURN_AT[id + k]; if (!a || !has('f_' + id + k)) return false;
   g.save(); if (flip) g.scale(-1, 1); put(g, 'f_' + id + k, ...a); g.restore(); return true;
 }
+/** A painted bench of the workshop. It is painted facing the lower left and mirrored for the other wall. */
+export function putBench(g: Ctx, craft: string, r: number) { const a = FURN_AT['bench_' + craft + '_at']; if (!a || !has('f_bench_' + craft)) return false; g.save(); if (r) g.scale(-1, 1); put(g, 'f_bench_' + craft, ...a); g.restore(); return true; }
 /** Only the front rim of a pet's bed, to go over whoever lies in it. */
 export function putRim(g: Ctx, id: FurnId, r: number, stars: number) { const k = `${id}_${stars > 1 ? 's' + stars : 'r0'}`, a = FURN_AT[k]; if (!a) return; g.save(); if (r % 2) g.scale(-1, 1); put(g, `f_${k}_rim`, ...a); g.restore(); }
+/** A table without the little vase it is painted with, for when something else stands on it. */
+export function putBare(g: Ctx, id: FurnId, r: number, stars: number) { const k = `${id}_${stars > 1 ? 's' + stars : 'r0'}`, a = FURN_AT[k]; if (!a || !has(`f_${k}_bare`)) return false; g.save(); if (r % 2) g.scale(-1, 1); put(g, `f_${k}_bare`, ...a); g.restore(); return true; }
 /** The two and three star versions. They turn the way the plain piece does; `b` is the view from behind. */
 export function putCrafted(g: Ctx, id: FurnId, r: number, stars: number) {
   const back = !!FURN_AT[id + '_r1'], k = `${id}_s${stars}${back && (r === 1 || r === 2) ? 'b' : ''}`, a = FURN_AT[k]; if (!a || !has('f_' + k)) return false; g.save(); if (back ? r > 1 : r % 2) g.scale(-1, 1); put(g, 'f_' + k, ...a); g.restore(); return true;
+}
+
+/** Which picture shows a piece at this turn and with these stars, where it goes and whether it is mirrored. */
+function pose(id: FurnId, r: number, stars: number) { const back = !!FURN_AT[id + '_r1'], b = back && (r === 1 || r === 2), k = stars > 1 && FURN_AT[`${id}_s${stars}`] ? `s${stars}${b ? 'b' : ''}` : b ? 'r1' : 'r0', a = FURN_AT[`${id}_${k}`], m = AT[`f_${id}_${k}`]; return a && m ? { k, a, W: m[3], H: m[4], flip: back ? r > 1 : r % 2 === 1 } : null; }
+/** Where a carving sits, in pixels of each picture: its middle, how wide and high it is, and how much it leans. */
+const CARVED: Partial<Record<FurnId, { c: string; at: Record<string, [x: number, y: number, w: number, h: number, lean?: number]> }>> = {
+  altar: { c: '#e8bd8c', at: { r0: [260, 120, 23, 20, -0.5] } },
+  mailbox: { c: '#e8cfa0', at: { r0: [74, 40, 27, 16], r1: [82, 42, 27, 16], s2: [74, 40, 27, 16], s3: [76, 40, 26, 15], s2b: [82, 42, 27, 16], s3b: [86, 44, 26, 15] } },
+  clock: { c: '#e3b56c', at: { r0: [49, 95, 13, 13], s2: [50, 95, 13, 13], s3: [50, 96, 12, 12] } },
+  fountain: { c: '#d8c4ab', at: { r0: [194, 219, 25, 19], s2: [196, 220, 25, 19], s3: [194, 230, 25, 18] } },
+  shelfc: { c: '#d9a263', at: { r0: [126, 121, 19, 20, 0.45], s2: [120, 104, 19, 20, 0.45], s3: [130, 86, 23, 25, 0.45], r1: [155, 205, 27, 30, -0.45], s2b: [155, 205, 27, 30, -0.45], s3b: [152, 212, 27, 30, -0.45] } },
+};
+type Pane = { /** The share of the picture that shows here. */ from: number; to: number; /** Top left, the way to the top right, and the height. */ q: [x: number, y: number, dx: number, dy: number, h: number]; /** What is not covered by the frame. */ cut: number[] };
+const pane = (from: number, to: number, q: Pane['q'], cut?: number[]): Pane => ({ from, to, q, cut: cut ?? [q[0], q[1], q[0] + q[2], q[1] + q[3], q[0] + q[2], q[1] + q[3] + q[4], q[0], q[1] + q[4]] });
+const PAINTED: Partial<Record<FurnId, Record<string, Pane[]>>> = {
+  picture: { r0: [pane(0, 1, [14, 58, 69.5, -38.5, 67])], s2: [pane(0, 1, [14, 60, 69, -40, 65])], s3: [pane(0, 1, [15.7, 61, 65.6, -38.4, 62.5], [19.5, 59, 79.5, 23.7, 81.3, 25, 81.3, 82, 78, 87.5, 19, 121.5, 16, 122, 16, 66])] },
+  screen: {
+    r0: [pane(0, 0.36, [16, 23, 77.5, 46, 215]), pane(0.36, 0.7, [117.5, 77, 80, -5, 212]), pane(0.7, 1, [207, 79, 69.5, 40, 214])],
+    s2: [pane(0, 0.36, [15, 26, 80, 40, 215], [15, 26, 30, 26, 45, 30, 60, 39, 75, 51, 95, 64, 95, 284, 15, 239]), pane(0.36, 0.7, [118.5, 77, 79.5, -4, 212], [118.5, 77, 140, 74, 160, 70, 180, 69, 198, 72, 198, 285, 118.5, 289]), pane(0.7, 1, [207, 80, 70, 40, 212], [207, 80, 225, 88, 245, 102, 260, 112, 277, 120, 277, 331, 207, 292])],
+    s3: [pane(0, 0.36, [15, 32, 98, 53, 200], [15, 78, 57, 41, 72, 45, 88, 55, 103, 72, 113, 88, 113, 281, 15, 230]), pane(0.36, 0.7, [136, 84, 75, 0, 207], [136, 97, 155, 96, 172, 91, 190, 85, 211, 86, 211, 289, 136, 292]), pane(0.7, 1, [219, 86, 58, 36, 204], [219, 86, 236, 97, 252, 118, 266, 140, 277, 158, 277, 326, 219, 290])],
+  },
+};
+/** What the player's own hand left on a carved or painted piece, over the picture of it. The back of a screen stays as it is. */
+export function putMark(g: Ctx, id: FurnId, r: number, stars: number, s: Shape) {
+  const o = pose(id, r, stars); if (!o) return; const { a, W, H, k, flip } = o, C = CARVED[id], c = C?.at[k], P = PAINTED[id]?.[k]; if (!c && !P && !BELLY[id]) return;
+  g.save(); if (flip) g.scale(-1, 1); g.translate(a[0], a[1]); g.scale(a[2] / W, a[3] / H);
+  if (c) { g.transform(c[2], c[2] * (c[4] ?? 0), 0, c[3], c[0], c[1]); carved(g, s, C!.c); }
+  if (BELLY[id]) belly(g, id, stars, s);
+  for (const { from, to, q, cut } of P ?? []) { g.save(); g.beginPath(); for (let i = 0; i < cut.length; i += 2) g.lineTo(cut[i], cut[i + 1]); g.closePath(); g.clip(); g.save(); g.transform(q[2] / (to - from), q[3] / (to - from), 0, q[4], q[0], q[1]); g.translate(-from, 0); painting(g, s); g.restore(); g.beginPath(); for (let i = 0; i < cut.length; i += 2) g.lineTo(cut[i], cut[i + 1]); g.closePath(); g.lineWidth = 5; g.strokeStyle = '#5a331830'; g.stroke(); g.restore(); }
+  g.restore();
+}
+
+/** How the painted pot and vase are built, in pixels of their pictures: the middle line for each star, the rows from rim to foot, how wide the painted body is between them, and how far 1 on the potter's wheel reaches. The plant above the pot stays as painted. */
+const THROWN: Partial<Record<FurnId, { mid: number[]; top: number; foot: number[]; unit: number; plant?: number; body: number[] }>> = {
+  pot: { mid: [63.5, 64, 71], top: 97, foot: [150, 150, 150], unit: 47, plant: 30, body: [41.5, 38.5, 37, 36.5, 36, 35.5, 34.5] },
+  vase: { mid: [60, 60, 60], top: 12, foot: [150, 152, 158], unit: 66, body: [26, 23, 25, 37, 46.5, 53, 57.5, 59.5, 60, 58, 55.5, 51.5, 46, 38.5, 36] },
+};
+/** Where a picture goes round a vase, for each star: its highest and lowest row in front. */
+const BELLY: Partial<Record<FurnId, [number, number][]>> = { vase: [[54, 145], [63, 143], [72, 147]] };
+/** A picture painted round the belly. Its edges bend with the vase, and light and shade lie over it. */
+function belly(g: Ctx, id: FurnId, stars: number, s: Shape) {
+  const T = THROWN[id]!, mid = T.mid[stars - 1], foot = T.foot[stars - 1], [a, b] = BELLY[id]![stars - 1], half = (y: number) => along(T.body, (y - T.top) / (foot - T.top)) - 1.5, A = half(a - 7), B = half(b - 7);
+  const path = () => { g.beginPath(); g.ellipse(mid, a - 7, A, 7, 0, Math.PI, 0, true); for (let y = a - 7; y <= b - 7; y += 2) g.lineTo(mid + half(y), y); g.ellipse(mid, b - 7, B, 7, 0, 0, Math.PI); for (let y = b - 7; y >= a - 7; y -= 2) g.lineTo(mid - half(y), y); g.closePath(); };
+  g.save(); path(); g.clip(); g.save(); g.translate(mid - 59, a - 8); g.scale(118, b - a + 9); painting(g, s); g.restore();
+  const q = g.createLinearGradient(mid - 59, 0, mid + 59, 0); for (const [p, c] of [[0, '#4a241255'], [0.16, '#4a241210'], [0.3, '#fff4d84a'], [0.48, '#fff4d800'], [0.75, '#4a241218'], [1, '#4a241278']] as const) q.addColorStop(p, c); g.fillStyle = q; g.fillRect(mid - 62, a - 10, 124, b - a + 14); g.restore();
+  path(); g.lineWidth = 1.6; g.strokeStyle = '#5a331890'; g.stroke();
+}
+/** Where the plant ends and the clay begins, in the units a piece is drawn in. Null for pieces without a plant. */
+export function plantEnd(id: FurnId, stars: number) { const T = THROWN[id], k = `${id}_${stars > 1 ? 's' + stars : 'r0'}`, box = FURN_AT[k], a = AT['f_' + k]; return T?.plant && box && a ? box[1] + ((T.top - 2) / a[4]) * box[3] : null; }
+const POT_W = 176;
+/** A pot or vase in the shape it was cut to: every row of the painting is made wider or narrower, so paint, light and pattern follow the clay. */
+export function putShaped(g: Ctx, id: FurnId, r: number, stars: number, shape: Shape) {
+  const T = THROWN[id], k = `${id}_${stars > 1 ? 's' + stars : 'r0'}`, box = FURN_AT[k], a = AT['f_' + k], m = a && img.get(a[0]); if (!T || !box || !m) return false;
+  const [, X, Y, W, H] = a, mid = T.mid[stars - 1], foot = T.foot[stars - 1], key = `thrown${k}${shape}`; let c = scratch.get(key);
+  if (!c) {
+    c = canvas(POT_W * 3, H * 3); const q = c.getContext('2d')!, cut = openShape(shape), wide = (t: number) => (along(cut, t) * T.unit) / along(T.body, t); q.imageSmoothingQuality = 'high'; q.scale(3, 3);
+    for (let y = 0; y < H; y += 0.25) { let s = wide((y - T.top) / (foot - T.top)); if (T.plant) s = 1 + (s - 1) * Math.max(0, Math.min(1, (y - T.top + 9 + T.plant) / T.plant)); q.drawImage(m, X, Y + Math.min(y, H - 1), W, 1, POT_W / 2 - mid * s, y, W * s, Math.min(0.5, H - y)); }
+    if (scratch.size > 90) scratch.delete(scratch.keys().next().value!); scratch.set(key, c);
+  }
+  const u = box[2] / W; g.save(); if (r % 2) g.scale(-1, 1); g.drawImage(c, box[0] + (mid - POT_W / 2) * u, box[1], POT_W * u, box[3]); g.restore(); return true;
 }
 
 // ---- Naru
@@ -96,8 +164,10 @@ function tint(c: HTMLCanvasElement, colour: string, what: Take) {
 }
 const scratch = new Map<string, HTMLCanvasElement>();
 function tinted(key: string, w: number, h: number, draw: (g: Ctx) => void, colour: string, what: Take) {
-  key += colour; let c = scratch.get(key); if (!c) { c = canvas(w, h); draw(c.getContext('2d', { willReadFrequently: true })!); tint(c, colour, what); if (scratch.size > 90) scratch.delete(scratch.keys().next().value!); scratch.set(key, c); } return c;
+  key += colour; let c = scratch.get(key); if (!c) { c = canvas(w, h); draw(c.getContext('2d', { willReadFrequently: true })!); tint(c, colour, what); const fast = canvas(w, h); fast.getContext('2d')!.drawImage(c, 0, 0); c = fast; /* pixels were read from the first one, which keeps it in slow memory: every later drawing of it would be sent to the graphics chip again */ if (scratch.size > 90) scratch.delete(scratch.keys().next().value!); scratch.set(key, c); } return c;
 }
+/** A pale picture in a glaze. Gold, wood and tea keep their own colour. */
+export const glazed = (id: string, colour: string) => (has(id) ? tinted(id, AT[id][3], AT[id][4], (q) => put(q, id, 0, 0, AT[id][3], AT[id][4]), colour, 'pale') : null);
 /** One piece of clothing, dyed and polished. What may gleam is judged on the undyed picture, so skin stays skin under any dye. Null when there is nothing to change. */
 function worked(key: string, w: number, h: number, draw: (g: Ctx) => void, dye: string | null | undefined, what: Take, shine: Shine = 1) {
   const base = dye ? tinted(key, w, h, draw, dye, what) : null; if (shine < 2) return base; key += (dye ?? '') + '*' + shine; let c = scratch.get(key); if (c) return c;

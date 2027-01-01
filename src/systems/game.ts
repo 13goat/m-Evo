@@ -1,19 +1,25 @@
 import { HEAD_IDS, type HeadId } from '../data/heads';
+import { GIFT, MAPS } from '../data/zones';
 import { BED_DYES, DYES, fullSet, PIECE_IDS, piecePrice, setOf, SLOTS, slotOf, type BedDye, type Dye, type PieceId, type Slot, type Worn } from '../data/costume';
 import { FURN, FURN_IDS, goes, type FurnId, type Spot } from '../data/furniture';
 import { CROP_IDS, CROPS, ITEM_IDS, ITEMS, RARE_IDS, WATER_CUT, type Bag, type CropId, type ItemId } from '../data/items';
 import { AWAY, DUST_COINS, DUST_EVERY, DUST_MAX, GATHERS, GATHER_MAX, JOB_IDS, JOBS, VISIT, type Job } from '../data/jobs';
 import { CRAFT_IDS, craftsOf, easeOf, FIRST_XP, leastOf, lvOf, OLD_XP, spotCraft, tripXp, WORK_XP, type CraftId } from '../data/crafts';
+import { HOUR, isNight, MORNING, SLEEP, WAKE } from '../data/day';
 import type { L } from '../data/lang';
 import { PET_IDS, PETS, type PetId } from '../data/pets';
 import { CRITTER_IDS, isSpot, PLOTS, reach, ROOM, SPOT_IDS, SPOTS, ZONES, type CritterId, type Place, type SpotId, type Zone } from '../data/places';
-import { RECIPE, RECIPES, type Kind, type Recipe } from '../data/recipes';
+import type { Shape } from '../data/clay';
+import { bare, blessed, BLESSINGS, blessOf, HANDMADE, okMark } from '../data/hand';
+import { ALTAR, ARTS, type Art } from '../data/god';
+import { handmade, RECIPE, RECIPES, type Kind, type Recipe } from '../data/recipes';
 import { weatherAt, type Weather } from '../data/weather';
 import { nextLevel, type Stars, type Tier } from './mini';
 import { SCENT } from '../data/skills';
 import { pick, rng } from './rng';
 import { CARE } from './company';
-import { cozy, fits, freeSpot, yardFits, yardSpot, type Placed } from './room';
+import { WORK_LV, WORK_N } from '../data/workshop';
+import { clash, cozy, fits, freeSpot, onBench, riders, yardFits, yardSpot, type Placed } from './room';
 
 /** The first minute, in order. `free` is the open game after it. */
 export const STEPS = ['meet', 'gather', 'craftBed', 'placeBed', 'gift', 'craftHood', 'pet', 'evolve', 'flame', 'free'] as const;
@@ -21,6 +27,10 @@ export type Step = (typeof STEPS)[number];
 export interface Order { needs: Bag; coins: number; shards: number }
 /** The next thing to do towards getting an item, as something the interface can lead the player to. */
 export type Way = { do: 'deliver' } | { do: 'craft'; id: string; item: ItemId } | { do: 'plant' | 'harvest'; item: ItemId; crop: CropId } | { do: 'wait'; item: ItemId; crop: CropId; ripe: number } | { do: 'pick'; item: ItemId; zone: 'camp' | 'farm' } | { do: 'gift'; item: ItemId; pet: PetId } | { do: 'trip'; item: ItemId; spot: SpotId };
+/** A finished piece, with its own shape if it has one. */
+export interface Gift { id: FurnId; s?: Shape }
+/** A piece with a shape of its own, and where it is: in the store or standing somewhere, by its place in that list. */
+export interface Work { at: Spot | 'store'; i: number; id: FurnId; s: Shape }
 export interface Plot { crop: CropId; /** When it will be ripe, ms. */ ripe: number; start: number; wet: boolean }
 export type Offer = { kind: 'packet'; id: CropId } | { kind: 'furn'; id: FurnId } | { kind: 'piece'; id: PieceId } | { kind: 'item'; id: ItemId; n: number };
 export type News = { zone: Zone } | { spot: SpotId } | { pet: PetId } | { recipe: string } | { plots: number } | { room: number } | { set: string } | { craft: CraftId; lv: number };
@@ -33,13 +43,13 @@ export interface Done { item: ItemId | null; n: number; coins: number }
 /** A patch of dust at home. `x` and `y` are shares of the room, 0 to 1. */
 export interface Dust { id: number; x: number; y: number }
 export interface State {
-  v: 1; step: Step; picked: boolean[]; bed: { dye: BedDye; fire: boolean; at: [number, number] | null } | null; lamp: boolean; night: boolean;
+  v: 1; step: Step; picked: boolean[]; bed: { dye: BedDye; fire: boolean; at: [number, number] | null } | null; lamp: boolean; /** Where the lantern stands, once it was moved. Until then it stands beside the bed. */ lampAt: [number, number] | null; /** The time of day, 0 to 24, and whether that is night. */ hour: number; night: boolean;
   inv: Record<ItemId, number>; /** How many of what was cooked or woven are two-star and three-star work. */ fine: Partial<Record<ItemId, [two: number, three: number]>>; coins: number; orders: number;
   pets: Record<PetId, { bond: number; evo: boolean }>; pal: PetId; ask: Partial<Record<PetId, Order>>; /** When each pet last got some attention, in seconds of play. */ cared: Partial<Record<PetId, number>>;
   plots: (Plot | null)[]; packets: CropId[];
   made: string[]; stars: Record<string, Stars>; /** How hard each crafting game is just now. It goes up and down. */ skill: Record<string, number>; /** Points in each skill. They only grow. */ xp: Record<CraftId, number>;
   pieces: PieceId[]; head: HeadId; worn: Worn; dyes: Partial<Record<PieceId, Dye>>;
-  furn: Partial<Record<FurnId, number>>; room: { items: Placed[]; wall: number; floor: number }; /** What stands in the front yard, in yard cells. */ yard: Placed[]; cozyPaid: number;
+  furn: Partial<Record<FurnId, number>>; /** Pieces in the store that have a shape of their own. They are counted in `furn` too. */ clay: { id: FurnId; s: Shape }[]; room: { items: Placed[]; wall: number; floor: number }; /** The workshop, decorated like the home. */ work: { items: Placed[]; wall: number; floor: number }; /** What lies on the altar of art, one work for each art. They still count in `furn`. */ altar: Partial<Record<Art, Gift>>; /** Has the god of art come, and is it resting until morning? */ god: { here: boolean; rest: boolean }; /** What stands in the front yard, in yard cells. */ yard: Placed[]; cozyPaid: number;
   critters: Partial<Record<CritterId, number>>; missed: number; /** The hardest exploring level open at each spot, and rare things ever found. */ tier: Partial<Record<SpotId, number>>; finds: Partial<Record<ItemId, number>>;
   /** Fairies that have lent their double, what it does (null = resting) and how often it has helped. */ doubles: Partial<Record<SpotId, { job: Job | null; n: number }>>; dust: { at: number; list: Dust[] };
   /** The double helping right now and when it leaves; or nobody, and when the next one comes. */ visit: { who: SpotId | null; at: number; last: SpotId | null };
@@ -60,12 +70,12 @@ export function oldXp(made: string[], stars: Record<string, Stars>): Record<Craf
 }
 
 export const fresh = (seed = Math.floor(Math.random() * 1e9)): State => ({
-  v: 1, step: 'meet', picked: Array(CAMP_NODES).fill(false), bed: null, lamp: false, night: false,
+  v: 1, step: 'meet', picked: Array(CAMP_NODES).fill(false), bed: null, lamp: false, lampAt: null, hour: MORNING, night: false,
   inv: Object.fromEntries(ITEM_IDS.map((i) => [i, 0])) as State['inv'], fine: {}, coins: 0, orders: 0,
   pets: Object.fromEntries(PET_IDS.map((p) => [p, { bond: 0, evo: false }])) as State['pets'], pal: 'slime', ask: {}, cared: {},
   plots: Array(12).fill(null), packets: ['carrot', 'cotton'], made: [], stars: {}, skill: { sew: 0, fire: 0, wood: 0 }, xp: { wood: 0, carve: 0, paint: 0, clay: 0, sew: 0, cook: 0 },
   pieces: SLOTS.map((k) => `fox_${k}` as PieceId), head: 'naru', worn: Object.fromEntries(SLOTS.map((k) => [k, `fox_${k}`])) as Worn, dyes: {},
-  furn: {}, room: { items: [], wall: 0, floor: 0 }, yard: [], cozyPaid: 0, critters: {}, missed: 0, tier: {}, finds: {}, doubles: {}, dust: { at: 0, list: [] }, visit: { who: null, at: 0, last: null },
+  furn: {}, clay: [], room: { items: [], wall: 0, floor: 0 }, work: { items: [], wall: 1, floor: 2 }, altar: {}, god: { here: false, rest: false }, yard: [], cozyPaid: 0, critters: {}, missed: 0, tier: {}, finds: {}, doubles: {}, dust: { at: 0, list: [] }, visit: { who: null, at: 0, last: null },
   shop: { day: 0, bought: [] }, giftAt: 0, showAt: 0, seed, clock: 0, times: {},
 });
 
@@ -101,7 +111,7 @@ export class Game {
   /** How brightly something made by hand shines: its best stars so far. Bought things are plain until they are made. */
   shine(id: string): Stars { return this.s.stars[id] ?? 1; }
   /** How cozy the home and its yard are now, with the stars of each piece counted. */
-  get cozyScore() { return cozy([...this.s.room.items, ...this.s.yard], (id) => this.shine('f_' + id)); }
+  get cozyScore() { return cozy([...this.s.room.items, ...this.s.work.items, ...this.s.yard], (id) => this.shine('f_' + id)); }
   get wornShine(): Partial<Record<PieceId, Stars>> { return Object.fromEntries(Object.values(this.s.worn).filter((p) => this.shine(p!) > 1).map((p) => [p, this.shine(p!)])); }
   private pay(n: number) { if (this.s.coins < n) return false; this.s.coins -= n; return true; }
   get set() { return fullSet(this.s.worn); }
@@ -129,7 +139,7 @@ export class Game {
 
   // ---- what is open
   petHere(p: PetId) { return p === 'slime' || (this.free && this.s.orders >= PETS[p].at); }
-  zoneOpen(z: Zone) { return z === 'camp' || (this.free && this.s.orders >= ZONES[z].at); }
+  zoneOpen(z: Zone) { return z === 'camp' || (this.free && this.s.orders >= ZONES[z].at && (z !== 'workshop' || this.lv('wood') >= WORK_LV)); }
   /** Can Naru walk there right now? */
   placeOpen(p: Place) { return isSpot(p) ? this.spotOpen(p) && (p !== 'hill' || this.s.night) : this.zoneOpen(p); }
   spotOpen(k: SpotId) { return this.free && this.s.orders >= SPOTS[k].at; }
@@ -138,7 +148,7 @@ export class Game {
   /** The next order count that opens something, with what it opens. */
   next(): { at: number; what: L[] } | null {
     const all: [number, L][] = [
-      ...Object.values(ZONES).map((z): [number, L] => [z.at, z.name]), ...SPOT_IDS.map((k): [number, L] => [SPOTS[k].at, SPOTS[k].name]),
+      ...Object.values(ZONES).filter((z) => z !== ZONES.workshop).map((z): [number, L] => [z.at, z.name]), ...SPOT_IDS.map((k): [number, L] => [SPOTS[k].at, SPOTS[k].name]),
       ...PET_IDS.map((p): [number, L] => [PETS[p].at, PETS[p].name]), ...PLOTS.map(([a, n]): [number, L] => [a, [`แปลงปลูก ${n} ช่อง`, `${n} farm plots`]]), ...ROOM.map(([a]): [number, L] => [a, ['ห้องกว้างขึ้น', 'A bigger room']]),
     ];
     const at = Math.min(...all.map(([a]) => a).filter((a) => a > this.s.orders));
@@ -157,7 +167,7 @@ export class Game {
   /** One-off things that already exist. */
   owned(r: Recipe) {
     const o = r.out, s = this.s;
-    return 'piece' in o ? s.pieces.includes(o.piece) : 'story' in o ? (o.story === 'lamp' ? s.lamp : o.story === 'bed_fire' ? !!s.bed?.fire : !!s.bed && this.free) : false;
+    return 'furn' in o ? o.furn === ALTAR && !!s.furn[ALTAR] : 'piece' in o ? s.pieces.includes(o.piece) : 'story' in o ? (o.story === 'lamp' ? s.lamp : o.story === 'bed_fire' ? !!s.bed?.fire : !!s.bed && this.free) : false;
   }
   canCraft(id: string) { const r = RECIPE[id]; return !!r && this.known(r) && !this.owned(r) && !this.short(r).length && this.has(this.cost(r)); }
   /** The first wings come free of cloth, so the flame step can be finished with what a new player holds. */
@@ -166,36 +176,39 @@ export class Game {
   firstTime(id: string) { return !this.s.made.includes(id); }
   /** Who does the work when the player would rather not, and how well. */
   helper(kind: Kind): { pet: PetId; stars: Stars } {
-    const by: Record<Kind, PetId> = { sew: 'slime', wood: 'mandro', fire: 'purr' }, p = by[kind], s = this.s;
+    const by: Record<Kind, PetId> = { sew: 'slime', wood: 'mandro', clay: 'mandro', carve: 'mandro', paint: 'loto', fire: 'purr' }, p = by[kind], s = this.s;
     if (this.petHere('loto') && s.pets.loto.evo) return { pet: 'loto', stars: 3 };
     return this.petHere(p) && s.pets[p].evo ? { pet: p, stars: 2 } : { pet: s.pal, stars: 1 };
   }
+  /** Handicraft moves to the workshop when that opens. Until then it is made anywhere, so nobody loses a design. */
+  workshopOnly(r: Recipe) { return handmade(r) && this.zoneOpen('workshop'); }
   // ---- skills: they grow by doing
   lv(k: CraftId) { return lvOf(this.s.xp[k]); }
   /** The skills that are not good enough yet for a design. */
   short(r: Recipe): { k: CraftId; need: number; lv: number }[] { return (Object.entries(r.needs ?? {}) as [CraftId, number][]).map(([k, need]) => ({ k, need, lv: this.lv(k) })).filter((q) => q.lv < q.need); }
   private mainLv(r: Recipe) { const k = craftsOf(r)[0]; return k ? this.lv(k) : 1; }
-  /** How much wider the perfect mark is, and the fewest stars, for own work on a design. Its main skill decides. */
-  ease(r: Recipe) { return easeOf(this.mainLv(r)); }
+  /** How much wider the perfect mark is, and the fewest stars, for own work on a design. Its main skill decides; at a bench the perfect mark goes by the skill of that bench. */
+  ease(r: Recipe, at: CraftId | null = null) { return easeOf(at ? this.lv(at) : this.mainLv(r)); }
   least(r: Recipe): Stars { return leastOf(this.mainLv(r)); }
   /** What the last piece of work or trip taught, for the screen to show. */
   gains: Gain[] = [];
-  private learn(ks: CraftId[], n: number) { this.gains = ks.map((k) => { const was = this.lv(k); this.s.xp[k] += n; const lv = this.lv(k); if (lv > was) this.news.push({ craft: k, lv }); return { k, n, was, lv }; }); }
-  private scored(r: Recipe, stars: Stars) { this.s.stars[r.id] = Math.max(this.s.stars[r.id] ?? 0, stars) as Stars; this.s.skill[r.kind] = nextLevel(this.s.skill[r.kind], stars); }
-  practise(id: string, stars: Stars) { const r = RECIPE[id]; if (!r || !this.owned(r)) return false; this.gains = []; const eased = this.s.skill[r.kind]; this.scored(r, Math.max(stars, this.least(r)) as Stars); this.s.skill[r.kind] = nextLevel(eased, stars); this.changed(null); return true; }
+  private learn(ks: CraftId[], n: number) { const shut = !this.zoneOpen('workshop'); this.gains = ks.map((k) => { const was = this.lv(k); this.s.xp[k] += n; const lv = this.lv(k); if (lv > was) this.news.push({ craft: k, lv }); return { k, n, was, lv }; }); if (shut && this.zoneOpen('workshop')) this.news.push({ zone: 'workshop' }); }
+  /** Remembers the best stars. `played` is how the round really went, and sets how hard the next one is; pottery, carving and painting go by their LV alone. */
+  private scored(r: Recipe, stars: Stars, played: Stars, kind: Kind) { this.s.stars[r.id] = Math.max(this.s.stars[r.id] ?? 0, stars) as Stars; if (kind in this.s.skill) this.s.skill[kind] = nextLevel(this.s.skill[kind], played); }
+  practise(id: string, stars: Stars, kind: Kind = RECIPE[id]?.kind) { const r = RECIPE[id]; if (!r || !this.owned(r)) return false; this.gains = []; this.scored(r, Math.max(stars, this.least(r)) as Stars, stars, kind); this.changed(null); return true; }
 
-  /** Materials are taken here, at the end, so leaving a mini-game half way costs nothing. Returns how many were made. `stars` is how the round went; a practised hand never ends below `least`. */
-  craft(id: string, stars: Stars = 1, byPet = false, dye: BedDye = 'rose'): number {
+  /** Materials are taken here, at the end, so leaving a mini-game half way costs nothing. Returns how many were made. `stars` is how the round went and `kind` which game it was; a practised hand never ends below `least`. */
+  craft(id: string, stars: Stars = 1, byPet = false, dye: BedDye = 'rose', shape?: Shape, kind: Kind = RECIPE[id]?.kind): number {
     const r = RECIPE[id], s = this.s;
     if (!this.canCraft(id) || (byPet && this.firstTime(id) && this.free) || !BED_DYES.includes(dye) || !this.take(this.cost(r))) return 0;
-    this.gains = []; const eased = s.skill[r.kind], least = this.least(r); if (!byPet && stars < least) { this.scored(r, least); s.skill[r.kind] = nextLevel(eased, stars); stars = least; } else if (byPet) s.stars[id] = Math.max(s.stars[id] ?? 0, stars) as Stars; else this.scored(r, stars);
+    this.gains = []; const least = this.least(r); if (!byPet && stars < least) { this.scored(r, least, stars, kind); stars = least; } else if (byPet) s.stars[id] = Math.max(s.stars[id] ?? 0, stars) as Stars; else this.scored(r, stars, stars, kind);
     if (!byPet && this.free) this.learn(craftsOf(r), WORK_XP[stars] + (this.firstTime(id) ? FIRST_XP : 0));
     if (!s.made.includes(id)) s.made.push(id);
     const o = r.out; let n = 1;
     if ('item' in o) { n = o.n * (stars === 3 ? 2 : 1); s.inv[o.item] += n; if (stars > 1) { const f = (s.fine[o.item] ??= [0, 0]); f[stars - 2] += n; } } // three stars: a second helping
-    if ('furn' in o) s.furn[o.furn] = (s.furn[o.furn] ?? 0) + 1;
+    if ('furn' in o) { s.furn[o.furn] = (s.furn[o.furn] ?? 0) + 1; if (shape && !byPet && okMark(o.furn, shape)) s.clay.push({ id: o.furn, s: shape }); }
     if ('piece' in o) { s.pieces.push(o.piece); this.setNews(o.piece); }
-    if ('story' in o) { if (o.story === 'bed') s.bed = { dye, fire: false, at: null }; else if (o.story === 'bed_fire') s.bed!.fire = true; else { s.lamp = true; s.night = true; } }
+    if ('story' in o) { if (o.story === 'bed') s.bed = { dye, fire: false, at: null }; else if (o.story === 'bed_fire') s.bed!.fire = true; else { s.lamp = true; if (!s.night) this.setHour(SLEEP); } }
     if (stars === 2 && !this.at('craftBed', 'craftHood')) s.coins += 5;
     if (this.at('craftBed')) this.to('placeBed');
     else if (this.at('craftHood')) { this.wear('slime_hat'); s.pets.slime.bond++; this.to('pet'); }
@@ -205,10 +218,21 @@ export class Game {
   }
   private open() { this.fillOrders(); this.s.giftAt = this.now() + GIFT_EVERY; this.to('free'); }
   recolorBed(dye: BedDye) { if (!this.s.bed || !this.free) return false; this.s.bed.dye = dye; this.changed(null); return true; }
-  /** The moonlit hill only opens at night. Anyone may rest until dusk; without a lamp to switch, morning comes when Naru leaves the hill. */
-  dusk() { if (!this.free || this.s.night) return false; this.s.night = true; this.changed(null); return true; }
-  dawn() { if (this.s.lamp || !this.s.night) return false; this.s.night = false; this.changed(null); return true; }
-  toggleNight() { if (!this.s.lamp) return false; this.s.night = !this.s.night; this.changed(null); return true; }
+  // ---- the day
+  /** The plots the rain jar has just watered. Whoever shows them empties the list. */
+  rained: number[] = [];
+  private setHour(h: number) { const was = this.s.night; this.s.hour = h; this.s.night = isNight(h); if (was && !this.s.night) { this.s.god.rest = false; this.jarWaters(); } }
+  /** A water jar in the garden gathers rain overnight and waters every thirsty plot at daybreak, once a day. More jars do not water more. */
+  private jarWaters() { if (!this.s.yard.some((p) => p.id === 'jar')) return; for (let i = 0; i < this.plotCount; i++) if (this.water(i)) this.rained.push(i); }
+  /** Time goes by once the game is open. `stay` holds the last moment of the night, so morning never comes while Naru is on the moonlit hill. */
+  pass(secs: number, stay = false) {
+    if (!this.free) return; const s = this.s, was = s.night, h = s.hour + secs / HOUR; if (stay && was && s.hour < WAKE && h >= WAKE) return;
+    this.setHour(h % 24); if (s.night !== was) this.changed(null);
+  }
+  /** The moonlit hill only opens at night. Anyone may rest until dusk. */
+  dusk() { if (!this.free || this.s.night) return false; this.setHour(SLEEP); this.changed(null); return true; }
+  /** The lamp at camp skips ahead to the evening, or to the morning. */
+  skip() { if (!this.s.lamp) return false; this.setHour(this.s.night ? WAKE : SLEEP); this.changed(null); return true; }
 
   // ---- farm
   secs(c: CropId) { return CROPS[c].secs; }
@@ -270,7 +294,7 @@ export class Game {
     const o = this.s.ask[p], s = this.s, bond = this.bondFor(p); if (!this.free || !o || !this.petHere(p) || !this.take(o.needs, true)) return null;
     const was = s.orders, coins = Math.round(o.coins * (this.set === 'post' ? 1.25 : 1));
     s.coins += coins; s.inv.shard += o.shards; const present = this.befond(p, bond); this.care(p); s.orders++; delete s.ask[p];
-    for (const z of Object.keys(ZONES) as Zone[]) if (ZONES[z].at === s.orders) this.news.push({ zone: z });
+    for (const z of Object.keys(ZONES) as Zone[]) if (ZONES[z].at === s.orders && this.zoneOpen(z)) this.news.push({ zone: z });
     for (const k of SPOT_IDS) if (SPOTS[k].at === s.orders) this.news.push({ spot: k });
     for (const q of PET_IDS) if (PETS[q].at === s.orders) this.news.push({ pet: q });
     if (reach(PLOTS, was) !== this.plotCount) this.news.push({ plots: this.plotCount });
@@ -303,17 +327,63 @@ export class Game {
   }
 
   // ---- home
-  placedAt(at: Spot) { return at === 'yard' ? this.s.yard : this.s.room.items; }
-  stock(id: FurnId) { return (this.s.furn[id] ?? 0) - [...this.s.room.items, ...this.s.yard].filter((i) => i.id === id).length; }
-  fits(p: Placed, at: Spot, skip = -1) { return at === 'yard' ? yardFits(this.s.yard, p, this.s.bed?.at ?? undefined, skip) : fits(this.s.room.items, p, this.roomSize, skip); }
-  put(p: Placed, at: Spot = 'home') { if (this.stock(p.id) < 1 || !goes(p.id, at) || !this.fits(p, at)) return false; this.placedAt(at).push({ ...p }); this.changed(null); return true; }
-  freeSpot(id: FurnId) { return freeSpot(this.s.room.items, id, this.roomSize); }
-  yardSpot(id: FurnId, px: number, py: number) { return yardSpot(this.s.yard, id, px, py, this.s.bed?.at ?? undefined); }
-  move(i: number, p: Placed, at: Spot = 'home') { const l = this.placedAt(at), o = l[i]; if (!o || o.id !== p.id || !this.fits(p, at, i)) return false; l[i] = { ...p }; this.changed(null); return true; }
-  store(i: number, at: Spot = 'home') { const l = this.placedAt(at); if (!l[i]) return false; l.splice(i, 1); this.changed(null); return true; }
-  paintRoom(k: 'wall' | 'floor', n: number) { this.s.room[k] = n; this.changed(null); }
+  placedAt(at: Spot) { return at === 'yard' ? this.s.yard : this.roomAt(at).items; }
+  /** The two rooms: what is in them, their colours and their size. */
+  roomAt(at: Spot) { return at === 'work' ? this.s.work : this.s.room; }
+  sizeOf(at: Spot) { return at === 'work' ? WORK_N : this.roomSize; }
+  stock(id: FurnId) { return (this.s.furn[id] ?? 0) - [...this.s.room.items, ...this.s.work.items, ...this.s.yard, ...Object.values(this.s.altar)].filter((i) => i.id === id).length; }
+  /** Of those, the ones that look like the picture, without a shape of their own. */
+  plain(id: FurnId) { return this.stock(id) - this.s.clay.filter((c) => c.id === id).length; }
+  fits(p: Placed, at: Spot, skip = -1) {
+    const l = this.placedAt(at), up = riders(l, skip), rest = up.length ? l.filter((_, k) => !up.includes(k) && k !== skip) : l; if (up.some((k) => clash(rest, this.along(l[k], l[skip], p), -1))) return false; // what stands on the table comes along
+    return at === 'yard' ? yardFits(this.s.yard, p, this.s.bed?.at ?? undefined, skip, this.s.lampAt) : fits(this.placedAt(at), p, this.sizeOf(at), skip) && !(at === 'work' && onBench(p));
+  }
+  private along(o: Placed, from: Placed, to: Placed): Placed { return { ...o, x: o.x + to.x - from.x, y: o.y + to.y - from.y }; }
+  put(p: Placed, at: Spot = 'home') { const k = this.s.clay.findIndex((c) => c.id === p.id && c.s === p.s); if ((p.s ? k < 0 : this.plain(p.id) < 1) || !goes(p.id, at) || !this.fits(p, at)) return false; if (p.s) this.s.clay.splice(k, 1); this.placedAt(at).push({ ...p }); this.changed(null); return true; }
+  freeSpot(id: FurnId, at: Spot = 'home') { return freeSpot(this.placedAt(at), id, this.sizeOf(at), at === 'work' ? onBench : undefined); }
+  yardSpot(id: FurnId, px: number, py: number) { return yardSpot(this.s.yard, id, px, py, this.s.bed?.at ?? undefined, this.s.lampAt); }
+  /** Would the bed or the lantern get in the way of the other, of the present, of a plant or of anything in the garden? `lamp` is where the lantern stands now. */
+  campFits(what: 'bed' | 'lamp', at: [number, number], lamp: [number, number]) {
+    const bed = what === 'bed' ? at : this.s.bed?.at, post = what === 'lamp' ? at : lamp; if (!bed) return false; const was = what === 'bed' ? this.s.bed!.at! : lamp; if (Math.hypot(at[0] - was[0], at[1] - was[1]) < 2) return true; // its own place is always good
+    if (this.s.lamp && ((post[0] - bed[0]) / 108) ** 2 + ((post[1] - 12 - bed[1]) / 58) ** 2 < 1) return false;
+    if (((at[0] - GIFT[0]) / (what === 'bed' ? 130 : 60)) ** 2 + ((at[1] - GIFT[1]) / (what === 'bed' ? 75 : 40)) ** 2 < 1) return false;
+    if (MAPS.camp.nodes.some((n) => ((at[0] - n.at[0]) / (what === 'bed' ? 105 : 45)) ** 2 + ((at[1] - n.at[1]) / (what === 'bed' ? 56 : 26)) ** 2 < 1)) return false; // what grows there stays easy to pick
+    return this.s.yard.every((p, i) => yardFits(this.s.yard, p, bed, i, this.s.lamp ? post : null));
+  }
+  /** Moves the big bed or the lantern. The lantern stays where it is when the bed goes. */
+  moveCamp(what: 'bed' | 'lamp', at: [number, number], lamp: [number, number]) {
+    if (!this.free || !this.s.bed?.at || (what === 'lamp' && !this.s.lamp) || !this.campFits(what, at, lamp)) return false; const to: [number, number] = [Math.round(at[0]), Math.round(at[1])];
+    if (what === 'bed') { if (this.s.lamp) this.s.lampAt = [Math.round(lamp[0]), Math.round(lamp[1])]; this.s.bed.at = to; } else this.s.lampAt = to; this.changed(null); return true;
+  }
+  move(i: number, p: Placed, at: Spot = 'home') { const l = this.placedAt(at), o = l[i]; if (!o || o.id !== p.id || o.s !== p.s || !this.fits(p, at, i)) return false; for (const k of riders(l, i)) l[k] = this.along(l[k], o, p); l[i] = { ...p }; this.changed(null); return true; }
+  store(i: number, at: Spot = 'home') { const l = this.placedAt(at); const p = l[i]; if (!p) return false; l.splice(i, 1); if (p.s) this.s.clay.push({ id: p.id, s: p.s }); this.changed(null); return true; }
+  paintRoom(k: 'wall' | 'floor', n: number, at: Spot = 'home') { this.roomAt(at)[k] = n; this.changed(null); }
   /** A coin gift each time the home gets clearly cozier. */
   cozyGift(score: number) { const next = COZY_STEPS[this.s.cozyPaid]; if (next === undefined || score < next) return 0; const n = 30 + this.s.cozyPaid * 20; this.s.cozyPaid++; this.s.coins += n; this.changed(null); return n; }
+
+  // ---- the god of art
+  /** Does the altar stand in the workshop? */
+  get altarUp() { return this.s.work.items.some((p) => p.id === ALTAR); }
+  /** Three-star work from the store that may be laid down for an art. */
+  giftsFor(k: Art): Gift[] { const ids = FURN_IDS.filter((f) => HANDMADE[f] === k && f !== ALTAR && this.shine('f_' + f) === 3); return ids.flatMap((id) => [...(this.plain(id) > 0 ? [{ id }] : []), ...this.s.clay.filter((c) => c.id === id)]); }
+  /** Lays a work on the altar; what lay there goes back to the store. Nothing is used up. With one for each art the god appears, for good. */
+  offer(k: Art, q: Gift): { came: boolean } | null {
+    if (!this.altarUp || !this.giftsFor(k).some((o) => o.id === q.id && o.s === q.s)) return null;
+    if (q.s) this.s.clay.splice(this.s.clay.findIndex((c) => c.id === q.id && c.s === q.s), 1); this.lift(k); this.s.altar[k] = { ...q };
+    const came = !this.s.god.here && ARTS.every((a) => this.s.altar[a]); if (came) this.s.god = { here: true, rest: false }; this.changed(null); return { came };
+  }
+  private lift(k: Art) { const o = this.s.altar[k]; if (!o) return false; delete this.s.altar[k]; if (o.s) this.s.clay.push({ id: o.id, s: o.s }); return true; }
+  /** Takes a work back into the store. The god stays. */
+  takeBack(k: Art) { if (!this.lift(k)) return false; this.changed(null); return true; }
+  /** Is the god here to be asked? */
+  get godHere() { return this.s.god.here && this.altarUp; }
+  /** Every piece with a shape of its own, in the store or on show. */
+  works(): Work[] { const s = this.s, l: [Work['at'], Gift[]][] = [['store', s.clay], ['work', s.work.items], ['home', s.room.items], ['yard', s.yard]]; return l.flatMap(([at, q]) => q.flatMap((p, i) => (p.s && p.id !== ALTAR ? [{ at, i, id: p.id, s: p.s }] : []))); }
+  /** The god gives one piece a pattern and then rests until morning. Taking a pattern off is free. The piece keeps its own shape either way. */
+  bless(w: Work, n: number | null): Work | null {
+    const o: Gift | undefined = (w.at === 'store' ? this.s.clay : this.placedAt(w.at))[w.i]; if (!this.godHere || !o || o.id !== w.id || o.s !== w.s || o.id === ALTAR || blessOf(o.s) === n || (n !== null && (this.s.god.rest || !BLESSINGS[n]))) return null;
+    o.s = n === null ? bare(w.s) : blessed(w.s, n); if (n !== null) this.s.god.rest = true; this.changed(null); return { ...w, s: o.s };
+  }
 
   // ---- market
   sell(i: ItemId, n: number) { const v = ITEMS[i].sell; if (!v || n < 1 || !this.take({ [i]: n })) return 0; this.s.coins += v * n; this.changed(null); return v * n; }
@@ -415,7 +485,10 @@ export class Game {
   settle() {
     if (!this.zoneOpen('home')) return false; const q = this.s.dust, now = this.now(); if (!q.at || q.at > now + DUST_EVERY) { q.at = now + DUST_EVERY; return false; }
     if (now < q.at) return false; const n = Math.min(3, 1 + Math.floor((now - q.at) / DUST_EVERY)), was = q.list.length; q.at = now + DUST_EVERY;
-    for (let i = 0; i < n && q.list.length < DUST_MAX; i++) { const r = this.roll(); q.list.push({ id: Math.max(0, ...q.list.map((d) => d.id)) + 1, x: 0.08 + r() * 0.84, y: 0.08 + r() * 0.84 }); }
+    for (let i = 0; i < n && q.list.length < DUST_MAX; i++) { // a new patch keeps clear of the others, so that two never look like one torn cloud
+      const r = this.roll(), gap = (p: { x: number; y: number }) => Math.min(9, ...q.list.map((d) => Math.hypot(d.x - p.x, d.y - p.y))), at = Array.from({ length: 8 }, () => ({ x: 0.08 + r() * 0.84, y: 0.08 + r() * 0.84 })).reduce((a, b) => (gap(a) >= 0.25 || gap(a) >= gap(b) ? a : b));
+      q.list.push({ id: Math.max(0, ...q.list.map((d) => d.id)) + 1, ...at });
+    }
     if (q.list.length === was) return false; this.changed(null); return true;
   }
   sweep(id: number): Done | null {

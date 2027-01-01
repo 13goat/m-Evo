@@ -2,21 +2,33 @@
 import { oldFile, drawIcon } from '../draw/icons';
 import { drawCritter } from '../draw/critter';
 import { drawDoll, FH, FW, FY, type Look } from '../draw/doll';
-import { bedArt, BED_ART, FAIRY_CELL, has, PET_SHEET, putMid, putPiece, sheet } from '../draw/art';
+import { drawMoon, drawSky } from '../draw/sky';
+import { EVENT_FACE, type Face } from '../data/day';
+import { bedArt, BED_ART, FAIRY_CELL, has, PET_SHEET, put, putMid, putPiece, ratio, sheet } from '../draw/art';
 import { box, canvas, dot, line, oval, poly, type Ctx } from '../draw/pen';
 import { glint, type Shine } from '../draw/gloss';
 import { drawMade } from '../draw/adorn';
 import type { FurnId } from '../data/furniture';
+import type { Shape } from '../data/clay';
 import { DYES, SETS, setOf, slotOf, type Dye, type PieceId, type Slot } from '../data/costume';
 import { FAIRIES, type CritterId, type SpotId } from '../data/places';
 import { HEADS, type HeadId } from '../data/heads';
 import type { PetId } from '../data/pets';
+import type { GodFace } from '../data/god';
+import { drawGod } from '../draw/god';
 
 const cache = new Map<string, string>();
 const made = (k: string, w: number, h: number, f: (g: Ctx) => void) => { let u = cache.get(k); if (!u) { const c = canvas(w, h); f(c.getContext('2d')!); cache.set(k, (u = c.toDataURL())); } return u; };
 export const iconUrl = (id: string) => (oldFile(id) ? `./art/${oldFile(id)}.webp` : made('i' + id, 128, 128, (g) => drawIcon(g, id, 128)));
 /** Any picture from the atlas, in a square. Empty when it is missing. */
 export const cutUrl = (id: string, s = 96) => (has(id) ? made('x' + id, s, s, (g) => putMid(g, id, s / 2, s / 2, s)) : '');
+/** The little sky god by the clock, in its event dress when there is one. */
+export const skyUrl = (f: Face) => (EVENT_FACE && cutUrl(`sky_${EVENT_FACE}_${f}`, 200)) || cutUrl('sky_' + f, 200) || made('sky' + f, 200, 200, (g) => drawSky(g, f));
+/** The god of art: painted once `god_<face>` is in the atlas, drawn by code until then. Feet at the bottom middle of 240 x 240. */
+export function godInto(g: Ctx, f: GodFace) { const k = has('god_' + f) ? 'god_' + f : has('god_open') ? 'god_open' : ''; if (k) { const h = 232 / ratio(k); put(g, k, 4, 232 - h, 232, h); } else drawGod(g, f); }
+export const godUrl = (f: GodFace = 'open') => made('god' + f, 240, 240, (g) => godInto(g, f));
+/** What goes round the clock. */
+export const ballUrl = (night: boolean) => cutUrl(night ? 'sky_moon' : 'sky_sun') || (night ? made('moonball', 96, 96, drawMoon) : iconUrl('w_sun'));
 /** The bed with its rim; `fire` adds the flame pattern. */
 export const bedUrl = (d: Dye, fire: boolean) => { const b = bedArt(d, 'back'), f = bedArt(d, 'fire_front'); return b && f ? made(`bed${d}${fire}`, 200, 137, (g) => { g.imageSmoothingQuality = 'high'; g.drawImage(b, 0, 0, 200, (200 * BED_ART.h) / BED_ART.w); if (fire) g.drawImage(f, 0, 0, 200, 137); }) : `./art/bed_${d}_${fire ? 'fire_' : ''}front.webp`; };
 export const critterUrl = (id: CritterId) => made('c' + id, 144, 144, (g) => drawCritter(g, id, 144, true));
@@ -30,12 +42,12 @@ const spark = (g: Ctx, s: Shine) => { if (s === 3) { g.setTransform(1, 0, 0, 1, 
 export const pieceUrl = (p: PieceId, dye?: Dye, shine: Shine = 1) => made(`p${p}${dye ?? ''}${shine}`, 144, 144, (g) => { if (putPiece(g, p, dye && dye !== 'own' ? DYES[dye].c : undefined, shine)) { spark(g, shine); return; } const [x, y, s] = CROP[slotOf(p)]; g.scale(144 / s, 144 / s); g.translate(-x, -y); drawDoll(g, { worn: { [slotOf(p)]: p }, dyes: dye ? { [p]: dye } : {} }, 0); });
 const trims = new Map<string, [HTMLCanvasElement, number, number, number, number]>();
 /** Fits a piece of furniture into a picture, measured by what is really drawn, with a little room for soft edges. */
-export function furnInto(g: Ctx, id: FurnId, r: number, w: number, h: number, shine: Shine = 1) {
-  let t = trims.get(id + r + shine);
-  if (!t) { const c = canvas(900, 900), q = c.getContext('2d', { willReadFrequently: true })!; q.translate(450, 480); q.scale(2, 2); drawMade(q, id, r, shine); const d = q.getImageData(0, 0, 900, 900).data; let x0 = 900, y0 = 900, x1 = 0, y1 = 0; for (let y = 0; y < 900; y += 2) for (let x = 0; x < 900; x += 2) if (d[(y * 900 + x) * 4 + 3] > 40) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 2); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 2); } trims.set(id + r + shine, (t = [c, x0 - 3, y0 - 3, Math.max(1, x1 - x0 + 6), Math.max(1, y1 - y0 + 6)])); }
-  const [c, x, y, W, H] = t, k = Math.min((w * 0.9) / W, (h * 0.9) / H, 1.5); g.drawImage(c, x, y, W, H, (w - W * k) / 2, (h - H * k) / 2, W * k, H * k);
+export function furnInto(g: Ctx, id: FurnId, r: number, w: number, h: number, shine: Shine = 1, shape?: Shape) {
+  const key = id + r + shine + (shape ?? ''); let t = trims.get(key);
+  if (!t) { const c = canvas(900, 900), q = c.getContext('2d', { willReadFrequently: true })!; q.translate(450, 480); q.scale(2, 2); drawMade(q, id, r, shine, shape); const d = q.getImageData(0, 0, 900, 900).data; let x0 = 900, y0 = 900, x1 = 0, y1 = 0; for (let y = 0; y < 900; y += 2) for (let x = 0; x < 900; x += 2) if (d[(y * 900 + x) * 4 + 3] > 40) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 2); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 2); } trims.set(key, (t = [c, x0 - 3, y0 - 3, Math.max(1, x1 - x0 + 6), Math.max(1, y1 - y0 + 6)])); }
+  const [c, x, y, W, H] = t, k = Math.min((w * 0.9) / W, (h * 0.9) / H, shape ? 2.2 : 1.5); g.drawImage(c, x, y, W, H, (w - W * k) / 2, (h - H * k) / 2, W * k, H * k);
 }
-export const furnUrl = (id: FurnId, shine: Shine = 1) => made('f' + id + shine, 144, 144, (g) => { furnInto(g, id, 0, 144, 144, shine); });
+export const furnUrl = (id: FurnId, shine: Shine = 1, shape?: Shape) => made('f' + id + shine + (shape ?? ''), 144, 144, (g) => { furnInto(g, id, 0, 144, 144, shine, shape); });
 /** The dressed character, standing in the middle of the canvas. */
 export function dollInto(g: Ctx, look: Look, w: number, h: number, frame = 0, happy = true) {
   const k = (h * 0.94) / FH; g.save(); g.translate(w / 2 - (FW / 2) * k, h - FY * k - h * 0.05); g.scale(k, k); drawDoll(g, look, frame, happy); g.restore();

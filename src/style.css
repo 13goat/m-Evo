@@ -2,7 +2,7 @@
 *{box-sizing:border-box;margin:0;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:#7fae4a;color:var(--ink);font:16px/1.45 Mitr,system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
-button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:var(--hand,pointer);touch-action:manipulation}
 button:focus-visible,canvas:focus-visible{outline:3px solid #2b6fd6;outline-offset:2px}
 .card:focus{outline:none}.x{border-radius:14px}
 #game,#game canvas{position:fixed;inset:0;display:block}
@@ -55,11 +55,11 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #2b6fd6;outline-offs
 .big{width:170px;height:150px;object-fit:contain}.big.dark{filter:brightness(0);opacity:.4}
 .news{display:grid;gap:10px;margin-bottom:16px}.news>div{display:flex;gap:14px;align-items:center;background:#fffdf5;border-radius:16px;padding:8px 14px}.news img{width:56px;height:56px;object-fit:contain}.news b{font-weight:600;font-size:18px}
 .bars{display:grid;gap:12px}.bars>div{display:grid;grid-template-columns:150px 1fr 60px;gap:12px;align-items:center}.meter{height:16px;border-radius:9px;background:#e6d2a5;overflow:hidden}.meter i{display:block;height:100%;background:#7fae4a}section{margin-bottom:16px}section h3{margin-bottom:8px}
-.mapbox{position:relative}.hint.slide{display:none}.world{position:relative;width:100%;aspect-ratio:5/3;max-height:calc(100vh - 160px);background-size:100% 100%;border-radius:18px;border:3px solid var(--gold)}.pin{position:absolute;translate:-50% -50%;display:grid;justify-items:center;padding:7px 12px;border-radius:16px;background:#fff8e6f2;box-shadow:0 0 0 3px var(--gold2),0 5px 0 #0003;line-height:1.2;font-size:15px;white-space:nowrap}.pin img{width:34px;height:34px;object-fit:contain}.pin.spot{box-shadow:0 0 0 3px #4c8a4a,0 5px 0 #0003}.pin.now{background:#ffe08a}.pin.shut{background:#d9d0c0f0;color:#5c5144;box-shadow:0 0 0 3px #9a8f80}.pin.shut img{width:24px;height:24px}.pin small{font-size:12px}
+.mapbox{position:relative}.hint.slide{display:none}.world{position:relative;width:100%;aspect-ratio:5/3;max-height:calc(100vh - 230px);background-size:100% 100%;border-radius:18px;border:3px solid var(--gold)}.pin{position:absolute;translate:-50% -50%;display:grid;justify-items:center;padding:7px 12px;border-radius:16px;background:#fff8e6f2;box-shadow:0 0 0 3px var(--gold2),0 5px 0 #0003;line-height:1.2;font-size:15px;white-space:nowrap}.pin img{width:34px;height:34px;object-fit:contain}.pin.spot{box-shadow:0 0 0 3px #4c8a4a,0 5px 0 #0003}.pin.now{background:#ffe08a}.pin.shut{background:#d9d0c0f0;color:#5c5144;box-shadow:0 0 0 3px #9a8f80}.pin.shut img{width:24px;height:24px}.pin small{font-size:12px}
 /* 16px or more: iOS zooms the whole page in on a smaller text box, and keeps it zoomed after a reload */
 .opts{display:grid;gap:12px}textarea{width:100%;height:64px;border-radius:12px;border:2px solid #d9bd85;padding:8px;font:16px ui-monospace,monospace;resize:none;user-select:text;-webkit-user-select:text;background:#fff;color:var(--ink)}
 .fake{height:180px;margin:14px 0;border-radius:18px;display:grid;place-items:center;background:repeating-linear-gradient(45deg,#ffe3a8 0 18px,#ffd68a 18px 36px)}.fake img{width:170px}#ad .card{width:min(460px,100%);text-align:center}
-#mini .card{width:min(780px,100%)}#mini header{align-items:baseline}#mLevel{color:var(--mute);white-space:nowrap}#mView{display:block;width:100%;height:min(460px,58vh);margin-top:8px;border-radius:20px;touch-action:none;cursor:pointer}#mini .row{min-height:56px;align-items:center;margin-top:10px}#mAuto{min-height:44px;padding:0 14px;color:var(--mute);text-decoration:underline;text-underline-offset:4px}
+#mini .card{width:min(780px,100%)}#mini header{align-items:baseline}#mLevel{color:var(--mute);white-space:nowrap}#mView{display:block;width:100%;height:min(460px,58vh);margin-top:8px;border-radius:20px;touch-action:none;cursor:var(--hand,pointer)}#mini .row{min-height:56px;align-items:center;margin-top:10px}#mAuto{min-height:44px;padding:0 14px;color:var(--mute);text-decoration:underline;text-underline-offset:4px}
 #load{position:fixed;inset:0;z-index:9;display:grid;place-content:center;justify-items:center;gap:14px;background:#7fae4a}#load img{width:190px;animation:bob .6s infinite alternate}#load div{width:220px;height:16px;border-radius:9px;background:#4d7328;overflow:hidden}#load i{display:block;height:100%;width:0;background:#ffd36b}
 #bMap.hot{animation:bob .6s infinite alternate}#bHome.shut img{filter:grayscale(1);opacity:.5}
 .seed{height:70px;width:58px}.seed .cost{display:inline-flex;align-items:center;gap:2px}.seed .cost img{width:14px;height:14px}.seed .secs{color:var(--mute)}
@@ -106,3 +106,32 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #2b6fd6;outline-offs
 @media(min-width:701px){.skills{grid-template-columns:repeat(6,minmax(0,1fr))}}
 .side .need button{padding:2px 9px 2px 5px;font-size:14px;gap:4px}.side .need button img{width:23px;height:23px}
 #toast{white-space:pre-line}
+
+/* the time of day: the sun or the moon goes once round the little sky god */
+#bTime{position:absolute;right:12px;top:72px;width:76px;height:76px;border-radius:50%;background:radial-gradient(circle,#fff6da 45%,#ffe2a0 66%);box-shadow:0 2px 5px #0004}#bTime.night{background:radial-gradient(circle,#c9c6f2 40%,#6c6ab6 68%)}
+#bTime svg{position:absolute;inset:0;transform:rotate(-90deg)}#bTime circle{fill:none;stroke:#e6c583;stroke-width:11}#bTime.night circle{stroke:#35336e}#bTime #tArc{stroke:#f58a1f;stroke-width:7;stroke-linecap:round}#bTime.night #tArc{stroke:#a9b8ff}
+#tFace{position:absolute;inset:12px;width:52px;height:52px;object-fit:contain}#bTime.night #tFace{animation:doze 3.4s ease-in-out infinite alternate;transform-origin:50% 90%}@keyframes doze{to{transform:scale(1.03,.95)}}
+#tBall{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;transform:rotate(var(--at)) translateY(-33px) rotate(calc(var(--at)*-1))}#tBall img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 1px 1px #0006)}
+#tNow{position:absolute;left:50%;bottom:-27px;translate:-50% 0;padding:0 8px;border-radius:9px;background:var(--ink);color:#fff8e6;font-size:13px;font-weight:600;line-height:18px}
+@media(max-width:700px){#bTime{top:112px;right:10px;scale:.86;transform-origin:100% 0}}
+@media(max-height:460px){#bTime{top:64px;scale:.7;transform-origin:100% 0}}
+@media(prefers-reduced-motion:reduce){#bTime.night #tFace{animation:none}}
+/* the shortcut to a favourite place, and picking it under the map */
+#bFav{position:absolute;left:12px;top:50%;translate:0 -50%;width:78px;min-height:70px;display:grid;justify-items:center;align-content:center;gap:1px;padding:6px 4px}#bFav img{width:36px;height:36px;object-fit:contain}#bFav span{font-size:14px;line-height:1.1;text-align:center}
+.favs{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:9px}.favs b{font-size:15px;margin-right:4px}.favs button{display:flex;align-items:center;gap:5px;min-height:44px;padding:4px 12px 4px 8px;border-radius:14px;background:#fff8e6;box-shadow:0 0 0 2px var(--gold2);font-size:15px}.favs button img{width:26px;height:26px;object-fit:contain}.favs button.on{background:#ffe08a;box-shadow:0 0 0 3px var(--ink)}
+@media(max-width:700px){.favs{flex-wrap:nowrap;overflow-x:auto;padding:3px 3px 6px}.favs b,.favs button{flex:none}#bFav{left:6px;width:66px;min-height:62px}#bFav img{width:30px;height:30px}#bFav span{font-size:12px}}
+@media(max-height:460px){#bFav{width:60px;min-height:52px}#bFav img{width:26px;height:26px}#bFav span{font-size:11px}}
+
+/* the house button: an arrow into the house, or out of it */
+#bHome i{position:relative;display:block;line-height:0}#dock>#bHome.pill .way{position:absolute;left:-11px;bottom:-3px;width:25px;height:22px;filter:drop-shadow(0 0 1.5px #5a3318) drop-shadow(0 1px 1px #5a3318)}#dock>#bHome.pill.out .way{transform:scaleX(-1)}
+@media(max-width:700px),(max-height:460px){#dock>#bHome.pill .way{left:-8px;bottom:2px;width:20px;height:18px}}
+/* indoors the room fills the middle, so the shortcut sits in the corner */
+#bFav.low{top:auto;translate:none;bottom:104px}@media(max-height:460px){#bFav.low{bottom:72px}}
+
+/* workshop */
+#bWork{position:absolute;right:16px;bottom:166px;display:flex;align-items:center;gap:8px;padding:8px 16px 8px 10px;min-height:52px;font-weight:600}#bWork img{width:32px;height:32px;object-fit:contain}#bWork.shut{opacity:.8}#bWork.shut img{filter:grayscale(1)}@media(max-height:460px){#bWork{bottom:132px;min-height:44px}}
+.atbench{display:flex;align-items:center;gap:10px;margin-bottom:10px}.atbench>img{width:38px;height:38px;object-fit:contain}.atbench>div{flex:1;max-width:260px}#toast{white-space:pre-line}
+button:not(:disabled):active,#mView:active{cursor:var(--hand-down,pointer)}button:disabled{cursor:default}
+
+/* the altar of art */
+.grid.four{grid-template-columns:repeat(4,minmax(0,1fr));max-width:480px;margin:10px auto}.tile small.do{color:var(--mute);font-size:12px}.about img.black{filter:brightness(0);opacity:.82}.about.flat+.row{justify-content:center;margin-bottom:12px}.grid.three{margin:6px auto 10px}

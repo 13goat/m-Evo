@@ -1,7 +1,8 @@
 import { FURN, type FurnId } from '../data/furniture';
 import { size } from '../systems/room';
+import type { CraftId } from '../data/crafts';
 import { dark, dot, flower, light, line, mix, oval, poly, shape, type Ctx } from './pen';
-import { putFurn, sheet } from './art';
+import { putBench, putFurn, sheet } from './art';
 
 /** One room cell on screen: a 2:1 diamond, and how tall one cell of height is. */
 export const HW = 40, HH = 20, HZ = 40;
@@ -41,6 +42,7 @@ const PARTS: Partial<Record<FurnId, Part[]>> = {
   nestp: [b(0.06, 0.06, 0, 1.88, 1.88, 0.4, W2, 'cyl'), b(0.3, 0.3, 0.38, 1.4, 1.4, 0.04, '#2f7f82', 'cyl')],
   nestl: [b(0.06, 0.06, 0, 1.88, 1.88, 0.34, '#d8cbb8', 'cyl'), b(0.3, 0.3, 0.32, 1.4, 1.4, 0.04, '#4fa0a8', 'cyl')],
   fountain: [b(0.1, 0.1, 0, 1.8, 1.8, 0.4, '#a7a9b8', 'cyl'), b(0.3, 0.3, 0.38, 1.4, 1.4, 0.04, '#7fd0ea', 'cyl'), b(0.82, 0.82, 0.4, 0.36, 0.36, 0.7, '#b8bac8', 'cyl'), b(0.55, 0.55, 1.1, 0.9, 0.9, 0.14, '#7fd0ea', 'cyl')],
+  altar: [b(0.02, 0.02, 0, 1.96, 1.96, 0.2, '#b8a8cc', 'cyl'), b(0.24, 0.24, 0.2, 1.52, 1.52, 0.22, '#efe2cf', 'cyl'), b(0.62, 0.62, 0.42, 0.76, 0.76, 0.5, '#d8c4e4', 'cyl'), b(0.52, 0.52, 0.92, 0.96, 0.96, 0.1, '#f2c14e', 'cyl')],
   lotusl: [b(0.16, 0.16, 0, 0.68, 0.68, 0.16, '#5a9a5a', 'cyl'), b(0.14, 0.14, 0.14, 0.72, 0.72, 0.6, '#ff9dba', 'flower')],
 };
 /** Turns a part a quarter step inside a footprint of w x d. */
@@ -63,13 +65,27 @@ export function drawFurn(g: Ctx, id: FurnId, r: number, t = 0) {
   const f = FURN[id];
   if (f.layer === 'wall') return onWall(g, id, r % 2, f.w, t);
   if (f.layer === 'rug') { const { w, d } = size(id, r), [cx, cy] = iso(w / 2, d / 2); if (id === 'stones') { for (const u of [0.18, 0.5, 0.82]) { const [x, y] = iso(w * (w > d ? u : 0.5), d * (d > w ? u : 0.5)); oval(g, '#a7a9b8', x, y, 21, 11, 0, 2); } return; } if (id === 'rug') for (const [k, c] of [[1, '#e8705a'], [0.82, '#fff0d8'], [0.62, '#f5b04a'], [0.36, '#e8705a']] as const) shape(g, c, () => g.ellipse(cx, cy, w * HW * 0.68 * k, w * HH * 0.68 * k, 0, 0, 7), { flat: true, line: k === 1 ? 2.4 : 1 }); else for (const [k, c] of [[0.08, '#5a7ab8'], [0.26, '#fff0d8'], [0.4, '#8fb7e0']] as const) poly(g, c, [...iso(k, k), ...iso(w - k, k), ...iso(w - k, d - k), ...iso(k, d - k)], k === 0.08 ? 2.4 : 1); return; }
-  const parts = PARTS[id]!.map((p) => spin(p, f.w, f.d, r));
+  solids(g, PARTS[id]!.map((p) => spin(p, f.w, f.d, r)), t);
+}
+/** Draws the parts of one thing from back to front. */
+function solids(g: Ctx, parts: Part[], t: number) {
   parts.sort((p, q) => { // p behind q when it ends before q starts on some axis
     const before = (a: Part, c: Part) => a.x + a.w <= c.x + 0.011 || a.y + a.d <= c.y + 0.011 || a.z + a.h <= c.z + 0.011, x = before(p, q), y = before(q, p);
     return x === y ? p.x + p.y + p.z + (p.w + p.d) / 2 - (q.x + q.y + q.z + (q.w + q.d) / 2) : x ? -1 : 1;
   });
   for (const p of parts) solid(g, p, t);
 }
+/** The benches of the workshop, two cells wide, facing +y. Code sketches until they are painted. */
+const top = (c: string) => [...legs(2, 1, 0.6, W, 0.1, 0.16), b(0.02, 0.04, 0.6, 1.96, 0.92, 0.12, c)], S = '#8a8a9a', TEAL = '#5aa3a0', CLAY = '#d9764a';
+const BENCH: Record<CraftId, Part[]> = {
+  wood: [...top(W2), b(0.1, 0.04, 0.72, 1.8, 0.08, 0.8, W), b(0.3, 0.12, 1.0, 0.1, 0.04, 0.4, S), b(0.6, 0.12, 1.1, 0.34, 0.04, 0.12, S), b(1.2, 0.12, 0.95, 0.5, 0.04, 0.3, light(S, 0.4)), b(0.3, 0.42, 0.72, 1.1, 0.3, 0.1, light(W2, 0.4)), b(1.6, 0.4, 0.72, 0.24, 0.4, 0.24, S)],
+  carve: [...top(dark(W2, 0.15)), b(0.14, 0.2, 0.72, 0.5, 0.5, 0.1, '#a7a9b8'), b(0.2, 0.26, 0.82, 0.38, 0.38, 0.5, light(W2, 0.3), 'cyl'), b(0.24, 0.3, 1.32, 0.3, 0.3, 0.3, light(W2, 0.3), 'cyl'), b(1.0, 0.16, 0.72, 0.8, 0.16, 0.3, W), ...[1.08, 1.28, 1.48, 1.66].map((x) => b(x, 0.2, 1.02, 0.07, 0.07, 0.3, S)), b(1.1, 0.55, 0.72, 0.5, 0.12, 0.08, RED)],
+  paint: [b(0.12, 0.2, 0, 0.1, 0.12, 2, W), b(1.06, 0.2, 0, 0.1, 0.12, 2, W), b(0.04, 0.32, 0.7, 1.2, 0.08, 1.1, CREAM), b(0.14, 0.4, 0.8, 1, 0.02, 0.36, '#8fcf6a'), b(0.14, 0.4, 1.16, 1, 0.02, 0.54, '#8fb7e0'), b(0.7, 0.42, 1.36, 0.24, 0.02, 0.24, '#ffd24a'), b(1.36, 0.3, 0, 0.56, 0.56, 0.6, W2), ...[[1.42, 0.36, RED], [1.68, 0.36, '#ffd24a'], [1.42, 0.62, TEAL], [1.68, 0.62, '#7a8ad0']].map(([x, y, c]) => b(x as number, y as number, 0.6, 0.18, 0.18, 0.18, c as string, 'cyl'))],
+  clay: [b(0.1, 0.1, 0, 0.84, 0.84, 0.5, W, 'cyl'), b(0.14, 0.14, 0.5, 0.76, 0.76, 0.08, '#b8bac8', 'cyl'), b(0.3, 0.3, 0.58, 0.44, 0.44, 0.42, CLAY, 'cyl'), b(0.36, 0.36, 1, 0.32, 0.32, 0.14, light(CLAY, 0.2), 'cyl'), b(1.1, 0.14, 0, 0.84, 0.6, 0.7, W2), b(1.16, 0.24, 0.7, 0.34, 0.34, 0.4, CLAY, 'cyl'), b(1.54, 0.24, 0.7, 0.34, 0.34, 0.26, CREAM, 'cyl')],
+  sew: [...top(W2), b(0.3, 0.3, 0.72, 0.9, 0.34, 0.1, '#2f8f95'), b(1, 0.36, 0.82, 0.18, 0.22, 0.4, '#2f8f95'), b(0.34, 0.36, 1.22, 0.84, 0.22, 0.16, '#2f8f95'), b(0.38, 0.4, 0.92, 0.12, 0.14, 0.3, S), b(0.1, 0.66, 0.72, 0.8, 0.26, 0.04, '#f59ab0'), ...[[1.42, RED], [1.66, '#ffd24a']].map(([x, c]) => b(x as number, 0.3, 0.72, 0.22, 0.22, 0.6, c as string, 'cyl'))],
+  cook: [b(0.04, 0.08, 0, 1.92, 0.84, 0.72, '#a7a9b8'), b(0.3, 0.9, 0.12, 0.6, 0.04, 0.4, '#ff9a3c'), b(0, 0.04, 0.72, 2, 0.92, 0.1, W2), b(0.2, 0.18, 0.82, 0.7, 0.7, 0.4, '#5a5a6a', 'cyl'), b(0.28, 0.26, 1.2, 0.54, 0.54, 0.04, '#f0a04a', 'cyl'), b(1.2, 0.36, 0.82, 0.6, 0.4, 0.08, light(W2, 0.4)), b(1.36, 0.44, 0.9, 0.28, 0.24, 0.16, '#f08a35', 'cyl')],
+};
+export function drawBench(g: Ctx, craft: CraftId, r: number, t = 0) { if (!putBench(g, craft, r)) solids(g, BENCH[craft].map((p) => spin(p, 2, 1, r)), t); }
 function onWall(g: Ctx, id: FurnId, side: number, w: number, t: number) {
   // u runs along the wall in cells, v is height in cells
   const P = (u: number, v: number): [number, number] => (side ? iso(u, 0, v) : iso(0, u, v)), quad = (c: string, u0: number, v0: number, u1: number, v1: number, l = 2) => poly(g, c, [...P(u0, v0), ...P(u1, v0), ...P(u1, v1), ...P(u0, v1)], l);

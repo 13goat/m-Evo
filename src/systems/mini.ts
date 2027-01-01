@@ -1,5 +1,6 @@
-/** Rules of the mini-games: three for crafting, five for exploring, one for making friends. No drawing here. Nobody can fail: skill only decides the stars. A round that ends early on traps still brings home the basic amount. */
+/** Rules of the mini-games: four for crafting, five for exploring, one for making friends. No drawing here. Nobody can fail: skill only decides the stars. A round that ends early on traps still brings home the basic amount. */
 import { NO_AID, type Aid } from '../data/skills';
+import { along, packShape, type Form } from '../data/clay';
 export type Stars = 1 | 2 | 3;
 export const MAX_LEVEL = 5;
 const at = <T>(list: T[], level: number): T => list[Math.min(level, list.length - 1)];
@@ -7,7 +8,7 @@ const at = <T>(list: T[], level: number): T => list[Math.min(level, list.length 
 /** Gets harder after a good result and eases off after a rough one, so the pressure stays just above comfortable. */
 export const nextLevel = (level: number, stars: Stars) => Math.max(0, Math.min(MAX_LEVEL, level + (stars === 1 ? -1 : 1)));
 
-const toStars = (score: number): Stars => (score >= 0.82 ? 3 : score >= 0.5 ? 2 : 1);
+export const toStars = (score: number): Stars => (score >= 0.82 ? 3 : score >= 0.5 ? 2 : 1);
 
 // Gaps between stitches in beats: steady first, then syncopated.
 const RHYTHM = [[1], [1, 1, 1, 0.5, 0.5], [1, 0.5, 0.5, 1, 1, 0.5, 0.5, 1], [0.5, 0.5, 1, 0.5, 0.5, 1, 1.5, 0.5]];
@@ -18,10 +19,11 @@ export class Sew {
   readonly beat: number; readonly holes: { t: number; hit: Hit | null }[] = [];
   readonly perfect: number; readonly good: number;
   combo = 0; best = 0; strays = 0;
-  constructor(readonly level: number, ease = 1) {
+  /** `few`: fewer stitches, when embroidery comes after. */
+  constructor(readonly level: number, ease = 1, few = false) {
     this.beat = at([0.68, 0.6, 0.55, 0.5, 0.46, 0.42], level);
     const p = at([0.1, 0.09, 0.08, 0.07, 0.065, 0.06], level); this.perfect = p * ease; this.good = p * 1.9;
-    const n = at([6, 8, 10, 12, 14, 16], level), r = at([RHYTHM[0], RHYTHM[1], RHYTHM[1], RHYTHM[2], RHYTHM[2], RHYTHM[3]], level);
+    const n = at(few ? [5, 6, 7, 8, 9, 10] : [6, 8, 10, 12, 14, 16], level), r = at([RHYTHM[0], RHYTHM[1], RHYTHM[1], RHYTHM[2], RHYTHM[2], RHYTHM[3]], level);
     let t = 1.5;
     for (let i = 0; i < n; i++) { this.holes.push({ t, hit: null }); t += r[i % r.length] * this.beat; }
   }
@@ -39,10 +41,8 @@ export class Sew {
     h.hit = off <= this.perfect ? 'perfect' : 'good'; this.best = Math.max(this.best, ++this.combo);
     return h.hit;
   }
-  get stars(): Stars {
-    const s = this.holes.reduce((a, h) => a + (h.hit === 'perfect' ? 1 : h.hit === 'good' ? 0.65 : 0), 0) - this.strays * 0.35;
-    return toStars(s / this.holes.length);
-  }
+  get score() { return Math.max(0, this.holes.reduce((a, h) => a + (h.hit === 'perfect' ? 1 : h.hit === 'good' ? 0.65 : 0), 0) - this.strays * 0.35) / this.holes.length; }
+  get stars(): Stars { return toStars(this.score); }
 }
 
 export class Fire {
@@ -50,9 +50,10 @@ export class Fire {
   v = 0;
   readonly width: number; readonly need: number; private speed: number;
   /** Seconds before the flame settles by itself, so the game always ends. */
-  readonly limit = 13;
-  constructor(readonly level: number, ease = 1) {
-    this.width = at([0.36, 0.32, 0.28, 0.25, 0.22, 0.2], level) * ease; this.speed = at([0.5, 0.7, 0.9, 1.1, 1.3, 1.5], level); this.need = at([4.5, 5, 5.5, 6, 6.5, 7], level);
+  readonly limit: number;
+  /** `part`: how much of a whole fire it is, when it is one step of a dish. */
+  constructor(readonly level: number, ease = 1, part = 1) { this.limit = 13 * part;
+    this.width = at([0.36, 0.32, 0.28, 0.25, 0.22, 0.2], level) * ease; this.speed = at([0.5, 0.7, 0.9, 1.1, 1.3, 1.5], level); this.need = at([4.5, 5, 5.5, 6, 6.5, 7], level) * part;
   }
   get zone() { return 0.52 + Math.sin(this.t * this.speed) * 0.2 + Math.sin(this.t * this.speed * 2.3 + 1) * 0.08; }
   get hot() { return Math.abs(this.heat - this.zone) <= this.width / 2; }
@@ -65,7 +66,8 @@ export class Fire {
     if (this.hot) this.done += dt;
     if (this.t > GRACE) this.inside += this.hot ? dt : 0;
   }
-  get stars(): Stars { return toStars(this.inside / Math.max(0.1, this.t - GRACE)); }
+  get score() { return Math.min(1, this.inside / Math.max(0.1, this.t - GRACE)); }
+  get stars(): Stars { return toStars(this.score); }
 }
 /** Time to bring the flame up before it counts. */
 export const GRACE = 1.6;
@@ -73,14 +75,46 @@ export const GRACE = 1.6;
 /** Woodwork: a mark sweeps back and forth, tap while it is over the nail. */
 export class Nail {
   t = 0; i = 0; readonly hits: Hit[] = []; readonly n: number; readonly period: number; readonly perfect: number; readonly good: number;
-  constructor(readonly level: number, ease = 1) { this.n = at([5, 5, 6, 6, 7, 8], level); this.period = at([2.2, 1.9, 1.65, 1.45, 1.3, 1.15], level); const p = at([0.1, 0.09, 0.08, 0.07, 0.065, 0.06], level); this.perfect = p * ease; this.good = p * 2.2; }
+  /** `few`: fewer nails, when sawing came before. */
+  constructor(readonly level: number, ease = 1, few = false) { this.n = at(few ? [3, 4, 4, 5, 5, 6] : [5, 5, 6, 6, 7, 8], level); this.period = at([2.2, 1.9, 1.65, 1.45, 1.3, 1.15], level); const p = at([0.1, 0.09, 0.08, 0.07, 0.065, 0.06], level); this.perfect = p * ease; this.good = p * 2.2; }
   /** -1 to 1; 0 is right over the nail. */
   get pos() { return Math.sin((this.t / this.period) * Math.PI * 2 + 1.2); }
   get over() { return this.i >= this.n; }
   get progress() { return this.i / this.n; }
   update(dt: number) { this.t += dt; }
   tap(): Hit | null { if (this.over) return null; const d = Math.abs(this.pos), h: Hit = d <= this.perfect * 1.6 ? 'perfect' : d <= this.good * 1.6 ? 'good' : 'miss'; this.hits.push(h); this.i++; return h; }
-  get stars(): Stars { return toStars(this.hits.reduce((a, h) => a + (h === 'perfect' ? 1 : h === 'good' ? 0.65 : 0), 0) / this.n); }
+  get score() { return this.hits.reduce((a, h) => a + (h === 'perfect' ? 1 : h === 'good' ? 0.65 : 0), 0) / this.n; }
+  get stars(): Stars { return toStars(this.score); }
+}
+
+/** Pottery: a tool slides down the turning clay by itself. Holding presses it in, letting go draws it out, and what it leaves should come close to the shape inside.
+ *  There is no difficulty that goes up and down here. The pottery LV decides: the hand gets help, and the shapes get stranger. */
+export class Clay {
+  static readonly ROWS = 120; static readonly TIME = 9; static readonly LEAD = 1.5;
+  /** Where the tool went at each height, 1 = never touched. */
+  private readonly path: number[] = Array(Clay.ROWS).fill(1);
+  /** The clay left at each height. Wet clay has no sharp steps: it settles into a smooth line around what was cut. */
+  readonly cut: number[] = Array(Clay.ROWS).fill(1); /** How far down the tool is: 0 the rim, 1 the foot. It starts above, to give time to press in. */ y = -Clay.LEAD / Clay.TIME; /** How far from the middle the tool is. */ x = 1.06; private v = 0; private row = 0; readonly help: number;
+  constructor(readonly form: Form, readonly lv = 1, readonly ease = 1) { this.help = at([0, 0, 0.25, 0.45, 0.6, 0.7], lv); }
+  /** The shape to reach, at a height. */
+  goal(y: number) { return along(this.form.r, y); }
+  get deep() { return this.y >= 0 && this.x < this.goal(this.y) - 0.07; }
+  get over() { return this.row >= Clay.ROWS; }
+  get progress() { return this.row / Clay.ROWS; }
+  update(dt: number, hold: boolean) {
+    for (let left = dt; left > 0 && !this.over; left -= 1 / 120) { const d = Math.min(left, 1 / 120), goal = this.goal(this.y), in_ = goal - this.x; // small steps, so a slow screen plays the same
+      this.v += ((hold ? -0.72 : 0.8) - this.v) * Math.min(1, d * 14); let go = this.v; if (in_ > 0 && go < 0) go *= 1 - this.help; if (in_ > 0) go += in_ * this.help * 2.6; // the steady hand: slower past the shape, and eased back out
+      this.x = Math.max(0.2, Math.min(1.06, this.x + go * d)); this.y += d / Clay.TIME;
+      while (this.row < Clay.ROWS && this.y >= this.row / (Clay.ROWS - 1)) this.path[this.row++] = Math.min(1, this.x);
+    }
+    for (let i = 0; i < this.row; i++) { let n = 0, sum = 0; for (let k = Math.max(0, i - 7); k <= Math.min(this.row - 1, i + 7); k++) { const m = 8 - Math.abs(k - i); sum += this.path[k] * m; n += m; } this.cut[i] = sum / n; }
+  }
+  /** 1 on the shape, 0 far from it. Close is good enough. */
+  private near(i: number) { return Math.max(0, Math.min(1, 1 - (Math.abs(this.cut[i] - this.goal(i / (Clay.ROWS - 1))) - 0.05 * this.ease) / 0.2)); }
+  get score() { return this.row ? this.cut.slice(0, this.row).reduce((a, _, i) => a + this.near(i), 0) / this.row : 0; }
+  get stars(): Stars { return toStars(this.score); }
+  /** The piece as it was cut, to keep. */
+  get shape() { return packShape((t) => { const i = t * (Clay.ROWS - 1), l = this.cut.slice(Math.max(0, Math.round(i) - 2), Math.round(i) + 3); return l.reduce((a, b) => a + b, 0) / l.length; }); }
 }
 
 type Rand = () => number;

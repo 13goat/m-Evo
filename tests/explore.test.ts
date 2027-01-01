@@ -21,7 +21,7 @@ describe('walking maps', () => {
 describe('the moonlit hill', () => {
   it('opens only at night, and anyone can wait for it', () => {
     const s = fresh(1); s.step = 'free'; s.orders = 20; const g = new Game(s); expect(g.placeOpen('meadow')).toBe(true); expect(g.placeOpen('hill')).toBe(false); expect(g.dusk()).toBe(true); expect(g.placeOpen('hill')).toBe(true);
-    expect(g.dawn()).toBe(true); expect(s.night).toBe(false); s.lamp = true; g.dusk(); expect(g.dawn()).toBe(false); expect(s.night).toBe(true);
+    expect(s.hour).toBe(19); expect(g.dusk()).toBe(false);
   });
   it('stays shut until enough orders are delivered', () => { const s = fresh(1); s.step = 'free'; s.night = true; expect(new Game(s).placeOpen('hill')).toBe(false); });
 });

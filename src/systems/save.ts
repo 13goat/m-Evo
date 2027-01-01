@@ -1,12 +1,17 @@
 import { HEAD_IDS } from '../data/heads';
+import { isNight, MORNING, SLEEP } from '../data/day';
 import { fresh, oldXp, STEPS, type State } from './game';
 import { PIECE_IDS } from '../data/costume';
+import { HANDMADE, okMark } from '../data/hand';
+import { ALTAR, ARTS } from '../data/god';
 import { CRAFT_IDS } from '../data/crafts';
-import { FURN } from '../data/furniture';
+import { FLOORS, FURN, goes, WALLS } from '../data/furniture';
+import { WORK_N } from '../data/workshop';
 import { PET_IDS } from '../data/pets';
 import { DUST_MAX, JOB_IDS, type Job } from '../data/jobs';
 import { SPOT_IDS, type SpotId } from '../data/places';
-import { fits, yardFits, type Placed } from './room';
+import { MAPS } from '../data/zones';
+import { fits, onBench, yardFits, type Placed } from './room';
 const KEY = 'mevo-save', CLOUD = 'mevo-cloud-mock';
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -20,6 +25,7 @@ export function restore(raw: unknown): State {
   };
   const s = lay<State>({ ...f, bed: null, worn: {} }, raw);
   s.bed = isObj(raw.bed) ? (raw.bed as unknown as State['bed']) : null;
+  if (!Number.isFinite(raw.hour) || s.hour < 0 || s.hour >= 24) s.hour = raw.night === true ? SLEEP : MORNING; s.night = isNight(s.hour); // older saves only knew day or night
   const i = STEPS.indexOf(s.step);
   if (s.picked.length !== f.picked.length || (i >= STEPS.indexOf('placeBed') && !s.bed) || (i >= STEPS.indexOf('gift') && !s.bed?.at)) return f;
   for (const k of Object.keys(s.inv)) if (!(k in f.inv)) delete s.inv[k as never]; else if (!(s.inv[k as never] >= 0)) (s.inv as Record<string, number>)[k] = 0;
@@ -33,8 +39,20 @@ export function restore(raw: unknown): State {
   if (!HEAD_IDS.includes(s.head)) s.head = f.head;
   s.pieces = s.pieces.filter((p) => PIECE_IDS.includes(p)); if (!s.pieces.length) s.pieces = f.pieces;
   for (const [k, p] of Object.entries(s.worn)) if (!s.pieces.includes(p!)) delete s.worn[k as never];
+  // shapes, carvings and paintings: on what stands somewhere, and on what is in the store
+  for (const l of [s.room.items, s.work.items, s.yard]) for (const p of l) if (isObj(p) && 's' in p && !okMark(p.id, p.s)) delete p.s;
+  const stood = [...s.room.items, ...s.work.items, ...s.yard].filter((p) => isObj(p) && p.s);
   const kept: Placed[] = []; for (const p of s.room.items) if (p && FURN[p.id] && fits(kept, p, 99)) kept.push(p); s.room.items = kept;
-  const out: Placed[] = []; for (const p of s.yard as unknown[]) if (isObj(p) && FURN[p.id as Placed['id']] && [p.x, p.y, p.r].every(Number.isInteger) && yardFits(out, p as unknown as Placed, s.bed?.at ?? undefined)) out.push(p as unknown as Placed); s.yard = out;
+  const shown: Placed[] = []; for (const p of s.work.items as unknown[]) if (isObj(p) && FURN[p.id as Placed['id']] && goes(p.id as Placed['id'], 'work') && [p.x, p.y, p.r].every(Number.isInteger) && fits(shown, p as unknown as Placed, WORK_N) && !onBench(p as unknown as Placed)) shown.push(p as unknown as Placed); s.work.items = shown;
+  for (const q of [s.room, s.work]) { if (!WALLS[q.wall]) q.wall = 0; if (!FLOORS[q.floor]) q.floor = 0; }
+  const la: unknown = raw.lampAt; s.lampAt = s.lamp && Array.isArray(la) && la.length === 2 && la.every(Number.isFinite) && la[0] > 0 && la[0] < MAPS.camp.w && la[1] > 0 && la[1] < MAPS.camp.h ? [la[0], la[1]] : null;
+  const out: Placed[] = []; for (const p of s.yard as unknown[]) if (isObj(p) && FURN[p.id as Placed['id']] && [p.x, p.y, p.r].every(Number.isInteger) && yardFits(out, p as unknown as Placed, s.bed?.at ?? undefined, -1, s.lampAt)) out.push(p as unknown as Placed); s.yard = out;
+  // works on the altar: only real ones, each for its own art
+  const laid: State['altar'] = {}, up = isObj(raw.altar) ? raw.altar : {}, used: Partial<Record<Placed['id'], number>> = {}; for (const k of ARTS) { const o = up[k]; if (!isObj(o)) continue; const id = o.id as Placed['id']; if (!FURN[id] || HANDMADE[id] !== k || id === ALTAR || (used[id] ?? 0) >= (s.furn[id] ?? 0)) continue; used[id] = (used[id] ?? 0) + 1; laid[k] = okMark(id, o.s) ? { id, s: o.s } : { id }; } s.altar = laid;
+  // a shaped piece that lost its place goes back to the store with its shape
+  const still = new Set<Placed>([...s.room.items, ...s.work.items, ...s.yard]), left: Partial<Record<Placed['id'], number>> = {}, clay: State['clay'] = [];
+  for (const c of [...(s.clay as unknown[]), ...stood.filter((p) => !still.has(p))]) if (isObj(c) && okMark(c.id as Placed['id'], c.s)) { const id = c.id as Placed['id']; left[id] ??= (s.furn[id] ?? 0) - [...still].filter((p) => p.id === id).length - (used[id] ?? 0); if (left[id]! > 0) { left[id]!--; clay.push({ id, s: c.s }); } }
+  s.clay = clay;
   const lent: State['doubles'] = {}; for (const k of SPOT_IDS) { const d: unknown = s.doubles[k]; if (isObj(d)) lent[k] = { job: JOB_IDS.includes(d.job as Job) ? (d.job as Job) : null, n: n(d.n) }; } s.doubles = lent;
   const known = (k: unknown) => (SPOT_IDS.includes(k as SpotId) && lent[k as SpotId] ? (k as SpotId) : null); const v = isObj(raw.visit) ? raw.visit : {}; s.visit = { who: known(v.who), at: n(v.at), last: known(v.last) };
   const share = (v: unknown) => Number.isFinite(v) && (v as number) >= 0 && (v as number) <= 1; s.dust.list = s.dust.list.filter((d) => isObj(d) && Number.isFinite(d.id) && share(d.x) && share(d.y)).slice(0, DUST_MAX);
