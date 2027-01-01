@@ -6,7 +6,7 @@ Reads Design and Raw-Assets, never writes there. Writes public/art/v4/fig_*.webp
 Every drawing uses the base figure's cell of 384x512, where one figure unit is 1.15 px and unit (0, 0) is at (12, 15).
 The sheets leave out the rows above TOP, which only the head reaches. A new costume picture with the same name is picked up as it is.
 """
-import json
+import heapq, json
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
@@ -17,6 +17,7 @@ APP = Path(__file__).resolve().parents[1]; ROOT = APP.parents[1]; OUT = APP / 'p
 BASE = ROOT / 'Design/prototype-art-v0.12/base'; NEW = ROOT / 'Design/prototype-art-v0.13'
 W, H, TOP = 384, 512, 176; BIG, SMALL, MASK = (384, 336), (216, 189), (144, 126)
 Y, X = np.mgrid[0:H, 0:W]; PARTS = ['body', 'hands', 'legs', 'feet']; SETS = old.SETS[1:]; UNDER = ['legs', 'feet', 'body', 'hands'] # drawn in this order
+BOYS = [s for s in SETS if all((old.RAW / f'boy_{p}_{s}.png').exists() for p in ('stand', 'run'))] # costumes that have a cut for the boy
 HEADS = json.loads((APP / 'src/data/naru.json').read_text())['heads']
 cut = lambda im, f: np.array(im.crop((f % 4 * W, f // 4 * H, f % 4 * W + W, f // 4 * H + H)))
 sheet = lambda p: Image.open(p).convert('RGBA')
@@ -148,6 +149,64 @@ def dressed(s, f):
     a[..., 3] = al * 255 * old.grow(keep, 2); a[a[..., 3] == 0] = 0; return a
 
 
+def boy_dressed(s, f):
+    """A costume in the boy's own cut: one standing picture at four times the cell, and a sheet with the eight running poses."""
+    if f > 3: a = cut(sheet(old.RAW / f'boy_run_{s}.png'), f - 4)
+    else: o = Image.new('RGBA', (W, H)); o.paste(sheet(old.RAW / f'boy_stand_{s}.png').convert('RGBa').resize((256, 256), Image.LANCZOS).convert('RGBA'), (76, 224)); a = np.array(o)
+    a[a[..., 3] < 12] = 0; return a
+
+
+def flood(seed, want, cost):
+    """Labels spread from the seeds over `want` along the cheapest way, so two pieces of one colour meet at the dark line between them."""
+    lab = np.where(want, seed, -1); best = np.where(lab >= 0, 0., np.inf); q = [(0., y, x) for y, x in zip(*np.where(lab >= 0))]; heapq.heapify(q)
+    while q:
+        d, y, x = heapq.heappop(q)
+        if d > best[y, x]: continue
+        for v, u in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+            if 0 <= v < H and 0 <= u < W and want[v, u] and d + cost[v, u] < best[v, u]: best[v, u] = d + cost[v, u]; lab[v, u] = lab[y, x]; heapq.heappush(q, (best[v, u], v, u))
+    return lab
+
+
+def boy_split(a, parts, neck_art, nx, ny, stand):
+    """The boy's dungarees are one cloth down to the ankle. They are cut where the old shorts ended: the lower half is the trousers, and `hem` closes the upper half when other trousers are worn."""
+    on = a[..., 3] > 0; q = a[..., :3].astype(int); r, g, b = np.moveaxis(q, 2, 0); pale = on & (r > 196) & (b > 118) & (r - b < 112); bare = pale & (r - g > 42)
+    old_lab = np.full((H, W), -1)
+    for i, n in enumerate(UNDER): old_lab[parts[n][..., 3] > 128] = i
+    if not stand: shine = (b < 162) & (r < 240) & (r - g > 30) & ~old.grow(~((old_lab == 3) | (old_lab == 1)), 1); pale &= ~shine; bare &= ~shine # light on leather
+    near = spread(old_lab, np.ones((H, W), bool), 90); lab = np.full((H, W), -1); hands, feet = old_lab == 3, old_lab == 1
+    dark = np.array(Image.fromarray(a[..., :3]).filter(ImageFilter.GaussianBlur(.7))).astype(float).sum(2) / 3; cost = 1 + np.clip((92 - dark) / 9, 0, 6) ** 2
+    lab[on & ~pale & ~old.grow(hands, 9) & ~old.grow(feet, 14)] = 0 # cloth that is surely neither glove nor shoe
+    lab[on & ~pale & ~old.grow(~hands, 9)] = 3; lab[on & ~pale & ~old.grow(~feet, 7)] = 1
+    lab[on & (r > 205) & (g > 125) & (b < 105)] = 2 # brass buttons
+    lab = flood(lab, on & ~pale, cost); lab[on & ~pale & (lab < 0)] = -1; lab = spread(lab, on & ~pale); low = Y > ny + (110 if stand else 66)
+    for p in old.comps(pale, 1): # a sock goes with the shoe, sleeve and arm with the body, a light spot with what is round it
+        m = np.zeros_like(on); m[p[:, 0], p[:, 1]] = True; at = lab[old.grow(m, 1) & (lab >= 0)]
+        if len(p) < 45 and len(at): lab[m] = np.bincount(at).argmax(); pale &= ~m
+        else: lab[m] = 1 if low[m].mean() > .5 else 2
+    torso0 = np.abs(X - nx + 8) < 50; torso = (X > nx - 76) & (X < nx + 60) | (Y < ny + 84); lab[(lab == 0) & (near == 2) & torso] = 2; lab[(lab == 2) & low & ~torso & ~pale] = 1; up = (lab == 0) & (Y < ny + 60); lab[up] = 2; lab[up & ~torso0] = 3; lab[(lab == 2) & low & (near < 2) & ~bare] = np.where(near == 1, 0, near)[(lab == 2) & low & (near < 2) & ~bare]; lab = whole(lab, on); out = {}; full = a[..., 3] > 200; brown = on & ~pale
+    for i, to, most in ((2, 3, 900), (0, 1, 420)): # loose brown bits at a cuff are glove, at a trouser leg shoe, so a dye stops where it should
+        mine = (lab == i) & brown & ~((r > 205) & (g > 125)); core = ~old.grow(~mine, 2); cores = sorted(old.comps(core, 1), key=len, reverse=True); main = np.zeros_like(on)
+        for k, p in enumerate(cores):
+            m = np.zeros_like(on); m[p[:, 0], p[:, 1]] = True
+            if not k or len(p) > most or not (old.grow(m, 5) & (lab == to)).any(): main |= m
+        lab[mine & ~old.grow(main, 4) & old.grow(lab == to, 14)] = to
+    for i, n in enumerate(UNDER):
+        mine = lab == i; m = mine | old.grow(mine, 2) & (lab > i); o = np.zeros((H, W, 4), np.uint8)
+        if n == 'legs':
+            m = mine | old.grow(mine, 18) & (lab == 2) & brown & (Y > ny + 52) # on up under a longer top
+            sock = (lab == 1) & pale; m |= old.grow(sock, 1) & (lab == 1); deep = old.grow(sock, 8) & (lab == 1) & ~m; tone = np.median(a[sock & full][:, :3], 0) if (sock & full).any() else 0; o[deep, :3] = tone; o[deep, 3] = a[deep, 3] # and down into another shoe
+        if n == 'body':
+            core = mine & brown; side = lambda m, ax: (np.cumsum(m, ax) > 0) & (np.flip(np.cumsum(np.flip(m, ax), ax), ax) > 0); deep = (lab == 3) & ~m & side(core, 1) & side(core, 0); fill = push(a[..., :3].astype(float), mine & full & brown, 30); o[deep, :3] = fill[deep].clip(0, 255); o[deep, 3] = 255 # behind a smaller hand
+        o[m] = a[m]; out[n] = o
+    # bare neck down to the collar, over the vest of the base figure
+    hole = ~on & (np.abs(X - nx) < 34) & (Y > ny) & (Y < ny + 46) & (np.cumsum(on[::-1], 0)[::-1] > 0) & (np.cumsum(on, 1) > 0) & (np.cumsum(on[:, ::-1], 1)[:, ::-1] > 0)
+    c = neck_art[..., :3].astype(int); skin = (neck_art[..., 3] > 200) & (c[..., 0] - c[..., 1] > 42) & (np.abs(X - nx) < 15) & (Y > ny + 6) & (Y < ny + 24)
+    tone = push(neck_art[..., :3].astype(float), skin, 46); tone = np.array(Image.fromarray(tone.clip(0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3))); hole = old.grow(hole, 2) & ~(a[..., 3] > 250) & (neck_art[..., 3] > 128) & (Y > ny + 16)
+    under = np.zeros((H, W, 4), np.uint8); under[hole, :3] = tone[hole]; under[hole, 3] = 255; out['body'] = np.array(Image.alpha_composite(Image.fromarray(under), Image.fromarray(out['body'])))
+    edge = (lab == 2) & brown & old.grow(lab == 0, 3); fold = (lab == 2) & brown & old.grow(lab == 0, 10); h = np.zeros((H, W, 4), np.uint8); h[fold] = (70, 32, 16, 34); h[edge] = (78, 38, 22, 235); out['hem'] = h
+    return out, bare & (lab == 2)
+
+
 def pose(f, A):
     f = 0 if f < 4 else f # one standing pose; the game makes it breathe
     F, masks = old.finish(old.frame(A, f), A, f, HEADS[f], True); nx, ny = neck(f); figs, skins = {}, {}; by = {row: m for row, m in zip(old.SKIN_ROWS, masks)}
@@ -163,6 +222,8 @@ def pose(f, A):
     for s in ('girl',): figs[s], skin = bare_parts(cut(sheet(BASE / f'body_{s}_12.png'), f), plain, f); skins[s, 'body'] = skins[s, 'legs'] = np.array(Image.fromarray((skin * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(.8)))
     b = figs['girl']['body']; c = b[..., :3].astype(float); w = .8 * np.clip((c[..., 0] - 145) / 45, 0, 1) * np.clip((24 - np.abs(X - nx)) / 3, 0, 1) * (Y < ny + 34) # the neck was painted in deep shade; it only needs a light one (Gotch, 2026-12-31)
     b[..., :3] = c + np.maximum(0, np.array([244, 190, 164]) - c) * w[..., None]
+    for s in BOYS:
+        figs['boy_' + s], skin = boy_split(boy_dressed(s, f), parts(s), figs['girl']['body'], nx, ny, f < 4); skins['boy_' + s, 'body'] = np.array(Image.fromarray((skin * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(.8)))
     return figs, skins
 
 
@@ -176,21 +237,32 @@ def small(a, size):
     im = Image.fromarray(a[TOP:]); return im.convert('RGBa').resize(size, Image.LANCZOS).convert('RGBA') if im.mode == 'RGBA' else im.resize(size, Image.LANCZOS)
 
 
+def bled(im):
+    """The colour of each edge runs on under what is clear, so that saving does not tint the seams."""
+    a = np.array(im); on = a[..., 3] > 160; c = a[..., :3].astype(float); got = on.copy()
+    for _ in range(5):
+        w = np.array(Image.fromarray((got * 255).astype(np.uint8)).filter(ImageFilter.BoxBlur(1))).astype(float) / 255; ring = (w > 0) & ~got
+        t = np.stack([np.array(Image.fromarray(np.where(got, c[..., k], 0).astype(np.uint8)).filter(ImageFilter.BoxBlur(1))).astype(float) for k in range(3)], 2); c[ring] = (t[ring] / w[ring][:, None]).clip(0, 255); got |= ring
+    a[..., :3] = np.where(got[..., None], c, a[..., :3]).astype(np.uint8); return Image.fromarray(a)
+
+
 def figures():
     A = {s: np.array(Image.open(old.src('naru_' + s)).convert('RGBA')) for s in old.SETS}
     with ProcessPoolExecutor(6) as P: R = list(P.map(pose, range(12), [A] * 12))
-    who = ['girl'] + SETS; rows = [r for r in R[0][1]]; T = ThreadPoolExecutor(6); jobs = []; save = lambda im, n, q: jobs.append(T.submit(im.save, OUT / n, quality=q, method=6))
+    who = ['girl'] + SETS + ['boy_' + s for s in BOYS]; rows = [r for r in R[0][1]]; T = ThreadPoolExecutor(6); jobs = []; save = lambda im, n, q: jobs.append(T.submit(im.save, OUT / n, quality=q, method=6))
     for s in who:
-        im = Image.new('RGBA', (SMALL[0] * 12, SMALL[1] * 4))
+        mine = PARTS + ['hem'] * s.startswith('boy_'); im = Image.new('RGBA', (SMALL[0] * 12, SMALL[1] * len(mine)))
         for f in range(12):
-            for j, n in enumerate(PARTS):
+            for j, n in enumerate(mine):
                 a = R[f][0][s][n]; assert not (a[:TOP, :, 3] > 40).any(), (s, n, f); im.paste(small(a, SMALL), (f * SMALL[0], j * SMALL[1]))
-        save(im, f'fig_{s}.webp', 84)
+        if s.startswith('boy_'): jobs.append(T.submit(bled(im).save, OUT / f'fig_{s}.webp', quality=88, method=6, exact=True))
+        else: save(im, f'fig_{s}.webp', 84)
     im = Image.new('RGBA', (BIG[0] * 8, BIG[1] * len(who)))
     for i, s in enumerate(who):
         for j, n in enumerate(PARTS):
-            for q, f in enumerate((0, 2)): im.paste(small(R[f][0][s][n], BIG), ((j * 2 + q) * BIG[0], i * BIG[1]))
-    save(im, 'fig_big.webp', 88)
+            im.paste(small(R[0][0][s][n], BIG), (j * 2 * BIG[0], i * BIG[1]))
+        if s.startswith('boy_'): im.paste(small(R[0][0][s]['hem'], BIG), (BIG[0], i * BIG[1]))
+    jobs.append(T.submit(bled(im).save, OUT / 'fig_big.webp', quality=88, method=6, exact=True))
     # row 0: the shadow of the chin; then the bare skin of each piece that shows some
     hd = sheet(BASE / 'head_girl.png'); im = Image.new('L', (MASK[0] * 12, MASK[1] * (len(rows) + 1)))
     for f in range(12):
@@ -198,7 +270,7 @@ def figures():
         im.paste(small(s.astype(np.uint8), MASK), (f * MASK[0], 0))
         for j, r in enumerate(rows): im.paste(small(R[f][1][r], MASK), (f * MASK[0], (j + 1) * MASK[1]))
     w = Image.new('RGBA', im.size, (255, 255, 255, 0)); w.putalpha(im); save(w, 'fig_skin.webp', 72)
-    (APP / 'src/data/fig.json').write_text(json.dumps({'neck': [[round((v - o) / 1.15, 1) for v, o in zip(neck(0 if f < 4 else f), (12, 15))] for f in range(12)], 'skin': [f'{s}_{n}' for s, n in rows]}) + '\n')
+    (APP / 'src/data/fig.json').write_text(json.dumps({'neck': [[round((v - o) / 1.15, 1) for v, o in zip(neck(0 if f < 4 else f), (12, 15))] for f in range(12)], 'skin': [f'{s}_{n}' for s, n in rows], 'boy': BOYS}) + '\n')
     for j in jobs: j.result()
 
 

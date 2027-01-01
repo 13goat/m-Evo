@@ -14,7 +14,7 @@ import { carved, painting } from './handwork';
 const AT = atlas.at as unknown as Record<string, [string, number, number, number, number]>;
 const FURN_AT = atlas.meta.furn as unknown as Record<string, [number, number, number, number]>;
 export const PET_SHEET = atlas.meta as unknown as Record<string, [w: number, h: number, ox: number, oy: number, tall: number]>;
-const SHEETS = ['icons', 'critters', 'furniture', 'crops', 'props', 'pieces', 'wear', 'room_wall', 'room_floor', 'head', 'fig_skin', 'fig_big', 'fig_girl', 'fig_fox', 'fig_slime', 'fig_garden', 'fig_post', 'fig_lotus', 'pet_mandro', 'pet_mandro_evo', 'pet_purr', 'pet_purr_evo', 'pet_loto', 'pet_loto_evo', 'pet_slime', 'pet_slime_evo', 'extra', 'cloth', 'home', 'fairies', 'fairy_fx', 'guide_hand', 'rare', 'crafted', ...(AT.f_bench_r0 ? ['garden', 'benches'] : []), ...(AT.f_nestm_r0 ? ['nests'] : []), ...(AT.sky_open ? ['sky'] : []), 'skills', ...(AT.em_sulk ? ['small'] : []), ...(AT.p_clay ? ['clay'] : []), ...(AT.p_chisel ? ['handwork'] : []), ...(AT.f_table_r0_bare ? ['bare'] : []), ...(AT.w_lid ? ['pottery'] : []), ...(AT.god_open ? ['god'] : [])];
+const SHEETS = ['icons', 'critters', 'furniture', 'crops', 'props', 'pieces', 'wear', 'room_wall', 'room_floor', 'head', 'fig_skin', 'fig_big', 'fig_girl', 'fig_fox', 'fig_slime', 'fig_garden', 'fig_post', 'fig_lotus', ...fig.boy.map((s) => 'fig_boy_' + s), 'pet_mandro', 'pet_mandro_evo', 'pet_purr', 'pet_purr_evo', 'pet_loto', 'pet_loto_evo', 'pet_slime', 'pet_slime_evo', 'extra', 'cloth', 'home', 'fairies', 'fairy_fx', 'guide_hand', 'rare', 'crafted', ...(AT.f_bench_r0 ? ['garden', 'benches'] : []), ...(AT.f_nestm_r0 ? ['nests'] : []), ...(AT.sky_open ? ['sky'] : []), 'skills', ...(AT.em_sulk ? ['small'] : []), ...(AT.p_clay ? ['clay'] : []), ...(AT.p_chisel ? ['handwork'] : []), ...(AT.f_table_r0_bare ? ['bare'] : []), ...(AT.w_lid ? ['pottery'] : []), ...(AT.god_open ? ['god'] : [])];
 /** Cells of the fairy sheet (three across, one fairy a row) and of the trail strip; `tall` is how much of the cell a fairy fills. */
 export const FAIRY_CELL = { w: 260, h: 260, tall: 240, fx: 64 };
 const LATER = ['scene_meadow', 'scene_forest', 'scene_river', 'scene_cave', 'scene_hill', 'scene_sew', 'scene_cook', 'scene_wood', 'scene_clay', 'scene_carve', 'scene_paint'];
@@ -130,7 +130,7 @@ export function putShaped(g: Ctx, id: FurnId, r: number, stars: number, shape: S
 export const Q = 0.78, CELL_W = 313, CELL_H = 418, FOOT_X = 165, FOOT_Y = 394;
 /** The body sheets (tools/build_char.py): one cell in the wardrobe and in the world, one of the skin masks, and where a cell lies on the figure. */
 const BIG = [384, 336], SMALL = [216, 189], MASK = [144, 126], CELL = [-10.43, 140, 333.9, 292.2] as const, HEAD_H = 230;
-const PART: Slot[] = ['body', 'hands', 'legs', 'feet'], WHO = ['girl', 'fox', 'slime', 'garden', 'post', 'lotus'];
+const PART: Slot[] = ['body', 'hands', 'legs', 'feet'], WHO = ['girl', 'fox', 'slime', 'garden', 'post', 'lotus', ...fig.boy.map((s) => 'boy_' + s)];
 const HAT: Record<SetId, [number, number]> = { fox: [40, -12], slime: [40, -22], garden: [40, -80], post: [38, -24], lotus: [38, -34] };
 /** Where wings (back) and tail (hip) join the body in each frame. Every piece has its own joint, `PIVOT`, and the two points meet. */
 const BACK: [number, number][] = [[150, 212], [156, 210], [147, 212], [152, 212], [134, 212], [136, 214], [134, 210], [134, 212], [134, 212], [136, 214], [134, 210], [134, 212]];
@@ -192,6 +192,8 @@ export function putNaru(g: Ctx, l: Look, frame: number, fx: number, fy: number, 
   const at = frame < 4 ? 0 : frame, big = sharp && !at && img.has('fig_big'), [cw, ch] = big ? BIG : SMALL, [hx, hy, ha] = HEADS[at], [zx, zy] = HEADS[0], skin = img.get('fig_skin');
   const dyeOf = (k: Slot) => { const p = l.worn[k], d = p && l.dyes?.[p]; return d && d !== 'own' ? DYES[d].c : null; };
   const shineOf = (k: Slot) => { const p = l.worn[k]; return (p && l.shine?.[p]) || 1; };
+  /** Which drawing of a costume he or she wears: some have a cut of their own for the boy. */
+  const cutOf = (s: string) => (l.head === 'boy' && (fig.boy as string[]).includes(s) ? 'boy_' + s : s);
   const mask = (row: number) => (q: Ctx) => q.drawImage(skin!, at * MASK[0], row * MASK[1], MASK[0], MASK[1], 0, 0, cw, ch);
   /** The costume and what is bare of the figure below it, in the pixels of one cell. */
   const dress = blank('dress', cw, ch), part = (who: string, k: Slot) => {
@@ -212,13 +214,17 @@ export function putNaru(g: Ctx, l: Look, frame: number, fx: number, fy: number, 
   join('wings', BACK[at]); join('tail', HIP[at]);
   if (l.worn.hat) { const s = setOf(l.worn.hat), c = lining(s, dyeOf('hat') ?? LINING[s]); if (c) onHead(() => g.drawImage(c, ...HAT[s])); }
  
-  const wear = (k: Slot) => part(l.worn[k] ? setOf(l.worn[k]!) : 'girl', k), k = cw / CELL[2]; wear('legs'); wear('feet');
+  const wear = (k: Slot) => part(l.worn[k] ? cutOf(setOf(l.worn[k]!)) : 'girl', k), k = cw / CELL[2]; wear('legs'); wear('feet');
+  const top = l.worn.body ? cutOf(setOf(l.worn.body)) : '', cutTop = top.startsWith('boy_'), whole = cutTop && !!l.worn.legs && cutOf(setOf(l.worn.legs)) === top && dyeOf('legs') === dyeOf('body') && shineOf('legs') === shineOf('body');
   if (l.worn.body) {
     // the hem throws a soft shadow on whatever is worn below it, then neck and collar
-    dress.save(); dress.globalCompositeOperation = 'source-atop'; dress.shadowColor = '#7a3c28a0'; dress.shadowBlur = 6 * k; dress.shadowOffsetY = 5 * k; wear('body'); dress.restore();
+    // (the boy's dungarees are one cloth with their trousers: no hem, no shadow)
+    if (!whole) { dress.save(); dress.globalCompositeOperation = 'source-atop'; dress.shadowColor = '#7a3c28a0'; dress.shadowBlur = 6 * k; dress.shadowOffsetY = 5 * k; wear('body'); dress.restore(); }
     const [nx, ny] = fig.neck[at]; dress.save(); dress.beginPath(); dress.rect((nx - 22.6 - CELL[0]) * k, 0, 45.2 * k, (ny + 50 - CELL[1]) * k); dress.clip(); part('girl', 'body'); dress.restore();
   }
-  wear('body'); wear('hands');
+  wear('body');
+  if (cutTop && !whole) { const m = img.get(big ? 'fig_big' : 'fig_' + top); if (m) dress.drawImage(m, big ? cw : at * cw, big ? WHO.indexOf(top) * ch : PART.length * ch, cw, ch, 0, 0, cw, ch); }
+  wear('hands');
   // the chin throws a soft shadow on neck and collar
   if (skin) glaze(g, '#f0cfc0', cw, ch, (q) => q.drawImage(dress.canvas, 0, 0), (q) => { q.save(); q.translate(0, low * k); mask(0)(q); q.restore(); }, CELL); else g.drawImage(dress.canvas, ...CELL);
   onHead(() => {
