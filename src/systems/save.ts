@@ -1,3 +1,4 @@
+import { HEAD_IDS } from '../data/heads';
 import { fresh, oldXp, STEPS, type State } from './game';
 import { PIECE_IDS } from '../data/costume';
 import { CRAFT_IDS } from '../data/crafts';
@@ -29,6 +30,7 @@ export function restore(raw: unknown): State {
   const xp = isObj(raw.xp) ? raw.xp : oldXp(s.made, s.stars); for (const k of CRAFT_IDS) f.xp[k] = n((xp as Record<string, unknown>)[k]); s.xp = f.xp;
   const cared: State['cared'] = {}; for (const p of PET_IDS) { const t = s.cared[p]; if (Number.isFinite(t)) cared[p] = Math.min(t!, s.clock); } s.cared = cared;
   while (s.plots.length < f.plots.length) s.plots.push(null);
+  if (!HEAD_IDS.includes(s.head)) s.head = f.head;
   s.pieces = s.pieces.filter((p) => PIECE_IDS.includes(p)); if (!s.pieces.length) s.pieces = f.pieces;
   for (const [k, p] of Object.entries(s.worn)) if (!s.pieces.includes(p!)) delete s.worn[k as never];
   const kept: Placed[] = []; for (const p of s.room.items) if (p && FURN[p.id] && fits(kept, p, 99)) kept.push(p); s.room.items = kept;

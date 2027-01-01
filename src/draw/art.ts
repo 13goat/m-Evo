@@ -1,6 +1,8 @@
 /** The painted pictures, cut into atlases by tools/build_art.py and tools/build_naru.py. Everything loads before the game starts; if a sheet is missing, the code-drawn picture is used instead. */
 import atlas from '../data/atlas.json';
+import fig from '../data/fig.json';
 import naru from '../data/naru.json';
+import { HEADS as LOOKS } from '../data/heads';
 import { DYES, setOf, type Dye, type SetId, type Slot } from '../data/costume';
 import type { FurnId } from '../data/furniture';
 import type { Look } from './doll';
@@ -10,7 +12,7 @@ import { gloss, type Shine } from './gloss';
 const AT = atlas.at as unknown as Record<string, [string, number, number, number, number]>;
 const FURN_AT = atlas.meta.furn as unknown as Record<string, [number, number, number, number]>;
 export const PET_SHEET = atlas.meta as unknown as Record<string, [w: number, h: number, ox: number, oy: number, tall: number]>;
-const SHEETS = ['icons', 'critters', 'furniture', 'crops', 'props', 'pieces', 'wear', 'room_wall', 'room_floor', 'naru_head', 'naru_hair', 'naru_big', 'naru_plain', 'naru_fox', 'naru_slime', 'naru_garden', 'naru_post', 'naru_lotus', 'pet_mandro', 'pet_mandro_evo', 'pet_purr', 'pet_purr_evo', 'pet_loto', 'pet_loto_evo', 'pet_slime', 'pet_slime_evo', 'extra', 'cloth', 'home', 'fairies', 'fairy_fx', 'guide_hand', 'rare', 'crafted', ...(AT.f_bench_r0 ? ['garden'] : []), ...(AT.f_nestm_r0 ? ['nests'] : []), 'skills'];
+const SHEETS = ['icons', 'critters', 'furniture', 'crops', 'props', 'pieces', 'wear', 'room_wall', 'room_floor', 'head', 'fig_skin', 'fig_big', 'fig_girl', 'fig_fox', 'fig_slime', 'fig_garden', 'fig_post', 'fig_lotus', 'pet_mandro', 'pet_mandro_evo', 'pet_purr', 'pet_purr_evo', 'pet_loto', 'pet_loto_evo', 'pet_slime', 'pet_slime_evo', 'extra', 'cloth', 'home', 'fairies', 'fairy_fx', 'guide_hand', 'rare', 'crafted', ...(AT.f_bench_r0 ? ['garden'] : []), ...(AT.f_nestm_r0 ? ['nests'] : []), 'skills'];
 /** Cells of the fairy sheet (three across, one fairy a row) and of the trail strip; `tall` is how much of the cell a fairy fills. */
 export const FAIRY_CELL = { w: 260, h: 260, tall: 240, fx: 64 };
 const LATER = ['scene_meadow', 'scene_forest', 'scene_river', 'scene_cave', 'scene_hill', 'scene_sew', 'scene_cook', 'scene_wood'];
@@ -56,12 +58,22 @@ export function putCrafted(g: Ctx, id: FurnId, r: number, stars: number) {
 }
 
 // ---- Naru
-/** One frame on the sheets is 313x418; it becomes this much of a doll unit. */
+/** One frame of the old sheets is 313x418; it becomes this much of a doll unit. The head is still placed in it. */
 export const Q = 0.78, CELL_W = 313, CELL_H = 418, FOOT_X = 165, FOOT_Y = 394;
-const PART: Slot[] = ['body', 'hands', 'legs', 'feet'], SETS_BIG = ['plain', 'fox', 'slime', 'garden', 'post', 'lotus'];
+/** The body sheets (tools/build_char.py): one cell in the wardrobe and in the world, one of the skin masks, and where a cell lies on the figure. */
+const BIG = [384, 336], SMALL = [216, 189], MASK = [144, 126], CELL = [-10.43, 140, 333.9, 292.2] as const, HEAD_H = 230;
+const PART: Slot[] = ['body', 'hands', 'legs', 'feet'], WHO = ['girl', 'fox', 'slime', 'garden', 'post', 'lotus'];
 const HAT: Record<SetId, [number, number]> = { fox: [40, -12], slime: [40, -22], garden: [40, -80], post: [38, -24], lotus: [38, -34] };
+/** Where wings (back) and tail (hip) join the body in each frame. Every piece has its own joint, `PIVOT`, and the two points meet. */
+const BACK: [number, number][] = [[150, 212], [156, 210], [147, 212], [152, 212], [134, 212], [136, 214], [134, 210], [134, 212], [134, 212], [136, 214], [134, 210], [134, 212]];
+const HIP: [number, number][] = [[122, 272], [126, 270], [120, 272], [123, 272], [116, 270], [110, 276], [114, 272], [116, 270], [116, 270], [120, 274], [114, 270], [118, 270]];
+const PIVOT = atlas.meta.pivot as unknown as Record<string, [number, number]>;
 const HEADS = naru.heads as [number, number, number][];
-export const painted = () => img.has('naru_head') && img.has('naru_plain');
+/** In the running poses the body sinks more than the head did in the old sheets, where long hair hid the neck. This much lower the neck is as long as when standing. */
+const DROP = [0, 0, 0, 0, 4.5, 8.6, 1.9, 7.4, 5.4, 3.1, 2.6, 2.8];
+/** The cloth inside each hat. */
+const LINING: Record<SetId, string> = { fox: '#e8842f', slime: '#f08a2c', garden: '#e88a2a', post: '#2f8f92', lotus: '#ee86a6' };
+export const painted = () => img.has('head') && img.has('fig_girl');
 
 /** What takes the dye. Mostly the strong colours, so pale trim and skin stay. Leg warmers are pale next to bare skin, and two pairs of trousers are pale all over. */
 const HOW: Record<string, 'pale' | 'all'> = { fox_legs: 'pale', post_legs: 'all', slime_legs: 'all' };
@@ -92,28 +104,58 @@ function worked(key: string, w: number, h: number, draw: (g: Ctx) => void, dye: 
   const raw = canvas(w, h), q = raw.getContext('2d', { willReadFrequently: true })!; draw(q); const p = q.getImageData(0, 0, w, h).data, m = new Float32Array(w * h); for (let i = 0; i < m.length; i++) if (p[i * 4 + 3] > 20) m[i] = share(what, p[i * 4], p[i * 4 + 1], p[i * 4 + 2]);
   c = canvas(w, h); c.getContext('2d', { willReadFrequently: true })!.drawImage(base ?? raw, 0, 0); gloss(c, shine, m); if (scratch.size > 90) scratch.delete(scratch.keys().next().value!); scratch.set(key, c); return c;
 }
-/** Naru or a visitor, dressed. Same units as the code-drawn doll: feet at (fx, fy). */
+const spare = new Map<string, HTMLCanvasElement>();
+/** An empty canvas kept for reuse. */
+function blank(name: string, w: number, h: number) { let c = spare.get(name); if (!c || c.width !== w || c.height !== h) { c = canvas(w, h); spare.set(name, c); } const g = c.getContext('2d')!; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h); return g; }
+/** Lays a colour over a picture like glass, only where `mask` paints and only on the picture. */
+function glaze(g: Ctx, colour: string, w: number, h: number, draw: (g: Ctx) => void, mask: ((g: Ctx) => void) | null, to: readonly [number, number, number, number]) {
+  const f = blank('film', w, h), c = blank('coat', w, h); if (mask) { mask(f); f.globalCompositeOperation = 'source-in'; } f.fillStyle = colour; f.fillRect(0, 0, w, h);
+  draw(c); c.globalCompositeOperation = 'multiply'; c.drawImage(f.canvas, 0, 0); c.globalCompositeOperation = 'destination-in'; draw(c); g.drawImage(c.canvas, ...to);
+}
+/** The inside of the back of a hat, in the colour of the hat. */
+function lining(s: SetId, colour: string) {
+  const id = `in_${s}_hat`, a = AT[id]; if (!a || !has(id)) return null; let c = scratch.get(id + colour); if (c) return c;
+  c = canvas(a[3], a[4]); const q = c.getContext('2d')!; put(q, id, 0, 0, a[3], a[4]); q.globalCompositeOperation = 'multiply'; q.fillStyle = colour; q.fillRect(0, 0, a[3], a[4]); q.globalCompositeOperation = 'destination-in'; put(q, id, 0, 0, a[3], a[4]); if (scratch.size > 90) scratch.delete(scratch.keys().next().value!); scratch.set(id + colour, c); return c;
+}
+/** Naru or a visitor, dressed. Same units as the code-drawn doll: feet at (fx, fy). There is one standing pose; frame 2 shuts the eyes. */
 export function putNaru(g: Ctx, l: Look, frame: number, fx: number, fy: number, sharp: boolean) {
-  const big = sharp && (frame === 0 || frame === 2) && img.has('naru_big'), cw = big ? CELL_W : 200, ch = big ? CELL_H : 267, [hx, hy, ha] = HEADS[frame], [zx, zy] = HEADS[0], dx = hx - zx, dy = hy - zy;
+  const at = frame < 4 ? 0 : frame, big = sharp && !at && img.has('fig_big'), [cw, ch] = big ? BIG : SMALL, [hx, hy, ha] = HEADS[at], [zx, zy] = HEADS[0], skin = img.get('fig_skin');
   const dyeOf = (k: Slot) => { const p = l.worn[k], d = p && l.dyes?.[p]; return d && d !== 'own' ? DYES[d].c : null; };
   const shineOf = (k: Slot) => { const p = l.worn[k]; return (p && l.shine?.[p]) || 1; };
-  const part = (set: string, k: Slot | 'head') => {
-    const i = k === 'head' ? 0 : 1 + SETS_BIG.indexOf(set) * 4 + PART.indexOf(k), n = i * 2 + (frame === 2 ? 1 : 0), m = img.get(big ? 'naru_big' : k === 'head' ? 'naru_head' : 'naru_' + set); if (!m) return;
-    const sx = big ? (n % 10) * CELL_W : frame * 200, sy = big ? Math.floor(n / 10) * CELL_H : k === 'head' ? 0 : PART.indexOf(k) * 267, c = k === 'head' ? null : dyeOf(k);
-    const done = k === 'head' ? null : worked(`${set}${k}${frame}${big}`, cw, ch, (q) => q.drawImage(m, sx, sy, cw, ch, 0, 0, cw, ch), c, HOW[`${set}_${k}`] ?? 'cloth', shineOf(k));
-    if (done) g.drawImage(done, 0, 0, CELL_W, CELL_H); else g.drawImage(m, sx, sy, cw, ch, 0, 0, CELL_W, CELL_H);
+  const mask = (row: number) => (q: Ctx) => q.drawImage(skin!, at * MASK[0], row * MASK[1], MASK[0], MASK[1], 0, 0, cw, ch);
+  /** The costume and what is bare of the figure below it, in the pixels of one cell. */
+  const dress = blank('dress', cw, ch), part = (who: string, k: Slot) => {
+    const i = PART.indexOf(k), m = img.get(big ? 'fig_big' : 'fig_' + who); if (!m) return;
+    const sx = big ? i * 2 * cw : at * cw, sy = big ? WHO.indexOf(who) * ch : i * ch, c = who === 'girl' ? null : dyeOf(k), id = `${who}_${k}`, row = fig.skin.indexOf(id), draw = (q: Ctx) => q.drawImage(m, sx, sy, cw, ch, 0, 0, cw, ch);
+    const pale = HOW[id] === 'pale' && !!skin, done = who === 'girl' ? null : worked(`${id}${at}${big}`, cw, ch, draw, c, pale ? 'all' : HOW[id] ?? 'cloth', shineOf(k));
+    if (!done) { draw(dress); return; }
+    if (row < 0 || !skin) { dress.drawImage(done, 0, 0); return; }
+    draw(dress); const t = blank('cut', cw, ch); t.drawImage(done, 0, 0); t.globalCompositeOperation = 'destination-out'; mask(row + 1)(t); dress.drawImage(t.canvas, 0, 0); // bare skin keeps its colour
   };
   const extra = (k: 'hat' | 'wings' | 'tail', x: number, y: number) => {
     const p = l.worn[k]; if (!p) return; const id = 'on_' + p, a = AT[id], m = a && img.get(a[0]); if (!m) return; const done = worked(id, a[3], a[4], (q) => put(q, id, 0, 0, a[3], a[4]), dyeOf(k), 'cloth', shineOf(k));
     if (done) g.drawImage(done, x, y); else put(g, id, x, y, a[3], a[4]);
   };
-  const set = (k: Slot) => (l.worn[k] ? setOf(l.worn[k]!) : 'plain'), run = frame > 3;
+  const join = (k: 'wings' | 'tail', [x, y]: [number, number]) => { const o = PIVOT['on_' + l.worn[k]]; if (o) extra(k, x - o[0], y - o[1]); };
+  const own = LOOKS[l.head ?? 'naru'], low = DROP[at] + own.drop, onHead = (f: () => void) => { g.save(); g.translate(hx, hy + low); g.rotate(ha); g.translate(-zx, -zy); f(); g.restore(); };
   g.save(); g.translate(fx - FOOT_X * Q, fy - FOOT_Y * Q); g.scale(Q, Q);
-  extra('wings', (run ? 26 : 32) + (run ? dx - 4 : dx), 148 + dy); extra('tail', (run ? 8 : 22) + (run ? dx - 4 : dx), (run ? 222 : 238) + dy);
-  for (const k of ['legs', 'feet', 'body', 'hands'] as const) part(set(k), k);
-  part('', 'head');
-  if (l.hair) { const m = img.get('naru_hair'); if (m) g.drawImage(tinted(`hair${frame}`, 200, 267, (q) => q.drawImage(m, frame * 200, 0, 200, 267, 0, 0, 200, 267), l.hair, 'all'), 0, 0, CELL_W, CELL_H); }
-  if (l.worn.hat) { const [x, y] = HAT[setOf(l.worn.hat)]; g.translate(hx, hy); g.rotate(ha); g.translate(-zx, -zy); extra('hat', x, y); }
+  join('wings', BACK[at]); join('tail', HIP[at]);
+  if (l.worn.hat) { const s = setOf(l.worn.hat), c = lining(s, dyeOf('hat') ?? LINING[s]); if (c) onHead(() => g.drawImage(c, ...HAT[s])); }
+ 
+  const wear = (k: Slot) => part(l.worn[k] ? setOf(l.worn[k]!) : 'girl', k), k = cw / CELL[2]; wear('legs'); wear('feet');
+  if (l.worn.body) {
+    // the hem throws a soft shadow on whatever is worn below it, then neck and collar
+    dress.save(); dress.globalCompositeOperation = 'source-atop'; dress.shadowColor = '#7a3c28a0'; dress.shadowBlur = 6 * k; dress.shadowOffsetY = 5 * k; wear('body'); dress.restore();
+    const [nx, ny] = fig.neck[at]; dress.save(); dress.beginPath(); dress.rect((nx - 22.6 - CELL[0]) * k, 0, 45.2 * k, (ny + 50 - CELL[1]) * k); dress.clip(); part('girl', 'body'); dress.restore();
+  }
+  wear('body'); wear('hands');
+  // the chin throws a soft shadow on neck and collar
+  if (skin) glaze(g, '#f0cfc0', cw, ch, (q) => q.drawImage(dress.canvas, 0, 0), (q) => { q.save(); q.translate(0, low * k); mask(0)(q); q.restore(); }, CELL); else g.drawImage(dress.canvas, ...CELL);
+  onHead(() => {
+    const m = img.get('head')!, eyes = frame === 2 ? 1 : 0; g.drawImage(m, eyes * CELL_W, own.row * HEAD_H, CELL_W, HEAD_H, 0, 0, CELL_W, HEAD_H);
+    if (l.hair && !own.row) g.drawImage(tinted('hair' + eyes, CELL_W, HEAD_H, (q) => q.drawImage(m, (2 + eyes) * CELL_W, 0, CELL_W, HEAD_H, 0, 0, CELL_W, HEAD_H), l.hair, 'all'), 0, 0);
+    if (l.worn.hat) extra('hat', ...HAT[setOf(l.worn.hat)]);
+  });
   g.restore();
 }
 /** A single piece of clothing for the wardrobe, in a 144 square. */

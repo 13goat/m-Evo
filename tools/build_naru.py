@@ -7,8 +7,9 @@ All six sheets hold the same poses, so the green outfit, whose gloves and boots 
 hands and feet are in every frame. Each outfit keeps its own hem and boot height; what it does not cover is
 filled in below, so a short boot under long trousers shows cloth and not a hole.
 """
-import json
+import json, sys
 from collections import deque
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -56,8 +57,6 @@ def mask(p):
     m = np.zeros((CH, CW), bool); m[p[:, 0], p[:, 1]] = True; return m
 
 
-# everything on the head that is not hair, in the first frame: face, neck and ear
-FACE = [[(133, 133), (143, 124), (157, 110), (164, 95), (171, 103), (176, 116), (184, 119), (196, 113), (203, 109), (207, 88), (216, 92), (222, 110), (224, 120), (226, 140), (228, 154), (225, 165), (214, 174), (195, 181), (175, 181), (158, 178), (147, 172), (149, 158), (150, 155), (138, 146)], [(156, 176), (185, 180), (190, 200), (170, 206), (152, 196)], [(104, 158), (110, 152), (116, 172), (106, 169)]]
 Y, X = np.mgrid[0:CH, 0:CW]
 
 
@@ -121,6 +120,11 @@ def frame(A, k):
     for p, d in zip(gloves, [NEAR.get(k, (20, -44)), FAR.get(k, (-20, -40))]):
         t, w, _ = along(mid(p), d); hand |= grow(mask(p), 4) | ((t > 0) & (t < 27) & (w < 17))
     hand &= ~head
+    # bare arm between glove and sleeve: towards the elbow, as long and as wide as asked
+    def arm(far, wide):
+        o = np.zeros((CH, CW), bool)
+        for p, d in zip(gloves, [NEAR.get(k, (20, -44)), FAR.get(k, (-20, -40))]): t, w, _ = along(mid(p), d); o |= (t > 2) & (t < far) & (w < wide)
+        return o & ~head
     feet = []
     for p, d in zip(boots, [BACK.get(k, (0, -30)), KNEE.get(k, (0, -30))][-len(boots):]):
         t, w, u = along(mid(p), d); cuff = (r > 215) & (b > 165) & (t > 8) & (t < 46) & (w < 32) & (al['garden'] > 100); feet.append((grow(mask(p), 5) | ~grow(~grow(cuff, 2), 1), t, w, u))
@@ -166,7 +170,58 @@ def frame(A, k):
             q, h = bleed(pix, have, room & a, 9 if name == 'legs' else 4); im = np.zeros((CH, CW, 4), np.uint8); im[..., :3] = np.clip(q, 0, 255); im[..., 3] = np.where(h, al[s], 0); im[..., 3] = np.where(tidy(im[..., 3] > 60), im[..., 3], 0); im[im[..., :3].max(2) < 40, 3] = 0; out[s, name] = im
     im = c['plain'].astype(np.uint8).copy(); im[..., 3] = np.where(head, im[..., 3], 0); out['head'] = im
     e = (c['plain'][..., 0] > 200) & (c['plain'][..., 2] < 90) & (c['plain'][..., 1] > 80) & head & (Y > 95) & (Y < 165)
-    return out, e, head
+    def sock(far): return np.any([(t > -60) & (t < far) & (w < 27) for _, t, w, _ in feet], 0) # lower leg and foot, up to the top of the leg warmers
+    return out, e, head, {'arm': {q: arm(*q) for q in ((46, 13), (18, 17), (54, 15), (44, 15))}, 'sock': {q: sock(q) for q in (36, 47, 49, 60)}}
+
+
+SKIN_ROWS = [('plain', p) for p in PARTS] + [(s, 'body') for s in SETS[1:]] + [(s, 'hands') for s in ('fox', 'slime', 'garden', 'lotus')] + [('fox', 'legs')]
+
+
+def bare(im, s, part, k, G, at):
+    """Where bare skin shows on one part. Cream cloth has almost the same colour, so the place counts as much as the colour."""
+    a = im[..., 3] > 60; none = np.zeros_like(a)
+    if s == 'plain' and part != 'body': return ~none
+    q = np.array(Image.fromarray(im).convert('RGBa').filter(ImageFilter.GaussianBlur(1.2)).convert('RGBA')).astype(int); r, g, b = q[..., 0], q[..., 1], q[..., 2]
+    if part == 'legs': return a & ~G['sock'][47 if k < 4 else 49] | a & G['sock'][60] & (r > 228) & (r - g > 41) & ~G['sock'][36] # all of it above the leg warmers
+    neck = (np.abs(X - at[0] - 18) < 17) & (np.abs(Y - at[1] - 49) < 11)
+    arm = G['arm'][46, 13] if s == 'plain' and k < 4 else G['arm'][18, 17] if s == 'plain' else G['arm'][54, 15] if k < 4 else G['arm'][44, 15] if s in ('garden', 'slime') else none
+    m = a & (r > (200 if s == 'fox' else 178)) & (r - g > 33) & (g - b > 6) & (r - b < (.5 if s in ('slime', 'fox') else .6) * r) & (g - b < .72 * (r - g))
+    if k > 3 and s != 'plain': m &= r - g > 42
+    thigh = (Y > at[1] + 146) & (r > 228) & (r - g > 40) & (r - b < 130) if part == 'body' and s in ('plain', 'fox') else none # slivers under the hem
+    room = neck if s == 'post' else arm | thigh | (neck if part == 'body' else none)
+    m &= room; m = grow(~grow(~m, 1), 1) & m; keep = none.copy()
+    for p in comps(m, 40): keep |= mask(p)
+    light = a & room & (r - g > 24) & (r > 235) & (g - b < .62 * (r - g)) # pale highlights inside the skin
+    for _ in range(5 if s == 'slime' else 9): keep |= grow(keep, 1) & light
+    keep = ~grow(~grow(keep, 2), 2) & a
+    ys, xs = np.where(keep) # small holes
+    if len(ys):
+        y0, x0 = max(0, ys.min() - 1), max(0, xs.min() - 1); box = np.s_[y0:ys.max() + 2, x0:xs.max() + 2]; h, w = keep[box].shape
+        for p in comps(~keep[box], 1):
+            if len(p) < 260 and p[:, 0].min() > 0 and p[:, 1].min() > 0 and p[:, 0].max() < h - 1 and p[:, 1].max() < w - 1: keep[p[:, 0] + y0, p[:, 1] + x0] = True
+    return keep & a
+
+
+def no_hair(F, A, k, at):
+    """Takes the last curls of the painted hair off the shoulders. Hair is the same on all six sheets and cloth is not."""
+    c = [cell(A[s], k).astype(int)[..., :3] for s in SETS]; same = np.max([np.abs(q - c[0]).max(2) for q in c[1:]], 0) < 46
+    neck = (X > at[0] + 3) & (X < at[0] + 30) & (Y > at[1] + 36); drop = grow(same, 1) & (Y < at[1] + 74) & ~neck | (Y < at[1] + 36)
+    for s in SETS:
+        im = F[s, 'body']; o = (im[..., 3] > 60) & ~drop; o &= grow(~grow(~o, 3), 3); keep = np.zeros_like(o); cs = comps(o, 60)
+        for p in cs:
+            if p[:, 0].max() > at[1] + 78 or len(p) > 900: keep |= mask(p)
+        rim = im[..., :3].astype(int); rim = (rim[..., 0] < (228 if s != 'fox' else 200)) & (rim[..., 0] - rim[..., 2] > 55) & (Y < at[1] + 74) & ~neck & (rim[..., 0] > rim[..., 1] + 28)
+        for _ in range(7): keep &= ~(rim & grow(~keep, 1)) # peels the shade of the old curls off the shoulders
+        for p in comps(keep, 1)[1:]:
+            if len(p) < 60: keep &= ~mask(p)
+        im[..., 3] = np.where((Y < at[1] + 74) & ~keep, 0, im[..., 3])
+
+
+def finish(f, A, k, at, layers):
+    o = f[0]; masks = []
+    if layers: no_hair(o, A, k, at)
+    for s, part in SKIN_ROWS: q = np.full((CH, CW, 4), 255, np.uint8); q[..., 3] = bare(o[s, part], s, part, k, f[3], at) * 255; masks.append(Image.fromarray(q).filter(ImageFilter.GaussianBlur(.7)))
+    return o, masks
 
 
 def main():
@@ -175,34 +230,35 @@ def main():
         a = A['plain']; q = a[836 + 270:836 + 400, 627 + 70:627 + 200]; q[(q[..., :3].max(2) < 105) & (q[..., 3] > 0)] = 0
     if not (RAW / 'naru_plain_v2.png').exists(): # until the redraw arrives: one bare leg has a stray sock, painted over in skin colour
         a = A['plain']; x, y = int(2 * 313.5), 836; q = a[y + 270:y + 345, x + 88:x + 158].astype(float); q0 = q[..., :3]; sock = (q0[..., 0] > 225) & (q0[..., 2] > 178) & (q0[..., 0] - q0[..., 2] < 62); a[y + 270:y + 345, x + 88:x + 158, :3] = np.where(sock[..., None], q0 * [1.0, .885, .80], q0).clip(0, 255).astype(np.uint8)
-    F = [frame(A, k) for k in range(12)]; names = ['head'] + [(s, p) for s in SETS for p in PARTS]
+    F = list(POOL.map(frame, [A] * 12, range(12))); names = ['head'] + [(s, p) for s in SETS for p in PARTS]
     if not (RAW / 'naru_lotus_v2.png').exists(): # until the redraw arrives: these gloves are bare hands, tinted pink
-        for o, _, _ in F: h = o['lotus', 'hands']; v = h[..., :3].astype(float); skin = v[..., 0] - v[..., 2] > 32; h[..., :3] = np.where(skin[..., None], v * [.99, .74, .86], v).astype(np.uint8)
+        for o, *_ in F: h = o['lotus', 'hands']; v = h[..., :3].astype(float); skin = v[..., 0] - v[..., 2] > 32; h[..., :3] = np.where(skin[..., None], v * [.99, .74, .86], v).astype(np.uint8)
     # where the head is in each frame, measured by the two eyes
     P = []
-    for k, (_, e, head) in enumerate(F):
+    for k, (_, e, head, _) in enumerate(F):
         if k == 2: P.append(None); continue
         ys, xs = np.where(e); m = (xs.min() + xs.max()) / 2; P.append([(xs[q].mean(), ys[q].mean()) for q in (xs < m, xs >= m)])
     top = lambda k: (np.where(F[k][2].any(0))[0][0], np.where(F[k][2].any(1))[0][0])
     dx, dy = np.subtract(top(2), top(0)); P[2] = [(x + dx, y + dy) for x, y in P[0]]
     ang = lambda p: float(np.arctan2(p[1][1] - p[0][1], p[1][0] - p[0][0])); heads = [[round((p[0][0] + p[1][0]) / 2, 1), round((p[0][1] + p[1][1]) / 2, 1), round(ang(p) - ang(P[0]), 3)] for p in P]
+    layers = (RAW / 'head_base.png').exists() or '--layers' in sys.argv # heads in layers: nothing of the old hair may stay behind
+    sm = (150, 200); sheet = Image.new('RGBA', (sm[0] * 12, sm[1] * len(SKIN_ROWS)))
+    for k, (o, masks) in enumerate(POOL.map(finish, F, [A] * 12, range(12), heads, [layers] * 12)):
+        F[k] = (o, *F[k][1:])
+        for j, m in enumerate(masks): sheet.paste(m.resize(sm, Image.LANCZOS), (k * sm[0], j * sm[1]))
+    sheet.save(OUT / 'naru_skin.webp', quality=70, method=6)
     lo = (200, 267); (OUT).mkdir(parents=True, exist_ok=True)
-    for s in ['head'] + SETS:
-        rows = ['head'] if s == 'head' else [(s, p) for p in PARTS]; im = Image.new('RGBA', (lo[0] * 12, lo[1] * len(rows)))
+    for s in SETS:
+        rows = [(s, p) for p in PARTS]; im = Image.new('RGBA', (lo[0] * 12, lo[1] * len(rows)))
         for j, n in enumerate(rows):
             for k in range(12): im.paste(Image.fromarray(F[k][0][n]).convert('RGBa').resize(lo, Image.LANCZOS).convert('RGBA'), (k * lo[0], j * lo[1]))
         im.save(OUT / f'naru_{s}.webp', quality=80, method=6)
-    # hair alone, for visitors with other hair colours
-    hair = Image.new('RGBA', (lo[0] * 12, lo[1])); cx, cy, _ = heads[0]
-    for k in range(12):
-        x, y, a = heads[k]; m = Image.new('L', (CW * 3, CH * 3), 255); d = ImageDraw.Draw(m); turn = lambda p: ((x + (p[0] - cx) * np.cos(a) - (p[1] - cy) * np.sin(a)) * 3, (y + (p[0] - cx) * np.sin(a) + (p[1] - cy) * np.cos(a)) * 3)
-        for q in FACE: d.polygon([turn(p) for p in q], fill=0)
-        im = F[k][0]['head'].copy(); im[..., 3] = (im[..., 3] * (np.array(m.resize((CW, CH), Image.LANCZOS).filter(ImageFilter.GaussianBlur(1))) / 255)).astype(np.uint8); hair.paste(Image.fromarray(im).convert('RGBa').resize(lo, Image.LANCZOS).convert('RGBA'), (k * lo[0], 0))
-    hair.save(OUT / 'naru_hair.webp', quality=80, method=6); (OUT.parents[2] / 'src/data/naru.json').write_text(json.dumps({'heads': heads}) + '\n')
+    (OUT.parents[2] / 'src/data/naru.json').write_text(json.dumps({'heads': heads, 'skin': [f'{s}_{p}' for s, p in SKIN_ROWS]}) + '\n')
     hi = Image.new('RGBA', (CW * 10, CH * 5))
     for i, n in enumerate(names):
         for j, k in enumerate((0, 2)): q = i * 2 + j; hi.paste(Image.fromarray(F[k][0][n]), (q % 10 * CW, q // 10 * CH))
     hi.save(OUT / 'naru_big.webp', quality=84, method=6); return F
 
 
-if __name__ == '__main__': main()
+if __name__ == '__main__':
+    with ProcessPoolExecutor(6) as POOL: main()

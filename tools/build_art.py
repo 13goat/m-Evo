@@ -8,7 +8,7 @@ Writes public/art/v4/*.webp and src/data/atlas.json, where each name maps to [sh
 import csv, json, sys
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 APP = Path(__file__).resolve().parents[1]; ROOT = APP.parents[1]; RAW = ROOT / 'Raw-Assets/_Inbox'; OUT = APP / 'public/art/v4'
 ATLAS = {}; META = {}
@@ -131,6 +131,32 @@ INSIDE = {'fox': [(48, 300), (52, 288), (90, 245), (130, 212), (170, 185), (215,
 WIDE = {'fox': 222, 'slime': 226, 'garden': 226, 'post': 238, 'lotus': 236}
 
 
+# Where wings and tail sit on the base figure (approved places: Design/prototype-art-v0.11/placement). The joint is the point that follows the
+# body from pose to pose: BACK[0] and HIP[0] in src/draw/art.ts, in figure units.
+PLACE = json.loads((APP.parents[1] / 'Design/prototype-art-v0.11/placement/positions.json').read_text())['pos']; JOINT = {'wings': (150, 212), 'tail': (122, 272)}
+
+
+def joined(s, slot, c):
+    """Wings or a tail at the size worn, with its joint in figure units from the top left corner."""
+    v = PLACE[s][slot]; k = 2.3 / v['scale']; b = solid(c); p = trim(c); x, y = JOINT[slot] # k: pixels of the drawing in one figure unit
+    META.setdefault('pivot', {})[f'on_{s}_{slot}'] = [round(x - (v['x'] - 24) / 2.3 - b[0] / k, 1), round(y - (v['y'] - 30) / 2.3 - b[1] / k, 1)]; return p, size(p, p.width / k, p.height / k)
+
+
+def lining(p, s, k):
+    """The inside of the back of a hat, seen past short hair: grey shades that the game multiplies with the colour of the hat."""
+    a = np.array(p)[..., 3] > 128; ys, xs = np.where(a); q = sorted({(int(x), int(y)) for y in np.unique(ys) for x in (xs[ys == y].min(), xs[ys == y].max())}); hull = []
+    for way in (q, q[::-1]):
+        h = []
+        for c in way:
+            while len(h) > 1 and (h[-1][0] - h[-2][0]) * (c[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (c[0] - h[-2][0]) <= 0: h.pop()
+            h.append(c)
+        hull += h[:-1]
+    z = 3; big = (p.width * z, p.height * z); up = lambda v: [(x * z, y * z) for x, y in v]; m, i = Image.new('L', big), Image.new('L', big)
+    ImageDraw.Draw(m).polygon(up(hull), fill=255); ImageDraw.Draw(i).polygon(up([(x * k, y * k) for x, y in INSIDE[s]]), fill=255); i = i.filter(ImageFilter.MaxFilter(9))
+    m = np.minimum(np.array(m), np.array(i)); m = np.array(Image.fromarray(m).resize(p.size, Image.LANCZOS)); y = np.arange(p.height)[:, None] / p.height; edge = np.array(Image.fromarray(m).filter(ImageFilter.GaussianBlur(5))) / 255
+    v = np.clip((.34 + .3 * np.clip((y - .5) * 2, 0, 1)) * (.55 + .45 * np.clip(edge * 1.6 - .6, 0, 1)), 0, 1) * 255; v = np.broadcast_to(v, m.shape).astype(np.uint8); return Image.fromarray(np.dstack([v, v, v, m]))
+
+
 def pieces():
     small, wear = {}, {}
     for s in WIDE:
@@ -139,7 +165,8 @@ def pieces():
             p = trim(cut(im, 4, 2, i)); small[f'pc_{s}_{slot}'] = fit(p, 144, 144, 7)
             if slot == 'hat':
                 k = p.width / 342; m = Image.new('L', (p.width * 3, p.height * 3), 255); ImageDraw.Draw(m).polygon([(x * k * 3, y * k * 3) for x, y in INSIDE[s]], fill=0); a = np.array(p); a[..., 3] = (a[..., 3] * (np.array(m.resize(p.size, Image.LANCZOS)) / 255)).astype(np.uint8); p = Image.fromarray(a)
-            if i < 3: w = {'hat': WIDE[s], 'wings': 250, 'tail': 92}[slot]; wear[f'on_{s}_{slot}'] = size(p, w, p.height * w / p.width)
+            if slot == 'hat': wear[f'on_{s}_hat'] = size(p, WIDE[s], p.height * WIDE[s] / p.width); wear[f'in_{s}_hat'] = size(lining(p, s, p.width / 342), WIDE[s], p.height * WIDE[s] / p.width)
+            if slot in JOINT: p, wear[f'on_{s}_{slot}'] = joined(s, slot, cut(im, 4, 2, i)); small[f'pc_{s}_{slot}'] = fit(p, 144, 144, 7)
     pack('pieces', small, 1168); pack('wear', wear, 1200)
 
 
