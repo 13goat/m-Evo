@@ -375,6 +375,13 @@ def handwork():
     pack('handwork', {n: trim(q) for n, q in zip(('p_chisel', 'p_mallet', 'p_brush', 'p_pot', 'p_easel'), cells('carve_paint_props', 3, 2))}, 1300, 88)
 
 
+# ---- tools and tableware of woodwork, sewing, cooking and carving. Cut at fixed places, because the game draws on, in and under them (Design/prototype-art-v0.35)
+def crafts():
+    t, d = cells('craft_tools', 3, 2), cells('craft_dishes', 2, 2); b, g = cells('craft_tables', 1, 2)
+    pack('crafts', {'p_saw': t[0].crop((34, 152, 472, 304)), 'p_hoop': t[1].crop((36, 8, 476, 492)), 'p_spoon': trim(t[2]), 'ic_salt': longest(t[3], 200), 'ic_herb': longest(t[4], 200), 'ic_milk': longest(t[5], 200),
+                    'p_cook_pot': d[0].crop((6, 42, 506, 494)), 'p_bowl': d[1].crop((6, 42, 506, 494)), 'p_dish': longest(d[2], 220), 'p_slab': trim(d[3]), 'p_board': b.crop((226, 19, 1310, 494)), 'p_grill': trim(g)}, 1536, 86)
+
+
 # ---- the table without its little vase, for when something else stands on it: wood is taken from beside the vase, along the grain
 TABLES = {'r0': [(196, 30, 66, 45), (199, 84, 42, 36), (190, 110, 68, 44)], 's2': [(197, 34, 72, 46), (192, 90, 44, 40), (192, 114, 70, 44)], 's3': [(206, 34, 76, 46), (190, 108, 62, 58), (200, 128, 74, 46)]} # where the vase is
 def bare():
@@ -420,7 +427,7 @@ def god():
 
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests, sky, small, benches, clay, handwork, bare, pottery, god]
+    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests, sky, small, benches, clay, handwork, crafts, bare, pottery, god]
     if sys.argv[1:]: old = json.loads((APP / 'src/data/atlas.json').read_text()); ATLAS.update(old['at']); META.update(old['meta']); parts = [f for f in parts if f.__name__ in sys.argv[1:]]
     for f in parts: f()
     (APP / 'src/data/atlas.json').write_text(json.dumps({'at': ATLAS, 'meta': META}, separators=(',', ':')) + '\n')

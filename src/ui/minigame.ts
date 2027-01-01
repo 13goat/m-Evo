@@ -363,7 +363,7 @@ export class MiniGame {
       if (q.x > 0.01) this.text(g, tr(q.on ? M.hot : M.offline), 16, 34, 21, q.on ? '#d07a00' : '#d02f3c', 'left'); if (q.t > Saw.LIMIT - 6) this.clock(g, (Saw.LIMIT - q.t) / 6, b.x, b.y - 18, b.w); }
     this.settle(q.over, dt);
   }
-  private ring() { const { w, h } = this, R = Math.min(w * 0.4, h * 0.385); return { x: w / 2, y: h * 0.525, R }; }
+  private ring() { const { w, h } = this, R = Math.min(w * 0.4, h * 0.36); return { x: w / 2, y: h * 0.56, R }; }
   /** Sewing, second step: a pattern is embroidered from hole to hole. */
   private stitch(g: Ctx, q: Hoop, dt: number) {
     const { x: cx, y: cy, R } = this.ring(), [dx, dy] = this.moved(dt); q.pull(dx / R, dy / R); const hit = q.update(dt), H = q.holes, n = q.hits.length, thread = dark(this.dye, 0.22);
@@ -376,7 +376,7 @@ export class MiniGame {
     H.slice(0, q.n).forEach(([a, b]) => { dot(g, '#fff', a, b, 0.045); dot(g, INK, a, b, 0.028); });
     if (!q.over) { const [a, b] = q.next, p = 0.5 + 0.5 * Math.sin(this.t * 6); g.fillStyle = GOLD + '55'; g.strokeStyle = GOLD; g.lineWidth = 0.025; g.beginPath(); g.arc(a, b, Hoop.REACH * (0.85 + p * 0.3), 0, 7); g.fill(); g.stroke(); dot(g, INK, a, b, 0.035); }
     g.restore();
-    if (!q.over) { const L = Math.max(54, R * 0.5), X = cx + q.x * R, Y = cy + q.y * R; g.save(); g.translate(X, Y); g.rotate(2.45); if (!put(g, 'p_needle', (-L * ratio('p_needle')) / 2, -L, L * ratio('p_needle'), L)) poly(g, '#e6ebf4', [0, 0, -4, -12, -4, -L, 4, -L, 4, -12], 2); g.restore(); this.clock(g, 1 - q.t / q.limit, cx - R, cy - R * 1.12 - 24, R * 2); }
+    if (!q.over) { const L = Math.max(54, R * 0.5), X = cx + q.x * R, Y = cy + q.y * R; g.save(); g.translate(X, Y); g.rotate(2.45); if (!put(g, 'p_needle', (-L * ratio('p_needle')) / 2, -L, L * ratio('p_needle'), L)) poly(g, '#e6ebf4', [0, 0, -4, -12, -4, -L, 4, -L, 4, -12], 2); g.restore(); this.clock(g, 1 - q.t / q.limit, cx - R, cy - R * 1.37 - 20, R * 2); }
     this.settle(q.over, dt, 0.9);
   }
   /** Where the pot is, and the bowls under it. */
@@ -391,19 +391,19 @@ export class MiniGame {
     const fast = q.stirring && q.speed > q.hi ? 1 : 0; this.room(g, 'cook', '#ffe9b0', '#c2791f', '#fff0d050', 0.9);
     g.save(); g.translate(p.x + (calm.matches ? 0 : Math.sin(this.t * 60) * this.shake * 4), p.y); vessel(g, q.dish.way, p.R, mixed(q), q.a, fast, q.want.slice(0, q.i + (q.stirring ? 1 : 0)), calm.matches ? 0 : this.t); g.restore();
     if (q.stirring) { // how fast the spoon goes
-      const W = Math.min(300, w * 0.66), x = (w - W) / 2, y = p.y + p.R * 1.28 + 14, at = (v: number) => x + Math.min(1, v / 14) * W; g.fillStyle = '#3a1d10a0'; g.beginPath(); g.roundRect(x - 4, y - 4, W + 8, 22, 11); g.fill(); g.fillStyle = q.good ? '#ffd65a' : '#c9a04a'; g.beginPath(); g.roundRect(at(q.lo), y, at(q.hi) - at(q.lo), 14, 7); g.fill(); dot(g, INK, at(q.speed), y + 7, 12); dot(g, '#fff', at(q.speed), y + 7, 9);
+      const W = Math.min(300, w * 0.66), x = (w - W) / 2, y = Math.max(p.y + p.R * 1.28 + 14, Math.min(p.y + p.R * 1.6 + 12, this.bowls(q)[0].y - this.bowls(q)[0].r - 62)), at = (v: number) => x + Math.min(1, v / 14) * W; g.fillStyle = '#3a1d10a0'; g.beginPath(); g.roundRect(x - 4, y - 4, W + 8, 22, 11); g.fill(); g.fillStyle = q.good ? '#ffd65a' : '#c9a04a'; g.beginPath(); g.roundRect(at(q.lo), y, at(q.hi) - at(q.lo), 14, 7); g.fill(); dot(g, INK, at(q.speed), y + 7, 12); dot(g, '#fff', at(q.speed), y + 7, 9);
       this.text(g, tr(q.good ? M.hot : fast ? M.fast : q.done > 0.6 ? M.slow : M.stirNow), w / 2, y + 46, 21, '#fff', 'center'); if (q.good && Math.floor(q.a / 3.14) !== this.beats) { this.beats = Math.floor(q.a / 3.14); sfx.beat(); }
       if (q.done < 1 && this.phase === 'play') { g.strokeStyle = '#ffffffc0'; g.lineWidth = 4; g.setLineDash([10, 9]); g.beginPath(); g.ellipse(p.x, p.y, p.R * 0.72, p.R * 0.72 * TILT, 0, 0, 7); g.stroke(); g.setLineDash([]); }
     } else if (!q.over) { // what the recipe asks for now
       const s = Math.min(74, h * 0.17), X = Math.max(s * 0.72 + 6, p.x - p.R * 1.2 - s * 0.55), Y = s * 0.95; g.fillStyle = '#fffaf0'; g.strokeStyle = GOLD; g.lineWidth = 4; g.beginPath(); g.roundRect(X - s * 0.66, Y - s * 0.74, s * 1.32, s * 1.48, 16); g.fill(); g.stroke(); this.text(g, tr(M.putIn), X, Y - s * 0.38, Math.min(19, s * 0.3), INK, 'center'); food(g, q.now, X, Y + s * 0.18, s * 0.85); this.clock(g, q.left / q.wait, X - s * 0.6, Y + s * 0.84, s * 1.2);
     }
-    this.bowls(q).forEach((b, i) => { const on = !q.stirring && !q.over, mark = this.keyed && on && q.cur === i; g.globalAlpha = on ? 1 : 0.5; oval(g, '#3a1d1040', b.x, b.y + b.r * 0.5, b.r * 0.95, b.r * 0.45, 0, 0); oval(g, '#fffaf0', b.x, b.y, b.r, b.r * 0.9, 0, 3); oval(g, '#eed9b4', b.x, b.y, b.r * 0.82, b.r * 0.72, 0, 0); food(g, q.bowls[i], b.x, b.y - 2, b.r * 1.35); if (mark) { g.strokeStyle = GOLD; g.lineWidth = 5; g.beginPath(); g.ellipse(b.x, b.y, b.r + 4, b.r * 0.9 + 4, 0, 0, 7); g.stroke(); } g.globalAlpha = 1; });
+    this.bowls(q).forEach((b, i) => { const on = !q.stirring && !q.over, mark = this.keyed && on && q.cur === i; g.globalAlpha = on ? 1 : 0.5; oval(g, '#3a1d1040', b.x, b.y + b.r * 0.5, b.r * 0.95, b.r * 0.45, 0, 0); if (!putMid(g, 'p_dish', b.x, b.y, b.r * 2.1)) { oval(g, '#fffaf0', b.x, b.y, b.r, b.r * 0.9, 0, 3); oval(g, '#eed9b4', b.x, b.y, b.r * 0.82, b.r * 0.72, 0, 0); } food(g, q.bowls[i], b.x, b.y - 2, b.r * 1.35); if (mark) { g.strokeStyle = GOLD; g.lineWidth = 5; g.beginPath(); g.ellipse(b.x, b.y, b.r + 4, b.r * 0.9 + 4, 0, 0, 7); g.stroke(); } g.globalAlpha = 1; });
     this.settle(q.over, dt, 0.45);
   }
   private spin = 0;
   /** Grilled food, second step: the colour says when to turn it. */
   private grill(g: Ctx, q: Grill, dt: number) {
-    const late = q.update(dt); if (late) this.turned(late, false); const { w, h } = this, W = Math.min(w * 0.84, 520), H = h * 0.5, x = (w - W) / 2, y = h * 0.16, S = Math.min(H * 1.1, W * 0.62), c = this.layer, n = 300;
+    const late = q.update(dt); if (late) this.turned(late, false); const { w, h } = this, W = Math.min(w * 0.84, 520, h * 0.54 * (has('p_grill') ? ratio('p_grill') : 9)), H = has('p_grill') ? W / ratio('p_grill') : h * 0.5, x = (w - W) / 2, y = h * 0.41 - H / 2, S = Math.min(H * 1.1, W * 0.62), c = this.layer, n = 300;
     this.room(g, 'cook', '#ffe9b0', '#c2491f', '#2e1d3344', 0.9); grate(g, x, y, W, H, calm.matches ? 0 : this.t);
     if (c.width !== n || c.height !== n) c.width = c.height = n; const k = c.getContext('2d')!, d = this.job?.dish; k.setTransform(1, 0, 0, 1, 0, 0); k.clearRect(0, 0, n, n); food(k, d && 'item' in d ? d.item : 'fish', n / 2, n / 2, n * 0.94);
     k.globalCompositeOperation = 'source-atop'; const gold = Math.min(1, q.cook), burn = Math.max(0, q.cook - 1 - q.perfect) / 0.4; k.fillStyle = `rgba(226,140,36,${gold ** 2 * 0.72})`; k.fillRect(0, 0, n, n); if (burn > 0) { k.fillStyle = `rgba(48,24,14,${Math.min(0.85, burn)})`; k.fillRect(0, 0, n, n); } k.globalAlpha = gold * 0.55; k.strokeStyle = '#5a2a12'; k.lineWidth = 9; for (let i = 0; i < 6; i++) { k.beginPath(); k.moveTo(30 + i * 50, 0); k.lineTo(i * 50 - 10, n); k.stroke(); } k.globalAlpha = 1; k.globalCompositeOperation = 'source-over';
@@ -455,7 +455,7 @@ export class MiniGame {
   /** Carving: the stone lies over the figure, and every strike opens a hole in it. */
   private chisel(g: Ctx, q: Carve, dt: number) {
     const { w, h } = this, { cx, cy, R } = this.slab(), S = 720, c = this.layer, stone = '#cdbfae';
-    if (this.layerOf !== q) { this.layerOf = q; this.seen = 0; this.charging = false; c.width = c.height = S; const k = c.getContext('2d')!, r = S / 2; k.translate(r, r); k.scale(r * 0.98, r * 0.98); k.beginPath(); for (let i = 0; i < 40; i++) { const a = (i / 40) * 6.2832, d = 0.965 + 0.035 * Math.sin(i * 7.3); k.lineTo(Math.cos(a) * d, Math.sin(a) * d); } k.closePath(); const f = k.createRadialGradient(-0.35, -0.4, 0.05, 0, 0, 1.1); f.addColorStop(0, light(stone, 0.4)); f.addColorStop(0.6, stone); f.addColorStop(1, dark(stone, 0.3)); k.fillStyle = f; k.fill(); k.lineWidth = 0.035; k.strokeStyle = dark(stone, 0.55); k.stroke(); k.save(); k.clip(); for (let i = 0; i < 150; i++) { const a = i * 2.4, d = Math.sqrt(i / 150); k.fillStyle = i % 2 ? '#fff6e640' : '#6d5a4838'; k.beginPath(); k.ellipse(Math.cos(a) * d, Math.sin(a) * d, 0.03 + (i % 5) * 0.012, 0.018 + (i % 3) * 0.008, a, 0, 7); k.fill(); } k.restore(); k.setTransform(1, 0, 0, 1, 0, 0); }
+    if (this.layerOf !== q) { this.layerOf = q; this.seen = 0; this.charging = false; c.width = c.height = S; const k = c.getContext('2d')!, r = S / 2; k.translate(r, r); k.scale(r * 0.98, r * 0.98); k.imageSmoothingQuality = 'high'; if (!put(k, 'p_slab', -1, -1, 2, 2)) { k.beginPath(); for (let i = 0; i < 40; i++) { const a = (i / 40) * 6.2832, d = 0.965 + 0.035 * Math.sin(i * 7.3); k.lineTo(Math.cos(a) * d, Math.sin(a) * d); } k.closePath(); const f = k.createRadialGradient(-0.35, -0.4, 0.05, 0, 0, 1.1); f.addColorStop(0, light(stone, 0.4)); f.addColorStop(0.6, stone); f.addColorStop(1, dark(stone, 0.3)); k.fillStyle = f; k.fill(); k.lineWidth = 0.035; k.strokeStyle = dark(stone, 0.55); k.stroke(); k.save(); k.clip(); for (let i = 0; i < 150; i++) { const a = i * 2.4, d = Math.sqrt(i / 150); k.fillStyle = i % 2 ? '#fff6e640' : '#6d5a4838'; k.beginPath(); k.ellipse(Math.cos(a) * d, Math.sin(a) * d, 0.03 + (i % 5) * 0.012, 0.018 + (i % 3) * 0.008, a, 0, 7); k.fill(); } k.restore(); } k.setTransform(1, 0, 0, 1, 0, 0); }
     q.update(dt, this.hold && this.charging);
     if (this.phase === 'play' || this.phase === 'guide') {
       if (this.hold && !this.charging && !q.over) { this.charging = true; q.power = 0; }
