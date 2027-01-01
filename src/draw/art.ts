@@ -96,6 +96,8 @@ const THROWN: Partial<Record<FurnId, { mid: number[]; top: number; foot: number[
   pot: { mid: [63.5, 64, 71], top: 97, foot: [150, 150, 150], unit: 47, plant: 30, body: [41.5, 38.5, 37, 36.5, 36, 35.5, 34.5] },
   vase: { mid: [60, 60, 60], top: 12, foot: [150, 152, 158], unit: 66, body: [26, 23, 25, 37, 46.5, 53, 57.5, 59.5, 60, 58, 55.5, 51.5, 46, 38.5, 36] },
 };
+/** Where the plant ends and the clay begins, in the units a piece is drawn in. Null for pieces without a plant. */
+export function plantEnd(id: FurnId, stars: number) { const T = THROWN[id], k = `${id}_${stars > 1 ? 's' + stars : 'r0'}`, box = FURN_AT[k], a = AT['f_' + k]; return T?.plant && box && a ? box[1] + ((T.top - 2) / a[4]) * box[3] : null; }
 const POT_W = 176;
 /** A pot or vase in the shape it was cut to: every row of the painting is made wider or narrower, so paint, light and pattern follow the clay. */
 export function putShaped(g: Ctx, id: FurnId, r: number, stars: number, shape: Shape) {

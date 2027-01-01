@@ -37,7 +37,7 @@ describe('skills', () => {
 });
 describe('designs for several skills', () => {
   const arts = RECIPES.filter((r) => r.needs);
-  it('there are three, never sold', () => { expect(arts.length).toBe(3); for (const r of arts) expect(FURN[(r.out as { furn: 'vase' }).furn].price).toBe(0); });
+  it('there are four with the altar, never sold', () => { expect(arts.length).toBe(4); for (const r of arts) expect(FURN[(r.out as { furn: 'vase' }).furn].price).toBe(0); });
   it('says which skill is short, and opens at the right LV', () => {
     const g = open(), r = RECIPE.f_shelfc; expect(g.known(r)).toBe(true); expect(g.short(r)).toEqual([{ k: 'wood', need: 3, lv: 1 }, { k: 'carve', need: 2, lv: 1 }]); const w = g.s.inv.wood; expect(g.craft('f_shelfc', 3)).toBe(0); expect(g.s.inv.wood).toBe(w);
     g.s.xp.wood = 22; expect(g.short(r).map((q) => q.k)).toEqual(['carve']); g.s.xp.carve = 8; expect(g.craft('f_shelfc', 2)).toBe(1); expect(g.gains.map((q) => [q.k, q.n])).toEqual([['wood', 5], ['carve', 5]]);

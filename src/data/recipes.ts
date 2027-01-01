@@ -5,6 +5,7 @@ import { FURN, NEST, type Furn, type FurnId } from './furniture';
 import type { PetId } from './pets';
 import type { CraftId } from './crafts';
 import { HANDMADE } from './hand';
+import { ART_LV } from './god';
 
 export type Kind = 'sew' | 'fire' | 'wood' | 'clay' | 'carve' | 'paint';
 export type Tab = 'cook' | 'home' | 'yard' | 'wear';
@@ -38,6 +39,7 @@ export const RECIPES: Recipe[] = [
   furn('nestm', 'clay', { stone: 3, carrot: 1 }, 3), furn('nestp', 'sew', { wood: 3, cloth: 1, feather: 1 }, 5), furn('nestl', 'carve', { stone: 4, petal: 2, shell: 1 }, 9),
   furn('vased', 'clay', { stone: 2 }, 2), furn('teaset', 'clay', { stone: 2, wood: 1, petal: 1 }, 4), furn('jar', 'clay', { stone: 5 }, 6),
   art('vase', 'clay', { stone: 2, petal: 3 }, 3, { clay: 2, paint: 2 }), art('shelfc', 'carve', { wood: 5, stone: 2 }, 5, { wood: 3, carve: 2 }), art('screen', 'paint', { wood: 3, cloth: 2, petal: 2 }, 6, { wood: 2, sew: 2, paint: 2 }),
+  art('altar', 'carve', { stone: 8, petal: 4, pearl: 2 }, 10, { carve: ART_LV, paint: ART_LV, clay: ART_LV }),
   ...PIECE_IDS.filter((p) => SETS[setOf(p)].pet).map((p): Recipe => ({ id: p, name: pieceName(p), tab: 'wear', kind: slotOf(p) === 'wings' ? 'fire' : slotOf(p) === 'feet' ? 'wood' : 'sew', cost: pieceCost(p), out: { piece: p }, at: 0, evo: SETS[setOf(p)].pet! })),
 ];
 /** Is it handicraft? Once the workshop is open that is where it is made. */

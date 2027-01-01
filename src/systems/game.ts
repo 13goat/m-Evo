@@ -9,7 +9,8 @@ import type { L } from '../data/lang';
 import { PET_IDS, PETS, type PetId } from '../data/pets';
 import { CRITTER_IDS, isSpot, PLOTS, reach, ROOM, SPOT_IDS, SPOTS, ZONES, type CritterId, type Place, type SpotId, type Zone } from '../data/places';
 import type { Shape } from '../data/clay';
-import { okMark } from '../data/hand';
+import { bare, blessed, BLESSINGS, blessOf, HANDMADE, okMark } from '../data/hand';
+import { ALTAR, ARTS, type Art } from '../data/god';
 import { handmade, RECIPE, RECIPES, type Kind, type Recipe } from '../data/recipes';
 import { weatherAt, type Weather } from '../data/weather';
 import { nextLevel, type Stars, type Tier } from './mini';
@@ -25,6 +26,10 @@ export type Step = (typeof STEPS)[number];
 export interface Order { needs: Bag; coins: number; shards: number }
 /** The next thing to do towards getting an item, as something the interface can lead the player to. */
 export type Way = { do: 'deliver' } | { do: 'craft'; id: string; item: ItemId } | { do: 'plant' | 'harvest'; item: ItemId; crop: CropId } | { do: 'wait'; item: ItemId; crop: CropId; ripe: number } | { do: 'pick'; item: ItemId; zone: 'camp' | 'farm' } | { do: 'gift'; item: ItemId; pet: PetId } | { do: 'trip'; item: ItemId; spot: SpotId };
+/** A finished piece, with its own shape if it has one. */
+export interface Gift { id: FurnId; s?: Shape }
+/** A piece with a shape of its own, and where it is: in the store or standing somewhere, by its place in that list. */
+export interface Work { at: Spot | 'store'; i: number; id: FurnId; s: Shape }
 export interface Plot { crop: CropId; /** When it will be ripe, ms. */ ripe: number; start: number; wet: boolean }
 export type Offer = { kind: 'packet'; id: CropId } | { kind: 'furn'; id: FurnId } | { kind: 'piece'; id: PieceId } | { kind: 'item'; id: ItemId; n: number };
 export type News = { zone: Zone } | { spot: SpotId } | { pet: PetId } | { recipe: string } | { plots: number } | { room: number } | { set: string } | { craft: CraftId; lv: number };
@@ -43,7 +48,7 @@ export interface State {
   plots: (Plot | null)[]; packets: CropId[];
   made: string[]; stars: Record<string, Stars>; /** How hard each crafting game is just now. It goes up and down. */ skill: Record<string, number>; /** Points in each skill. They only grow. */ xp: Record<CraftId, number>;
   pieces: PieceId[]; worn: Worn; dyes: Partial<Record<PieceId, Dye>>;
-  furn: Partial<Record<FurnId, number>>; /** Pieces in the store that have a shape of their own. They are counted in `furn` too. */ clay: { id: FurnId; s: Shape }[]; room: { items: Placed[]; wall: number; floor: number }; /** The workshop, decorated like the home. */ work: { items: Placed[]; wall: number; floor: number }; /** What stands in the front yard, in yard cells. */ yard: Placed[]; cozyPaid: number;
+  furn: Partial<Record<FurnId, number>>; /** Pieces in the store that have a shape of their own. They are counted in `furn` too. */ clay: { id: FurnId; s: Shape }[]; room: { items: Placed[]; wall: number; floor: number }; /** The workshop, decorated like the home. */ work: { items: Placed[]; wall: number; floor: number }; /** What lies on the altar of art, one work for each art. They still count in `furn`. */ altar: Partial<Record<Art, Gift>>; /** Has the god of art come, and is it resting until morning? */ god: { here: boolean; rest: boolean }; /** What stands in the front yard, in yard cells. */ yard: Placed[]; cozyPaid: number;
   critters: Partial<Record<CritterId, number>>; missed: number; /** The hardest exploring level open at each spot, and rare things ever found. */ tier: Partial<Record<SpotId, number>>; finds: Partial<Record<ItemId, number>>;
   /** Fairies that have lent their double, what it does (null = resting) and how often it has helped. */ doubles: Partial<Record<SpotId, { job: Job | null; n: number }>>; dust: { at: number; list: Dust[] };
   /** The double helping right now and when it leaves; or nobody, and when the next one comes. */ visit: { who: SpotId | null; at: number; last: SpotId | null };
@@ -69,7 +74,7 @@ export const fresh = (seed = Math.floor(Math.random() * 1e9)): State => ({
   pets: Object.fromEntries(PET_IDS.map((p) => [p, { bond: 0, evo: false }])) as State['pets'], pal: 'slime', ask: {}, cared: {},
   plots: Array(12).fill(null), packets: ['carrot', 'cotton'], made: [], stars: {}, skill: { sew: 0, fire: 0, wood: 0 }, xp: { wood: 0, carve: 0, paint: 0, clay: 0, sew: 0, cook: 0 },
   pieces: SLOTS.map((k) => `fox_${k}` as PieceId), worn: Object.fromEntries(SLOTS.map((k) => [k, `fox_${k}`])) as Worn, dyes: {},
-  furn: {}, clay: [], room: { items: [], wall: 0, floor: 0 }, work: { items: [], wall: 1, floor: 2 }, yard: [], cozyPaid: 0, critters: {}, missed: 0, tier: {}, finds: {}, doubles: {}, dust: { at: 0, list: [] }, visit: { who: null, at: 0, last: null },
+  furn: {}, clay: [], room: { items: [], wall: 0, floor: 0 }, work: { items: [], wall: 1, floor: 2 }, altar: {}, god: { here: false, rest: false }, yard: [], cozyPaid: 0, critters: {}, missed: 0, tier: {}, finds: {}, doubles: {}, dust: { at: 0, list: [] }, visit: { who: null, at: 0, last: null },
   shop: { day: 0, bought: [] }, giftAt: 0, showAt: 0, seed, clock: 0, times: {},
 });
 
@@ -161,7 +166,7 @@ export class Game {
   /** One-off things that already exist. */
   owned(r: Recipe) {
     const o = r.out, s = this.s;
-    return 'piece' in o ? s.pieces.includes(o.piece) : 'story' in o ? (o.story === 'lamp' ? s.lamp : o.story === 'bed_fire' ? !!s.bed?.fire : !!s.bed && this.free) : false;
+    return 'furn' in o ? o.furn === ALTAR && !!s.furn[ALTAR] : 'piece' in o ? s.pieces.includes(o.piece) : 'story' in o ? (o.story === 'lamp' ? s.lamp : o.story === 'bed_fire' ? !!s.bed?.fire : !!s.bed && this.free) : false;
   }
   canCraft(id: string) { const r = RECIPE[id]; return !!r && this.known(r) && !this.owned(r) && !this.short(r).length && this.has(this.cost(r)); }
   /** The first wings come free of cloth, so the flame step can be finished with what a new player holds. */
@@ -215,7 +220,7 @@ export class Game {
   // ---- the day
   /** The plots the rain jar has just watered. Whoever shows them empties the list. */
   rained: number[] = [];
-  private setHour(h: number) { const was = this.s.night; this.s.hour = h; this.s.night = isNight(h); if (was && !this.s.night) this.jarWaters(); }
+  private setHour(h: number) { const was = this.s.night; this.s.hour = h; this.s.night = isNight(h); if (was && !this.s.night) { this.s.god.rest = false; this.jarWaters(); } }
   /** A water jar in the garden gathers rain overnight and waters every thirsty plot at daybreak, once a day. More jars do not water more. */
   private jarWaters() { if (!this.s.yard.some((p) => p.id === 'jar')) return; for (let i = 0; i < this.plotCount; i++) if (this.water(i)) this.rained.push(i); }
   /** Time goes by once the game is open. `stay` holds the last moment of the night, so morning never comes while Naru is on the moonlit hill. */
@@ -324,7 +329,7 @@ export class Game {
   /** The two rooms: what is in them, their colours and their size. */
   roomAt(at: Spot) { return at === 'work' ? this.s.work : this.s.room; }
   sizeOf(at: Spot) { return at === 'work' ? WORK_N : this.roomSize; }
-  stock(id: FurnId) { return (this.s.furn[id] ?? 0) - [...this.s.room.items, ...this.s.work.items, ...this.s.yard].filter((i) => i.id === id).length; }
+  stock(id: FurnId) { return (this.s.furn[id] ?? 0) - [...this.s.room.items, ...this.s.work.items, ...this.s.yard, ...Object.values(this.s.altar)].filter((i) => i.id === id).length; }
   /** Of those, the ones that look like the picture, without a shape of their own. */
   plain(id: FurnId) { return this.stock(id) - this.s.clay.filter((c) => c.id === id).length; }
   fits(p: Placed, at: Spot, skip = -1) {
@@ -353,6 +358,30 @@ export class Game {
   paintRoom(k: 'wall' | 'floor', n: number, at: Spot = 'home') { this.roomAt(at)[k] = n; this.changed(null); }
   /** A coin gift each time the home gets clearly cozier. */
   cozyGift(score: number) { const next = COZY_STEPS[this.s.cozyPaid]; if (next === undefined || score < next) return 0; const n = 30 + this.s.cozyPaid * 20; this.s.cozyPaid++; this.s.coins += n; this.changed(null); return n; }
+
+  // ---- the god of art
+  /** Does the altar stand in the workshop? */
+  get altarUp() { return this.s.work.items.some((p) => p.id === ALTAR); }
+  /** Three-star work from the store that may be laid down for an art. */
+  giftsFor(k: Art): Gift[] { const ids = FURN_IDS.filter((f) => HANDMADE[f] === k && f !== ALTAR && this.shine('f_' + f) === 3); return ids.flatMap((id) => [...(this.plain(id) > 0 ? [{ id }] : []), ...this.s.clay.filter((c) => c.id === id)]); }
+  /** Lays a work on the altar; what lay there goes back to the store. Nothing is used up. With one for each art the god appears, for good. */
+  offer(k: Art, q: Gift): { came: boolean } | null {
+    if (!this.altarUp || !this.giftsFor(k).some((o) => o.id === q.id && o.s === q.s)) return null;
+    if (q.s) this.s.clay.splice(this.s.clay.findIndex((c) => c.id === q.id && c.s === q.s), 1); this.lift(k); this.s.altar[k] = { ...q };
+    const came = !this.s.god.here && ARTS.every((a) => this.s.altar[a]); if (came) this.s.god = { here: true, rest: false }; this.changed(null); return { came };
+  }
+  private lift(k: Art) { const o = this.s.altar[k]; if (!o) return false; delete this.s.altar[k]; if (o.s) this.s.clay.push({ id: o.id, s: o.s }); return true; }
+  /** Takes a work back into the store. The god stays. */
+  takeBack(k: Art) { if (!this.lift(k)) return false; this.changed(null); return true; }
+  /** Is the god here to be asked? */
+  get godHere() { return this.s.god.here && this.altarUp; }
+  /** Every piece with a shape of its own, in the store or on show. */
+  works(): Work[] { const s = this.s, l: [Work['at'], Gift[]][] = [['store', s.clay], ['work', s.work.items], ['home', s.room.items], ['yard', s.yard]]; return l.flatMap(([at, q]) => q.flatMap((p, i) => (p.s && p.id !== ALTAR ? [{ at, i, id: p.id, s: p.s }] : []))); }
+  /** The god gives one piece a pattern and then rests until morning. Taking a pattern off is free. The piece keeps its own shape either way. */
+  bless(w: Work, n: number | null): Work | null {
+    const o: Gift | undefined = (w.at === 'store' ? this.s.clay : this.placedAt(w.at))[w.i]; if (!this.godHere || !o || o.id !== w.id || o.s !== w.s || o.id === ALTAR || blessOf(o.s) === n || (n !== null && (this.s.god.rest || !BLESSINGS[n]))) return null;
+    o.s = n === null ? bare(w.s) : blessed(w.s, n); if (n !== null) this.s.god.rest = true; this.changed(null); return { ...w, s: o.s };
+  }
 
   // ---- market
   sell(i: ItemId, n: number) { const v = ITEMS[i].sell; if (!v || n < 1 || !this.take({ [i]: n })) return 0; this.s.coins += v * n; this.changed(null); return v * n; }

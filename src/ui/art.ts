@@ -4,7 +4,7 @@ import { drawCritter } from '../draw/critter';
 import { drawDoll, FH, FW, FY, type Look } from '../draw/doll';
 import { drawMoon, drawSky } from '../draw/sky';
 import { EVENT_FACE, type Face } from '../data/day';
-import { bedArt, BED_ART, FAIRY_CELL, has, PET_SHEET, putMid, putPiece, sheet } from '../draw/art';
+import { bedArt, BED_ART, FAIRY_CELL, has, PET_SHEET, put, putMid, putPiece, sheet } from '../draw/art';
 import { box, canvas, dot, line, oval, poly, type Ctx } from '../draw/pen';
 import { glint, type Shine } from '../draw/gloss';
 import { drawMade } from '../draw/adorn';
@@ -13,6 +13,8 @@ import type { Shape } from '../data/clay';
 import { DYES, SETS, setOf, slotOf, type Dye, type PieceId, type Slot } from '../data/costume';
 import { FAIRIES, type CritterId, type SpotId } from '../data/places';
 import type { PetId } from '../data/pets';
+import type { GodFace } from '../data/god';
+import { drawGod } from '../draw/god';
 
 const cache = new Map<string, string>();
 const made = (k: string, w: number, h: number, f: (g: Ctx) => void) => { let u = cache.get(k); if (!u) { const c = canvas(w, h); f(c.getContext('2d')!); cache.set(k, (u = c.toDataURL())); } return u; };
@@ -21,6 +23,9 @@ export const iconUrl = (id: string) => (oldFile(id) ? `./art/${oldFile(id)}.webp
 export const cutUrl = (id: string, s = 96) => (has(id) ? made('x' + id, s, s, (g) => putMid(g, id, s / 2, s / 2, s)) : '');
 /** The little sky god by the clock, in its event dress when there is one. */
 export const skyUrl = (f: Face) => (EVENT_FACE && cutUrl(`sky_${EVENT_FACE}_${f}`, 200)) || cutUrl('sky_' + f, 200) || made('sky' + f, 200, 200, (g) => drawSky(g, f));
+/** The god of art: painted once `god_<face>` is in the atlas, drawn by code until then. Feet at the bottom middle of 240 x 240. */
+export function godInto(g: Ctx, f: GodFace) { const k = has('god_' + f) ? 'god_' + f : has('god_open') ? 'god_open' : ''; if (k) put(g, k, 4, 4, 232, 232); else drawGod(g, f); }
+export const godUrl = (f: GodFace = 'open') => made('god' + f, 240, 240, (g) => godInto(g, f));
 /** What goes round the clock. */
 export const ballUrl = (night: boolean) => cutUrl(night ? 'sky_moon' : 'sky_sun') || (night ? made('moonball', 96, 96, drawMoon) : iconUrl('w_sun'));
 /** The bed with its rim; `fire` adds the flame pattern. */

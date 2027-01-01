@@ -4,7 +4,7 @@ import { isShape, SHAPE_N, type Shape } from './clay';
 /** What handicraft is made of: the figures to carve, the pictures to paint, and how each finished piece remembers the hand that made it. No drawing here. */
 
 /** Handicraft: made in the workshop, and no two pieces alike. Everything else is everyday craft, which always looks like its picture. */
-export const HANDMADE: Partial<Record<FurnId, 'clay' | 'carve' | 'paint'>> = { pot: 'clay', vase: 'clay', vased: 'clay', teaset: 'clay', jar: 'clay', mailbox: 'carve', clock: 'carve', fountain: 'carve', shelfc: 'carve', picture: 'paint', screen: 'paint' };
+export const HANDMADE: Partial<Record<FurnId, 'clay' | 'carve' | 'paint'>> = { pot: 'clay', vase: 'clay', vased: 'clay', teaset: 'clay', jar: 'clay', mailbox: 'carve', clock: 'carve', fountain: 'carve', shelfc: 'carve', altar: 'carve', picture: 'paint', screen: 'paint' };
 
 /** One outline: an ellipse, or a closed line through points. */
 export type Blob = { e: readonly [cx: number, cy: number, rx: number, ry: number] } | { p: readonly (readonly [number, number])[] };
@@ -65,8 +65,14 @@ export const openCarved = (s: Shape) => ({ motif: parseInt(s[0], 36), rim: [...s
 /** Painted: the picture, then the pot used for each area. */
 export const packPainted = (scene: number, cols: readonly number[]): Shape => (scene.toString(36) + cols.map((c) => c.toString(36)).join('')).padEnd(SHAPE_N, '0');
 export const openPainted = (s: Shape) => { const scene = parseInt(s[0], 36); return { scene, cols: [...s.slice(1, 1 + SCENES[scene].areas.length)].map((c) => parseInt(c, 36)) }; };
+/** Patterns of the god of art. Their order is part of saved games too: add new ones at the end. */
+export const BLESSINGS: { name: L }[] = [{ name: ['ดาวระยิบ', 'Starlight'] }, { name: ['เถาวัลย์ทอง', 'Golden vine'] }, { name: ['เมฆมงคล', 'Lucky clouds'] }, { name: ['ดอกไม้ทอง', 'Golden blossom'] }];
+/** A blessed piece carries one more letter behind its shape: which pattern it was given. */
+export const bare = (s: Shape): Shape => s.slice(0, SHAPE_N);
+export const blessOf = (s?: Shape): number | null => (s && s.length > SHAPE_N ? parseInt(s[SHAPE_N], 36) : null);
+export const blessed = (s: Shape, n: number | null): Shape => bare(s) + (n === null ? '' : n.toString(36));
 /** Does this belong to that piece of furniture, and can it be drawn? */
 export function okMark(id: FurnId, v: unknown): v is Shape {
-  const k = HANDMADE[id]; if (!k || !isShape(v)) return false; if (k === 'clay') return true; const n = parseInt(v[0], 36);
+  const k = HANDMADE[id]; if (!k || typeof v !== 'string' || v.length > SHAPE_N + 1 || !isShape(bare(v)) || (v.length > SHAPE_N && !BLESSINGS[blessOf(v)!])) return false; if (k === 'clay') return true; const n = parseInt(v[0], 36);
   return k === 'carve' ? n < MOTIFS.length : n < SCENES.length && openPainted(v).cols.every((c) => c < PAINTS.length);
 }

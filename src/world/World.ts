@@ -29,6 +29,8 @@ import { Double, EMOTE, Fairy, Person, PetActor, petTextures } from './actors';
 import { bedArt, putRim, FAIRY_CELL, has, put, putBalloon, putMid, sheet } from '../draw/art';
 import type { Look } from '../draw/doll';
 import { drawMade } from '../draw/adorn';
+import { ALTAR, GOD } from '../data/god';
+import { Shrine } from './shrine';
 import type { Shape } from '../data/clay';
 import { sfx } from '../audio';
 import { pref } from '../systems/save';
@@ -96,7 +98,7 @@ export class World extends Phaser.Scene {
   constructor(private g: Game, private hud: Hud, private dpr: () => number) { super('world'); }
   init(d: { zone?: Place }) {
     this.fairy = null; this.doubles = new Map(); this.jobs = new Map(); this.dust = new Map();
-    this.zone = d.zone ?? 'camp'; this.pets = new Map(); this.naps.clear(); this.rims.clear(); this.folk = []; this.things = []; this.nodes = []; this.life.clear(); this.benches = []; this.plots = []; this.glows = []; this.furn = []; this.yardGlow = []; this.yardLights = []; this.night = null; this.fog = null; this.shades = []; this.lawn = null; this.animals = []; this.chores = []; this.asks = new Map();
+    this.zone = d.zone ?? 'camp'; this.pets = new Map(); this.naps.clear(); this.rims.clear(); this.folk = []; this.things = []; this.nodes = []; this.life.clear(); this.benches = []; this.shrine = null; this.altar = null; this.unseen = false; this.plots = []; this.glows = []; this.furn = []; this.yardGlow = []; this.yardLights = []; this.night = null; this.fog = null; this.shades = []; this.lawn = null; this.animals = []; this.chores = []; this.asks = new Map();
     this.bedBack = this.bedFront = this.lamp = this.lampGlow = this.box = this.room = this.cursor = this.cells = null; this.gift = null; this.edit = this.haul = null; this.hand = ''; this.editing = false; this.locked = false; this.leaving = false; this.roomKey = ''; this.giftWait = 8; this.built = false; this.heartWait = 0; this.grab = null; this.placed = null; this.sky = []; this.weather = null;
   }
   preload() {
@@ -305,6 +307,26 @@ export class World extends Phaser.Scene {
       return this.add.container(mx, my - 98, [this.balloon(48, false), this.icon(CRAFTS[o.craft].icon, 0, -24, 32)]).setDepth(9100);
     });
   }
+  // ---- the altar of art and its god
+  private shrine: Shrine | null = null; private altar: Thing | null = null; private unseen = false;
+  /** Keeps the works, the god and the spot to tap on the altar, wherever it stands. */
+  private drawShrine() {
+    if (this.zone !== 'workshop') return; const i = this.items.findIndex((p) => p.id === ALTAR), p = i < 0 || this.edit?.index === i ? null : this.items[i]; this.shrine ??= new Shrine(this); this.shrine.sync(p, this.g.s, (id) => this.g.shine(id), this.editing, this.unseen);
+    this.altar ??= this.thing({ x: 0, y: 0, w: 130, h: 130, reach: 20, on: () => this.g.altarUp && !this.editing, go: () => { this.cheerGod(); this.hud.openAltar(); } }); if (p) { const [x, y] = iso(p.x + 2, p.y + 2); Object.assign(this.altar, { x, y: y + 4, stand: iso(p.x + 0.1, p.y + 2.7) }); }
+  }
+  private cheerGod() { const q = this.shrine; if (!q?.here) return; q.glad(); this.hearts.explode(3, ...q.heart); sfx.love(); }
+  /** The player pets the god. */
+  petGod() { this.cheerGod(); this.hud.toast(this.g.s.god.rest ? ['เทพกำลังพัก แต่ก็ดีใจที่แวะมา', 'The god is resting, but glad you came'] : ['เทพแห่งศิลปะชอบให้ลูบ', 'The God of Art likes that']); }
+  /** Gold light over the altar after a blessing. */
+  blessGod() { const q = this.shrine; if (!q?.here) return; q.bless(); sfx.reveal(); this.time.addEvent({ delay: 120, repeat: 10, callback: () => { const [x, y] = q.heart; this.stars.explode(3, x + Phaser.Math.Between(-50, 50), y + Phaser.Math.Between(-40, 50)); } }); }
+  /** The three works are on the altar: the god of art comes. */
+  godScene(then: () => void) {
+    const q = this.shrine; if (!q) { then(); return; } const c = this.cameras.main, [x, y] = q.heart, { x: bx, y: by } = { x: c.midPoint.x, y: c.midPoint.y }, z = c.zoom; this.locked = true; this.unseen = true; this.hud.hush(); this.naru.stop(); this.naru.lookAt(x); this.drawShrine();
+    c.pan(x, y + 20, 700, 'Sine.easeInOut'); c.zoomTo(z * 1.45, 700, 'Sine.easeInOut', true); sfx.charge(); const glow = this.add.image(x, y, 'p_glow').setTint(0xffd27a).setBlendMode('ADD').setDepth(q.y + 2).setScale(0.3); this.tweens.add({ targets: glow, scale: 3.6, duration: 1800, ease: 'Cubic.easeIn' });
+    this.time.addEvent({ delay: 110, repeat: 15, callback: () => this.stars.explode(2, x + Phaser.Math.Between(-70, 70), y + Phaser.Math.Between(-10, 90)) });
+    this.time.delayedCall(1800, () => { c.flash(420, 255, 244, 214); sfx.evo(); this.unseen = false; this.drawShrine(); q.bless(); this.stars.explode(46, x, y); this.tweens.add({ targets: glow, alpha: 0, scale: 5, duration: 700, onComplete: () => glow.destroy() }); this.hud.banner([`${GOD.name[0]}มาแล้ว!`, `The ${GOD.name[1]} is here!`], GOD.hello); });
+    this.time.delayedCall(4300, () => { c.pan(bx, by, 500, 'Sine.easeInOut'); c.zoomTo(z, 500, 'Sine.easeInOut', true); }); this.time.delayedCall(4900, () => { this.locked = false; this.fit(); then(); });
+  }
   /** Naming a finished piece on show, with its stars. */
   private admire(x: number, y: number) { const p = this.zone === 'workshop' && this.items[this.pickFurn(x, y)]; if (!p) return; const n = this.g.shine('f_' + p.id), l = FURN[p.id].name, ks = craftsOf(RECIPE['f_' + p.id]); this.hud.toast(([0, 1] as const).map((i) => `${l[i]} ${'★'.repeat(n)}\n${ks.map((k) => CRAFTS[k].name[i]).join(' · ')}`) as unknown as [string, string]); }
   /** Home and workshop are rooms built from cells; everywhere else is a painted map. */
@@ -352,7 +374,7 @@ export class World extends Phaser.Scene {
   private buildRoom() {
     const s = this.g.roomAt(this.spot), n = this.cellsWide, key = `room_${n}_${s.wall}_${s.floor}_${this.editing}`;
     if (key !== this.roomKey) { this.roomKey = key; const W = n * HW * 2 + 60, H = n * HH * 2 + 3 * HZ + 60; if (!this.textures.exists(key)) { const c = canvas(W * 2, H * 2), g = c.getContext('2d')!; g.scale(2, 2); g.translate(W / 2, 3 * HZ + 24); drawRoom(g, n, WALLS[s.wall], FLOORS[s.floor], this.editing); this.textures.addCanvas(key, c); } this.room ??= this.add.image(0, 0, key); this.room.setTexture(key).setOrigin(0.5, (3 * HZ + 24) / H).setScale(0.5).setDepth(-10); this.fit(); }
-    this.drawPlaced();
+    this.drawPlaced(); this.drawShrine();
   }
   private drawPlaced() {
     const list = this.items; while (this.furn.length > list.length) this.furn.pop()!.destroy();
@@ -684,7 +706,7 @@ export class World extends Phaser.Scene {
     const s = this.g.s; if (this.gift && Math.hypot(x - this.gift.img.x, y - this.gift.img.y) < 50) return () => this.goGift();
     for (const [q, c] of this.asks) if (Math.abs(x - c.x) < 44 * c.scale && y > c.y - 48 * c.scale && y < c.y + 4) return () => this.goAsk(q);
     const pet = [...this.pets.values()].sort((a, b) => b.y - a.y).find((m) => Math.abs(x - m.x) < Math.max(38, m.half * 0.85) && y < m.y + 14 && y > m.y - m.h - 10); if (pet) return () => { if (this.g.free) this.grab = { m: pet, x: p.x, y: p.y }; else this.goPet(pet); };
-    if (this.fairy?.hit(x, y)) return () => this.goFairy();
+    if (this.fairy?.hit(x, y)) return () => this.goFairy(); if (this.altar?.on?.() && this.shrine?.hit(x, y)) return () => this.goThing(this.altar!);
     if (this.g.free) { for (const [k, d] of this.doubles) if (d.hit(x, y)) return () => { sfx.tap(); d.twirl(); this.hud.openDouble(k); }; for (const [id, d] of this.dust) if (Math.abs(x - d.x) < 26 && Math.abs(y - d.y + 6) < 20) return () => this.goDust(id); }
     const f = this.folk.find((q) => Math.abs(x - q.p.x) < 36 && y < q.p.y + 10 && y > q.p.y - q.p.h); if (f) return () => this.goFolk(f);
     const n = this.nodes.find((q, k) => (this.zone === 'camp' ? !s.picked[k] : !q.gone) && Math.abs(x - q.x) < 48 && y < q.y + 30 && y > q.y - 90); if (n && (s.step === 'meet' || s.step === 'gather' || this.g.free)) return () => this.goNode(n);
@@ -758,7 +780,7 @@ export class World extends Phaser.Scene {
       if (!g.free || !play || m.busy || m.held || m.stay || m.rest > 0) continue; if (Math.random() < dt * (s.night ? 0.5 : 0.012) && this.nestOf(p)) { this.toBed(m, 25 + Math.random() * 25); continue; }
       const own = !!this.yard || p !== s.pal, [rx, ry] = this.yard ? [280, 130] : [120, 60]; if (!own && Math.hypot(m.x - this.naru.x, m.y - this.naru.y) > 190) this.come(m); else if (own && Math.random() < dt * 0.14) this.lead(m, ...this.offPlots(...this.ground.near(m.x + Phaser.Math.Between(-rx, rx), m.y + Phaser.Math.Between(-ry, ry))));
     }
-    this.drawRims();
+    this.drawRims(); this.shrine?.update(dt);
     if (g.free && !this.hud.modal && !this.editing) { for (const p of this.pets.keys()) this.balloons.tick(dt, p, g.sulky(p)); if (this.askKey() !== this.asked) this.drawAsks(); }
     if (!this.hud.modal) for (const d of this.doubles.values()) d.update(dt);
     for (const [p, c] of this.asks) { const m = this.pets.get(p)!; c.setScale(Math.max(1, Math.min(1.4, 0.9 * px))).setPosition(m.x, m.y - m.h - (m.held ? 46 : 12) + Math.sin(time / 380) * 3); }

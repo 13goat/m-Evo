@@ -132,3 +132,6 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #2b6fd6;outline-offs
 #bWork{position:absolute;right:16px;bottom:166px;display:flex;align-items:center;gap:8px;padding:8px 16px 8px 10px;min-height:52px;font-weight:600}#bWork img{width:32px;height:32px;object-fit:contain}#bWork.shut{opacity:.8}#bWork.shut img{filter:grayscale(1)}@media(max-height:460px){#bWork{bottom:132px;min-height:44px}}
 .atbench{display:flex;align-items:center;gap:10px;margin-bottom:10px}.atbench>img{width:38px;height:38px;object-fit:contain}.atbench>div{flex:1;max-width:260px}#toast{white-space:pre-line}
 button:not(:disabled):active,#mView:active{cursor:var(--hand-down,pointer)}button:disabled{cursor:default}
+
+/* the altar of art */
+.grid.four{grid-template-columns:repeat(4,minmax(0,1fr));max-width:480px;margin:10px auto}.tile small.do{color:var(--mute);font-size:12px}.about img.black{filter:brightness(0);opacity:.82}.about.flat+.row{justify-content:center;margin-bottom:12px}.grid.three{margin:6px auto 10px}

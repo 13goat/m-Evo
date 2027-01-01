@@ -1,6 +1,7 @@
 import { BED_DYES, DYES, SET_IDS, SETS, SLOTS, SLOT_NAME, pieceName, setOf, slotOf, type BedDye, type Dye, type PieceId, type SetId, type Slot } from '../data/costume';
 import { pickForm, WARE, type Shape } from '../data/clay';
-import { HANDMADE, MOTIFS, pickAt, SCENES } from '../data/hand';
+import { BLESSINGS, blessed, blessOf, HANDMADE, MOTIFS, pickAt, SCENES } from '../data/hand';
+import { ALTAR, ART_LV, ARTS, GOD, type Art } from '../data/god';
 import { FLOORS, FURN, FURN_IDS, goes, WALLS, type Furn, type FurnId } from '../data/furniture';
 import { CROPS, ITEM_IDS, ITEMS, RARE_IDS, type Bag, type CropId, type ItemId } from '../data/items';
 import { getLang, setLang, t as tr, type L } from '../data/lang';
@@ -16,7 +17,7 @@ import { CRITTERS, FAIRIES, habitat, isSpot, SPOT_IDS, SPOTS, ZONES, type Critte
 import { handmade, RECIPE, RECIPES, type Recipe, type Tab } from '../data/recipes';
 import { cozyOf } from '../systems/room';
 import { crafted } from '../draw/adorn';
-import { COZY_STEPS, FRIEND_COINS, FRIEND_EVERY, fresh, type Game, type News, type Offer, type Way } from '../systems/game';
+import { COZY_STEPS, FRIEND_COINS, FRIEND_EVERY, fresh, type Game, type Gift, type News, type Offer, type Way, type Work } from '../systems/game';
 import { mock, type Platform } from '../systems/platform';
 import { cloud, fromCode, pref, store, toCode } from '../systems/save';
 import { TIERS, type Stars, type Tier } from '../systems/mini';
@@ -27,7 +28,7 @@ import { EMOJI, ZOOM, type World } from '../world/World';
 import { EMOTE } from '../world/actors';
 import { has, PET_SHEET, sheet } from '../draw/art';
 import { MiniGame, TIER } from './minigame';
-import { bedUrl, critterUrl, cutUrl, dollInto, fairyUrl, furnInto, furnUrl, iconUrl, mapUrl, petUrl, pieceUrl, skyUrl, ballUrl } from './art';
+import { bedUrl, critterUrl, cutUrl, dollInto, fairyUrl, furnInto, furnUrl, godUrl, iconUrl, mapUrl, petUrl, pieceUrl, skyUrl, ballUrl } from './art';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 type Kid = Node | string | null | false | undefined;
@@ -66,7 +67,7 @@ export class Hud {
   world!: World; speaker: PetId | null = null; platform: Platform = mock((why) => this.showAd(why));
   private muted = pref('mute') === '1'; private mini = new MiniGame((k) => this.img(k)); private page: (() => Kid[]) | null = null; private title: L = T.bag;
   private back: HTMLElement | null = null; private lineTimer = 0; private toastTimer = 0; private bannerTimer = 0;
-  private pick = 'bed'; private tab: Tab = 'yard'; private dye: BedDye = 'rose'; private slot: Slot | 'sets' = 'hat'; private bookTab: 'critters' | 'progress' | 'furn' | 'finds' | 'fairies' | 'skills' = 'progress'; private craftAt: CraftId = 'wood'; private seen: CritterId | PetId | FurnId | ItemId | null = null; private tier: Partial<Record<SpotId, Tier>> = {}; private dim: FurnId | null = null; /** The bench Naru works at: only its designs are listed. */ private bench: CraftId | null = null; private trackItem: ItemId | null = null; /** The pet whose order the guide is following. */ track: PetId | null = null; private onClose: (() => void) | null = null;
+  private pick = 'bed'; private tab: Tab = 'yard'; private dye: BedDye = 'rose'; private slot: Slot | 'sets' = 'hat'; private bookTab: 'critters' | 'progress' | 'furn' | 'finds' | 'fairies' | 'skills' = 'progress'; private craftAt: CraftId = 'wood'; private seen: CritterId | PetId | 'god' | FurnId | ItemId | null = null; private tier: Partial<Record<SpotId, Tier>> = {}; private dim: FurnId | null = null; /** The bench Naru works at: only its designs are listed. */ private bench: CraftId | null = null; private trackItem: ItemId | null = null; /** The pet whose order the guide is following. */ track: PetId | null = null; private onClose: (() => void) | null = null;
 
   constructor(private g: Game) {
     setLang(pref('lang') === 'en' ? 'en' : 'th'); setMuted(this.muted);
@@ -149,7 +150,7 @@ export class Hud {
     if (w.haul) strip.append(h('b', '', tr(RECIPE[w.haul.what === 'lamp' ? 'lamp' : s.bed!.fire ? 'bed_fire' : 'bed'].name), h('small', '', tr(w.haulFits() ? ['ลากไปวางที่ใหม่ หรือกดวาง', 'Drag it to a new place, or press Place'] : ['ตรงนี้ไม่ว่าง ลองที่อื่น', 'No room here. Try elsewhere']))), btn('go', [icon('check'), tr(T.put)], () => w.haulPlace(), !w.haulFits()), btn('alt', tr(['ไว้ที่เดิม', 'Put back']), () => w.haulBack()));
     else if (e) strip.append(h('b', '', tr(FURN[e.p.id].name), h('small', '', tr(w.editFits() ? ['ยังไม่ได้วาง ลากแล้วปล่อย หรือกดวาง', 'Not placed yet. Drag and let go, or press Place'] : ['ตรงนี้ไม่ว่าง ลองที่อื่น', 'No room here. Try elsewhere']))), btn('alt', [icon('turn'), tr(T.turn)], () => w.editTurn()), btn('go', [icon('check'), tr(T.put)], () => w.editPlace(), !w.editFits()), btn('alt', [icon('crate'), tr(T.store)], () => w.editStore()));
     else {
-      const stock = FURN_IDS.filter((f) => goes(f, home ? 'home' : 'yard') && this.g.stock(f) > 0);
+      const stock = FURN_IDS.filter((f) => goes(f, w.spot) && this.g.stock(f) > 0);
       // a piece with a shape of its own has its own tile, next to the plain ones
       const tile = (f: FurnId, n: number, s?: Shape) => btn('tile', [pic(furnUrl(f, this.g.shine('f_' + f), s)), h('small', '', tr(FURN[f].name)), this.g.shine('f_' + f) > 1 ? starRow(this.g.shine('f_' + f)) : null, h('em', '', `×${n}`)], () => { if (!w.take(f, s)) this.toast(T.full); });
       strip.append(...stock.flatMap((f) => [...(this.g.plain(f) ? [tile(f, this.g.plain(f))] : []), ...s.clay.filter((c) => c.id === f).map((c) => tile(f, 1, c.s))]));
@@ -231,11 +232,12 @@ export class Hud {
   private gained(): string { return this.g.gains.map((x) => `${tr(CRAFTS[x.k].name)} +${x.n}`).join(' · '); }
   /** Every monster. The ones not met yet are black shapes; tapping one tells where and when to look. */
   private monsterPage() {
-    const s = this.s, tell = (a: Node, b: string, c: string) => h('div', 'about', a, h('div', '', h('b', '', b), h('p', '', c))), tile = (id: CritterId | PetId, src: string, name: string | null, tag: Kid) => btn('tile' + (this.seen === id ? ' on' : '') + (name ? '' : ' shade'), [pic(src), h('small', '', name ?? '???'), tag], () => { this.seen = id; this.drawSheet(); });
+    const s = this.s, tell = (a: Node, b: string, c: string) => h('div', 'about', a, h('div', '', h('b', '', b), h('p', '', c))), tile = (id: CritterId | PetId | 'god', src: string, name: string | null, tag: Kid) => btn('tile' + (this.seen === id ? ' on' : '') + (name ? '' : ' shade'), [pic(src), h('small', '', name ?? '???'), tag], () => { this.seen = id; this.drawSheet(); });
     const x = this.seen; let top: Kid = h('p', 'hint', tr(['แตะเงาดำเพื่อดูว่าต้องไปหาที่ไหน', 'Tap a black shape to learn where to look']));
-    if (x && x in PETS) { const p = x as PetId, here = this.g.petHere(p); const m = pic(petUrl(p, s.pets[p].evo), here ? '' : 'black'); top = tell(m, here ? tr(PETS[p].name) : '???', here ? `${tr(PETS[p].about)} · ${tr(PETS[p].helps)} · ${tr(SKILLS[p].about)}` : tr([`จะมาเมื่อส่งออเดอร์ครบ ${PETS[p].at} ครั้ง`, `Arrives after ${PETS[p].at} orders`])); }
+    if (x === 'god') top = tell(pic(godUrl(), s.god.here ? '' : 'black'), s.god.here ? tr(GOD.name) : '???', s.god.here ? `${tr(GOD.about)} · ${tr(GOD.helps)}` : tr([`ฝึกวาดรูป แกะสลัก และงานปั้นให้ถึง LV ${ART_LV} ทำแท่นแห่งศิลปะไปวางใน Workshop แล้วถวายงาน 3 ดาวอย่างละชิ้น`, `Reach LV ${ART_LV} in painting, carving and pottery, place an altar of art in the workshop, then offer one three-star work of each`]));
+    else if (x && x in PETS) { const p = x as PetId, here = this.g.petHere(p); const m = pic(petUrl(p, s.pets[p].evo), here ? '' : 'black'); top = tell(m, here ? tr(PETS[p].name) : '???', here ? `${tr(PETS[p].about)} · ${tr(PETS[p].helps)} · ${tr(SKILLS[p].about)}` : tr([`จะมาเมื่อส่งออเดอร์ครบ ${PETS[p].at} ครั้ง`, `Arrives after ${PETS[p].at} orders`])); }
     else if (x) { const c = x as CritterId, { spot, weather } = habitat(c), n = s.critters[c] ?? 0, when = weather ? tr(WEATHER[weather]) : tr(['ทุกสภาพอากาศ', 'Any weather']); top = tell(pic(critterUrl(c), n ? '' : 'black'), n ? tr(CRITTERS[c]) : '???', `${tr(SPOTS[spot].name)} · ${when}${n ? tr([` · เจอแล้ว ${n} ครั้ง`, ` · met ${n} times`]) : ''}`); }
-    return h('div', '', top, h('section', '', h('h3', '', 'Pet'), h('div', 'grid', ...PET_IDS.map((p) => tile(p, petUrl(p, s.pets[p].evo), this.g.petHere(p) ? tr(PETS[p].name) : null, null)))),
+    return h('div', '', top, h('section', '', h('h3', '', 'Pet'), h('div', 'grid', ...PET_IDS.map((p) => tile(p, petUrl(p, s.pets[p].evo), this.g.petHere(p) ? tr(PETS[p].name) : null, null)), tile('god', godUrl(), s.god.here ? tr(GOD.name) : null, null))),
       ...SPOT_IDS.map((k) => h('section', '', h('h3', '', tr(SPOTS[k].name)), h('div', 'grid', ...[...SPOTS[k].critters.map((c) => [null, c] as [Weather | null, CritterId]), ...SPOTS[k].rare].map(([w, c]) => tile(c, critterUrl(c), s.critters[c] ? tr(CRITTERS[c]) : null, w ? icon('w_' + w, 'tag') : null))))));
   }
   /** Rare things from the harder exploring levels. Not found yet = a black shape. */
@@ -271,7 +273,7 @@ export class Hud {
   private thanks(k: SpotId): Kid { return this.g.impressed(k) && !this.s.doubles[k] ? h('div', 'about', pic(fairyUrl(k)), h('div', '', h('b', '', tr([`${FAIRIES[k].name[0]}ประทับใจแล้ว!`, `The ${FAIRIES[k].name[1]} is impressed!`])), btn('go small', tr(['ไปรับร่างแยก', 'Meet its double']), () => this.borrow(k)))) : null; }
   /** Furniture the player may see in full: its recipe is known, or one is already owned. */
   /** Where a thing may stand. */
-  private where(f: FurnId) { return tr(f === 'jar' ? ['วางในสวนแล้วเก็บน้ำฝน รดน้ำแปลงผักให้ทุกเช้า วางในบ้านหรือ Workshop เป็นของแต่ง', 'In the garden it gathers rain and waters the plots every morning. At home or in the workshop it is a decoration'] : (FURN[f] as Furn).layer === 'top' ? ['วางบนโต๊ะหรือบนพื้นได้ ทั้งในบ้าน Workshop และสวน', 'On a table or on the floor: home, workshop and garden'] : goes(f, 'yard') ? (goes(f, 'home') ? ['วางได้ในบ้าน Workshop และสวน', 'For the home, the workshop and the garden'] : ['วางในสวนที่แคมป์', 'For the garden at camp']) : ['วางในบ้านและ Workshop', 'For the home and the workshop']); }
+  private where(f: FurnId) { return tr(f === ALTAR ? ['วางใน Workshop แล้วแตะเพื่อถวายผลงาน', 'Place it in the workshop, then tap it to offer your work'] : f === 'jar' ? ['วางในสวนแล้วเก็บน้ำฝน รดน้ำแปลงผักให้ทุกเช้า วางในบ้านหรือ Workshop เป็นของแต่ง', 'In the garden it gathers rain and waters the plots every morning. At home or in the workshop it is a decoration'] : (FURN[f] as Furn).layer === 'top' ? ['วางบนโต๊ะหรือบนพื้นได้ ทั้งในบ้าน Workshop และสวน', 'On a table or on the floor: home, workshop and garden'] : goes(f, 'yard') ? (goes(f, 'home') ? ['วางได้ในบ้าน Workshop และสวน', 'For the home, the workshop and the garden'] : ['วางในสวนที่แคมป์', 'For the garden at camp']) : ['วางในบ้านและ Workshop', 'For the home and the workshop']); }
   private seenFurn(f: FurnId) { return this.g.known(RECIPE['f_' + f]) || !!this.s.furn[f]; }
   /** What a locked piece tells: its shape and what it is made from. No name, no amounts, no way to get it. */
   private shadow(f: FurnId): Kid { return h('div', 'about', pic(furnUrl(f), 'black'), h('div', '', h('b', '', '???'), h('p', '', tr(['ใช้: ', 'Made from: '])), this.parts(f))); }
@@ -306,7 +308,7 @@ export class Hud {
     const r = RECIPE[this.pick], own = g.owned(r), ok = g.canCraft(r.id), help = g.helper(r.kind), st = s.stars[r.id], away = !at && g.workshopOnly(r); // handicraft waits at its bench
     const hidden = g.free && !at ? FURN_IDS.filter((f) => RECIPE['f_' + f].tab === this.tab && !g.known(RECIPE['f_' + f])) : []; // shapes of what is still to come
     const tiles = h('div', 'grid mini', ...list.map((q) => { const b = btn('tile' + (q.id === r.id && !this.dim ? ' on' : '') + (g.canCraft(q.id) ? ' can' : ''), [pic(this.recipeUrl(q)), h('small', '', tr(q.name)), s.stars[q.id] ? starRow(s.stars[q.id]) : null, g.short(q).length ? icon('lock', 'tag') : null], () => { this.pick = q.id; this.dim = null; this.drawSheet(); }); return b; }), ...hidden.map((f) => btn('tile shade' + (this.dim === f ? ' on' : ''), [pic(furnUrl(f)), h('small', '', '???')], () => { this.dim = f; this.drawSheet(); })));
-    const side = this.dim ? h('div', 'side', this.shadow(this.dim)) : list.length ? h('div', 'side', this.canvas((c, w, hh) => this.paint(c, r, w, hh)), h('h3', '', tr(r.name), st ? starRow(st) : null), g.free ? h('p', 'hint', tr(this.starText(r))) : null, 'furn' in r.out && goes(r.out.furn, 'yard') ? h('p', 'hint', this.where(r.out.furn)) : null, own ? h('p', 'hint', tr(T.owned)) : need(g.cost(r), s.inv), this.skillNote(r),
+    const side = this.dim ? h('div', 'side', this.shadow(this.dim)) : list.length ? h('div', 'side', this.canvas((c, w, hh) => this.paint(c, r, w, hh)), h('h3', '', tr(r.name), st ? starRow(st) : null), g.free ? h('p', 'hint', tr(this.starText(r))) : null, 'furn' in r.out && (goes(r.out.furn, 'yard') || r.out.furn === ALTAR) ? h('p', 'hint', this.where(r.out.furn)) : null, own ? h('p', 'hint', tr(T.owned)) : need(g.cost(r), s.inv), this.skillNote(r),
       r.id === 'bed' && !own ? h('div', 'dyes', ...BED_DYES.map((d) => { const b = btn('dot' + (d === this.dye ? ' on' : ''), '', () => { this.dye = d; this.drawSheet(); }); b.style.setProperty('--c', DYES[d].c); b.ariaLabel = tr(DYES[d].name); return b; })) : null,
       !own && !ok && !g.has(g.cost(r)) ? h('p', 'hint', (Object.entries(g.cost(r)) as [ItemId, number][]).filter(([k, n]) => s.inv[k] < n).map(([k]) => `${tr(ITEMS[k].name)}: ${tr(ITEMS[k].from)}`).join(' · ')) : null,
       handmade(r) && g.free ? h('p', 'hint', tr(away || at ? ['งานฝีมือ: แต่ละชิ้นไม่ซ้ำกัน', 'Handicraft: no two pieces alike'] : ['งานฝีมือ: แต่ละชิ้นไม่ซ้ำกัน ตอนนี้ทำตรงนี้ได้เลย พอ Workshop เปิดจะย้ายไปทำที่นั่น', 'Handicraft: no two pieces alike. Make it here for now; it moves to the workshop when that opens'])) : null,
@@ -430,6 +432,39 @@ export class Hud {
   welcome() {
     if (this.blocked()) { setTimeout(() => this.welcome(), 800); return; }
     this.open(['โลกของคุณเปิดแล้ว', 'Your world is open'], () => [h('div', 'news', ...([['sprout', ['ปลูกแครอทที่ฟาร์ม', 'Grow carrots on the farm'], ['Ember Slime อยากได้แครอท 2 หัว', 'Ember Slime wants two carrots']], ['orders', ['ส่งของให้ Pet', 'Deliver to pets'], ['แต่ละออเดอร์เปิดโซน สูตร และเพื่อนใหม่', 'Each order opens zones, recipes and friends']], ['hanger', ['แต่งตัว แต่งบ้าน ตามใจ', 'Dress up and decorate'], ['ไม่มีการแพ้ ไม่มีของเน่า เล่นช้าแค่ไหนก็ได้', 'Nothing withers and nobody loses. Take your time']]] as [string, L, L][]).map(([i, a, b]) => h('div', '', icon(i, ''), h('div', '', h('b', '', tr(a)), h('p', '', tr(b)))))), h('div', 'center', btn('go', tr(['ไปฟาร์มกัน', 'To the farm']), () => { this.close(); this.world.travel('farm'); }))]);
+  }
+
+  // ---- the altar of art
+  private work: Work | null = null; private mark = 0;
+  /** What lies on the altar, and what the god can do. */
+  openAltar() { if (this.blocked() || !this.g.altarUp) return; this.open(FURN[ALTAR].name, () => this.altarPage()); }
+  private altarPage(): Kid[] {
+    const g = this.g, s = this.s, on = ARTS.filter((k) => s.altar[k]).length, here = s.god.here, any = g.works().length > 0;
+    return [h('div', 'about flat', pic(godUrl(here ? (s.god.rest ? 'blink' : 'happy') : 'open'), here ? '' : 'black'), h('div', '', h('b', '', here ? tr(GOD.name) : '???'), h('p', '', tr(here ? (s.god.rest ? ['วันนี้เติมลวดลายไปแล้ว พักถึงเช้าวันใหม่', 'It gave a pattern today and rests until morning'] : GOD.helps) : ['วางงาน 3 ดาวครบทั้ง 3 Skill แล้วจะมีใครบางคนมาหา', 'Lay down a three-star work of all three skills and someone will come'])))),
+      here && h('div', 'row', btn('go', tr(['เติมลวดลายพิเศษ', 'Add a special pattern']), () => this.openBless(), !any), btn('alt', tr(['ลูบ', 'Pet it']), () => { this.close(); this.world.petGod(); })),
+      here && !any && h('p', 'hint', tr(['ต้องมีงานฝีมือที่ทำเองก่อน', 'Make a piece of handicraft yourself first'])),
+      h('h3', '', `${tr(['ผลงานบนแท่น', 'Works on the altar'])} ${on}/${ARTS.length}`), h('div', 'grid three', ...ARTS.map((k) => { const q = s.altar[k]; return btn('tile', [q ? pic(this.giftUrl(q)) : icon(CRAFTS[k].icon, 'ic'), h('small', '', q ? tr(FURN[q.id].name) : tr(CRAFTS[k].name)), h('small', 'do', tr(q ? ['เปลี่ยนหรือรับคืน', 'Change or take back'] : g.giftsFor(k).length ? ['เลือกผลงาน', 'Choose a work'] : ['ต้องมีงาน 3 ดาว', 'Needs a 3-star work']))], () => this.openGifts(k)); })),
+      h('p', 'hint', tr(['ผลงานไม่หาย หยิบคืนได้ตลอด', 'Nothing is used up. Take your works back any time']))];
+  }
+  private giftUrl(q: Gift) { return furnUrl(q.id, this.g.shine('f_' + q.id), q.s); }
+  private openGifts(k: Art) {
+    this.open([`ถวายงาน${CRAFTS[k].name[0]}`, `Offer: ${CRAFTS[k].name[1]}`], () => {
+      const g = this.g, now = this.s.altar[k], list = g.giftsFor(k), back = () => this.open(FURN[ALTAR].name, () => this.altarPage());
+      return [now && h('div', 'about flat', pic(this.giftUrl(now)), h('div', '', h('b', '', tr(FURN[now.id].name)), btn('alt', tr(['รับคืนเข้าคลัง', 'Take it back']), () => { g.takeBack(k); sfx.pick(); back(); }))),
+        list.length ? h('p', 'hint', tr(['แตะผลงานเพื่อวางบนแท่น', 'Tap a work to lay it on the altar'])) : h('p', 'hint', tr([`ยังไม่มีงาน${CRAFTS[k].name[0]} 3 ดาวในคลัง ทำใหม่ที่โต๊ะงาน หรือเก็บชิ้นที่วางโชว์อยู่เข้าคลังก่อน`, `No three-star ${CRAFTS[k].name[1].toLowerCase()} work in store. Make one at its bench, or store a piece that is on show`])),
+        h('div', 'grid', ...list.map((q) => btn('tile', [pic(this.giftUrl(q)), h('small', '', tr(FURN[q.id].name)), starRow(3)], () => this.offer(k, q, back)))), h('div', 'center', btn('alt', tr(['กลับ', 'Back']), back))];
+    });
+  }
+  private offer(k: Art, q: Gift, back: () => void) { const r = this.g.offer(k, q); if (!r) { sfx.nope(); return; } sfx.place(); if (!r.came) { back(); return; } this.close(); this.world.godScene(() => this.openAltar()); }
+  /** Choosing a piece and a pattern for it. */
+  private openBless() { this.work = null; this.mark = 0; this.open(['เติมลวดลายพิเศษ', 'Add a special pattern'], () => this.blessPage()); }
+  private blessPage(): Kid[] {
+    const g = this.g, all = g.works(), w = this.work, rest = this.s.god.rest, AT: Record<Work['at'], L> = { store: ['ในคลัง', 'In store'], work: ['ใน Workshop', 'Workshop'], home: ['ในบ้าน', 'At home'], yard: ['ในสวน', 'Garden'] }, url = (q: Work, s = q.s) => furnUrl(q.id, g.shine('f_' + q.id), s);
+    if (!w) return [h('p', 'hint', tr(['เลือกงานฝีมือ 1 ชิ้น', 'Choose one piece of handicraft'])), h('div', 'grid', ...all.map((q) => btn('tile', [pic(url(q)), h('small', '', tr(FURN[q.id].name)), h('small', 'do', tr(AT[q.at]))], () => { this.work = q; this.mark = blessOf(q.s) ?? 0; $('sBody').scrollTop = 0; this.drawSheet(); }))), h('div', 'center', btn('alt', tr(['กลับ', 'Back']), () => this.open(FURN[ALTAR].name, () => this.altarPage())))];
+    const had = blessOf(w.s), give = (n: number | null) => { const r = g.bless(w, n); if (!r) { sfx.nope(); return; } this.work = r; if (n === null) { sfx.pick(); this.drawSheet(); return; } this.close(); this.world.blessGod(); this.toast([`${FURN[w.id].name[0]}ได้ลาย${BLESSINGS[n].name[0]}แล้ว`, `${FURN[w.id].name[1]}: ${BLESSINGS[n].name[1]}`]); };
+    return [h('div', 'center', pic(url(w, blessed(w.s, this.mark)), 'big'), h('b', '', tr(FURN[w.id].name))), h('div', 'grid four', ...BLESSINGS.map((b, i) => btn('tile' + (i === this.mark ? ' on' : ''), [pic(url(w, blessed(w.s, i))), h('small', '', tr(b.name)), i === had ? icon('check', 'tag') : null], () => { this.mark = i; this.drawSheet(); }))),
+      h('p', 'hint', tr(rest ? ['เทพพักอยู่ เติมลายใหม่ได้เช้าวันถัดไปในเกม', 'The god is resting. Ask again next morning in the game'] : ['ผลงานเดิมของคุณยังอยู่ครบ เอาลายออกได้ทุกเมื่อ', 'Your own work stays as it is. The pattern can come off any time'])),
+      h('div', 'row', btn('go', tr(['ขอลายนี้', 'Ask for this']), () => give(this.mark), rest || had === this.mark), had !== null && btn('alt', tr(['เอาลายออก', 'Take it off']), () => give(null)), btn('alt', tr(['เลือกชิ้นอื่น', 'Another piece']), () => { this.work = null; this.drawSheet(); }))];
   }
 
   // ---- map and exploring
