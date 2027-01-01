@@ -9,6 +9,7 @@ import csv, json, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
+from build_naru import comps
 
 APP = Path(__file__).resolve().parents[1]; ROOT = APP.parents[1]; RAW = ROOT / 'Raw-Assets/_Inbox'; OUT = APP / 'public/art/v4'
 ATLAS = {}; META = {}
@@ -142,19 +143,27 @@ def joined(s, slot, c):
     META.setdefault('pivot', {})[f'on_{s}_{slot}'] = [round(x - (v['x'] - 24) / 2.3 - b[0] / k, 1), round(y - (v['y'] - 30) / 2.3 - b[1] / k, 1)]; return p, size(p, p.width / k, p.height / k)
 
 
-def lining(p, s, k):
-    """The inside of the back of a hat, seen past short hair: grey shades that the game multiplies with the colour of the hat."""
-    a = np.array(p)[..., 3] > 128; ys, xs = np.where(a); q = sorted({(int(x), int(y)) for y in np.unique(ys) for x in (xs[ys == y].min(), xs[ys == y].max())}); hull = []
+SAG = {'fox': .2, 'slime': .2, 'garden': .2, 'post': .07, 'lotus': .12} # how far the inside hangs below the line between the two ends of the rim, as a share of its length
+
+
+def lining(p, s):
+    """The inside of the back of a hat: it fills the whole opening, so nothing behind the head shows through (Gotch, 2027-01-02). Grey shades that the game multiplies with the colour of the hat."""
+    a = np.pad(np.array(p)[..., 3] > 128, ((0, round(p.height * .25)), (0, 0))); H, W = a.shape; ys, xs = np.where(a); q = sorted({(int(x), int(y)) for y in np.unique(ys) for x in (xs[ys == y].min(), xs[ys == y].max())}); hull = []
     for way in (q, q[::-1]):
         h = []
         for c in way:
             while len(h) > 1 and (h[-1][0] - h[-2][0]) * (c[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (c[0] - h[-2][0]) <= 0: h.pop()
             h.append(c)
         hull += h[:-1]
-    z = 3; big = (p.width * z, p.height * z); up = lambda v: [(x * z, y * z) for x, y in v]; m, i = Image.new('L', big), Image.new('L', big)
-    ImageDraw.Draw(m).polygon(up(hull), fill=255); ImageDraw.Draw(i).polygon(up([(x * k, y * k) for x, y in INSIDE[s]]), fill=255); i = i.filter(ImageFilter.MaxFilter(9))
-    m = np.minimum(np.array(m), np.array(i)); m = np.array(Image.fromarray(m).resize(p.size, Image.LANCZOS)); y = np.arange(p.height)[:, None] / p.height; edge = np.array(Image.fromarray(m).filter(ImageFilter.GaussianBlur(5))) / 255
-    v = np.clip((.34 + .3 * np.clip((y - .5) * 2, 0, 1)) * (.55 + .45 * np.clip(edge * 1.6 - .6, 0, 1)), 0, 1) * 255; v = np.broadcast_to(v, m.shape).astype(np.uint8); return Image.fromarray(np.dstack([v, v, v, m]))
+    m = Image.new('L', (W, H)); ImageDraw.Draw(m).polygon(hull, fill=255); hole = (np.array(m) > 0) & ~a & (np.cumsum(a, 0) > 0)
+    best = np.zeros_like(a); part = comps(hole, 200)[0]; best[part[:, 0], part[:, 1]] = True # the opening is the largest gap with hat above it
+    # the longest side of the hull along the opening runs between the two ends of the rim: from there the cloth sags
+    near = np.array(Image.fromarray((best * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(9))) > 0; edge = [(u, v) for u, v in zip(hull, hull[1:] + hull[:1]) if near[min(H - 1, (u[1] + v[1]) // 2), min(W - 1, (u[0] + v[0]) // 2)]]
+    u, v = sorted(max(edge, key=lambda e: np.hypot(e[0][0] - e[1][0], e[0][1] - e[1][1]))); dx, dy = v[0] - u[0], v[1] - u[1]; z = 3; n = 40; sag = [(u[0] + dx * t - dy * SAG[s] * d, u[1] + dy * t + dx * SAG[s] * d) for t, d in ((i / n, (1 - abs(2 * i / n - 1) ** 2.6)) for i in range(n + 1))]
+    i = Image.fromarray((best * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(11)).resize((W * z, H * z), Image.BICUBIC).filter(ImageFilter.GaussianBlur(z)).point(lambda c: 255 if c > 127 else 0); ImageDraw.Draw(i).polygon([(x * z, y * z) for x, y in sag], fill=255)
+    i = np.array(i.resize((W, H), Image.LANCZOS)); beyond = ~(np.array(m) > 0) & (np.cumsum(a[::-1], 0)[::-1] > 0); i[beyond] = 0 # never past the outside of the hat
+    i = np.array(Image.fromarray(i).filter(ImageFilter.GaussianBlur(5)).point(lambda c: max(0, min(255, (c - 127) * 5 + 127)))) # round corners, without spurs
+    y = np.arange(H)[:, None] / H; soft = np.array(Image.fromarray(i).filter(ImageFilter.GaussianBlur(9))) / 255; v = np.clip((.36 + .12 * np.clip((y - .5) * 2, 0, 1)) * (.7 + .3 * soft), 0, 1) * 255; v = np.broadcast_to(v, i.shape).astype(np.uint8); return Image.fromarray(np.dstack([v, v, v, i]))
 
 
 def pieces():
@@ -165,7 +174,7 @@ def pieces():
             p = trim(cut(im, 4, 2, i)); small[f'pc_{s}_{slot}'] = fit(p, 144, 144, 7)
             if slot == 'hat':
                 k = p.width / 342; m = Image.new('L', (p.width * 3, p.height * 3), 255); ImageDraw.Draw(m).polygon([(x * k * 3, y * k * 3) for x, y in INSIDE[s]], fill=0); a = np.array(p); a[..., 3] = (a[..., 3] * (np.array(m.resize(p.size, Image.LANCZOS)) / 255)).astype(np.uint8); p = Image.fromarray(a)
-            if slot == 'hat': wear[f'on_{s}_hat'] = size(p, WIDE[s], p.height * WIDE[s] / p.width); wear[f'in_{s}_hat'] = size(lining(p, s, p.width / 342), WIDE[s], p.height * WIDE[s] / p.width)
+            if slot == 'hat': wear[f'on_{s}_hat'] = size(p, WIDE[s], p.height * WIDE[s] / p.width); q = lining(p, s); wear[f'in_{s}_hat'] = size(q, WIDE[s], q.height * WIDE[s] / q.width) # taller than the hat: the sag
             if slot in JOINT: p, wear[f'on_{s}_{slot}'] = joined(s, slot, cut(im, 4, 2, i)); small[f'pc_{s}_{slot}'] = fit(p, 144, 144, 7)
     pack('pieces', small, 1168); pack('wear', wear, 1200)
 
