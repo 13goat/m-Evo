@@ -4,7 +4,7 @@ import { drawCritter } from '../draw/critter';
 import { drawDoll, FH, FW, FY, type Look } from '../draw/doll';
 import { drawMoon, drawSky } from '../draw/sky';
 import { EVENT_FACE, type Face } from '../data/day';
-import { bedArt, BED_ART, FAIRY_CELL, has, PET_SHEET, put, putMid, putPiece, sheet } from '../draw/art';
+import { bedArt, BED_ART, FAIRY_CELL, has, PET_SHEET, put, putMid, putPiece, ratio, sheet } from '../draw/art';
 import { box, canvas, dot, line, oval, poly, type Ctx } from '../draw/pen';
 import { glint, type Shine } from '../draw/gloss';
 import { drawMade } from '../draw/adorn';
@@ -24,7 +24,7 @@ export const cutUrl = (id: string, s = 96) => (has(id) ? made('x' + id, s, s, (g
 /** The little sky god by the clock, in its event dress when there is one. */
 export const skyUrl = (f: Face) => (EVENT_FACE && cutUrl(`sky_${EVENT_FACE}_${f}`, 200)) || cutUrl('sky_' + f, 200) || made('sky' + f, 200, 200, (g) => drawSky(g, f));
 /** The god of art: painted once `god_<face>` is in the atlas, drawn by code until then. Feet at the bottom middle of 240 x 240. */
-export function godInto(g: Ctx, f: GodFace) { const k = has('god_' + f) ? 'god_' + f : has('god_open') ? 'god_open' : ''; if (k) put(g, k, 4, 4, 232, 232); else drawGod(g, f); }
+export function godInto(g: Ctx, f: GodFace) { const k = has('god_' + f) ? 'god_' + f : has('god_open') ? 'god_open' : ''; if (k) { const h = 232 / ratio(k); put(g, k, 4, 232 - h, 232, h); } else drawGod(g, f); }
 export const godUrl = (f: GodFace = 'open') => made('god' + f, 240, 240, (g) => godInto(g, f));
 /** What goes round the clock. */
 export const ballUrl = (night: boolean) => cutUrl(night ? 'sky_moon' : 'sky_sun') || (night ? made('moonball', 96, 96, drawMoon) : iconUrl('w_sun'));

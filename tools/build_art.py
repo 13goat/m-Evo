@@ -383,9 +383,17 @@ def pottery():
     pack('pottery', {k: size(q, q.width * 0.6, q.height * 0.6) for k, q in it.items()}, 1100, 88)
 
 
+# ---- the God of Art, four faces cut alike so it does not jump, and its altar: a base of 2 x 2 floor tiles (Design/prototype-art-v0.30)
+def god():
+    im = cells('god_art', 4, 1); b = [solid(q) for q in im]; x0, y0, x1, y1 = (f(q[i] for q in b) for i, f in enumerate((min, min, max, max))); k = 360 / (x1 - x0)
+    it = {'god_' + n: size(q.crop((x0, y0, x1, y1)), 360, (y1 - y0) * k) for n, q in zip(('open', 'blink', 'happy', 'bless'), im)}
+    a = load('altar_art'); b = solid(a); w, h = (b[2] - b[0]) * 0.2, (b[3] - b[1]) * 0.2; it['f_altar_r0'] = size(a.crop(b), w * 2.6, h * 2.6); META['furn']['altar_r0'] = [round(-w / 2, 1), round(80 - h, 1), round(w, 1), round(h, 1)]
+    pack('god', it, 1100, 88)
+
+
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests, sky, small, benches, clay, handwork, bare, pottery]
+    parts = [icons, critters, pets, furniture, crops, props, pieces, extras, scenes, explore, hand, rare, crafted, garden, skills, nests, sky, small, benches, clay, handwork, bare, pottery, god]
     if sys.argv[1:]: old = json.loads((APP / 'src/data/atlas.json').read_text()); ATLAS.update(old['at']); META.update(old['meta']); parts = [f for f in parts if f.__name__ in sys.argv[1:]]
     for f in parts: f()
     (APP / 'src/data/atlas.json').write_text(json.dumps({'at': ATLAS, 'meta': META}, separators=(',', ':')) + '\n')

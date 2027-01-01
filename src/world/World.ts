@@ -312,7 +312,7 @@ export class World extends Phaser.Scene {
   /** Keeps the works, the god and the spot to tap on the altar, wherever it stands. */
   private drawShrine() {
     if (this.zone !== 'workshop') return; const i = this.items.findIndex((p) => p.id === ALTAR), p = i < 0 || this.edit?.index === i ? null : this.items[i]; this.shrine ??= new Shrine(this); this.shrine.sync(p, this.g.s, (id) => this.g.shine(id), this.editing, this.unseen);
-    this.altar ??= this.thing({ x: 0, y: 0, w: 130, h: 130, reach: 20, on: () => this.g.altarUp && !this.editing, go: () => { this.cheerGod(); this.hud.openAltar(); } }); if (p) { const [x, y] = iso(p.x + 2, p.y + 2); Object.assign(this.altar, { x, y: y + 4, stand: iso(p.x + 0.1, p.y + 2.7) }); }
+    this.altar ??= this.thing({ x: 0, y: 0, w: 130, h: 130, reach: 20, on: () => this.g.altarUp && !this.editing, go: () => { this.cheerGod(); this.hud.openAltar(); } }); if (p) { const [x, y] = iso(p.x + 2, p.y + 2); Object.assign(this.altar, { x, y: y + 4, stand: iso(p.x - 0.2, p.y + 3) }); }
   }
   private cheerGod() { const q = this.shrine; if (!q?.here) return; q.glad(); this.hearts.explode(3, ...q.heart); sfx.love(); }
   /** The player pets the god. */
