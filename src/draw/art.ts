@@ -14,7 +14,7 @@ import { carved, painting } from './handwork';
 const AT = atlas.at as unknown as Record<string, [string, number, number, number, number]>;
 const FURN_AT = atlas.meta.furn as unknown as Record<string, [number, number, number, number]>;
 export const PET_SHEET = atlas.meta as unknown as Record<string, [w: number, h: number, ox: number, oy: number, tall: number]>;
-const SHEETS = ['icons', 'critters', 'furniture', 'crops', 'props', 'pieces', 'wear', 'room_wall', 'room_floor', 'head', 'fig_skin', 'fig_big', 'fig_girl', 'fig_fox', 'fig_slime', 'fig_garden', 'fig_post', 'fig_lotus', ...fig.boy.map((s) => 'fig_boy_' + s), 'pet_mandro', 'pet_mandro_evo', 'pet_purr', 'pet_purr_evo', 'pet_loto', 'pet_loto_evo', 'pet_slime', 'pet_slime_evo', 'extra', 'cloth', 'home', 'fairies', 'fairy_fx', 'guide_hand', 'rare', 'crafted', ...(AT.f_bench_r0 ? ['garden', 'benches'] : []), ...(AT.f_nestm_r0 ? ['nests'] : []), ...(AT.sky_open ? ['sky'] : []), 'skills', ...(AT.em_sulk ? ['small'] : []), ...(AT.p_clay ? ['clay'] : []), ...(AT.p_chisel ? ['handwork'] : []), ...(AT.f_table_r0_bare ? ['bare'] : []), ...(AT.w_lid ? ['pottery'] : []), ...(AT.god_open ? ['god'] : [])];
+const SHEETS = ['icons', 'critters', 'furniture', 'crops', 'props', 'pieces', 'wear', 'room_wall', 'room_floor', 'head', 'fig_skin', 'fig_big', 'fig_girl', 'fig_fox', 'fig_slime', 'fig_garden', 'fig_post', 'fig_lotus', 'pieces_boy', ...fig.boy.map((s) => 'fig_boy_' + s), 'pet_mandro', 'pet_mandro_evo', 'pet_purr', 'pet_purr_evo', 'pet_loto', 'pet_loto_evo', 'pet_slime', 'pet_slime_evo', 'extra', 'cloth', 'home', 'fairies', 'fairy_fx', 'guide_hand', 'rare', 'crafted', ...(AT.f_bench_r0 ? ['garden', 'benches'] : []), ...(AT.f_nestm_r0 ? ['nests'] : []), ...(AT.sky_open ? ['sky'] : []), 'skills', ...(AT.em_sulk ? ['small'] : []), ...(AT.p_clay ? ['clay'] : []), ...(AT.p_chisel ? ['handwork'] : []), ...(AT.f_table_r0_bare ? ['bare'] : []), ...(AT.w_lid ? ['pottery'] : []), ...(AT.god_open ? ['god'] : [])];
 /** Cells of the fairy sheet (three across, one fairy a row) and of the trail strip; `tall` is how much of the cell a fairy fills. */
 export const FAIRY_CELL = { w: 260, h: 260, tall: 240, fx: 64 };
 const LATER = ['scene_meadow', 'scene_forest', 'scene_river', 'scene_cave', 'scene_hill', 'scene_sew', 'scene_cook', 'scene_wood', 'scene_clay', 'scene_carve', 'scene_paint'];
@@ -144,7 +144,7 @@ const LINING: Record<SetId, string> = { fox: '#e8842f', slime: '#f08a2c', garden
 export const painted = () => img.has('head') && img.has('fig_girl');
 
 /** What takes the dye. Mostly the strong colours, so pale trim and skin stay. Leg warmers are pale next to bare skin, and two pairs of trousers are pale all over. */
-const HOW: Record<string, 'pale' | 'all'> = { fox_legs: 'pale', post_legs: 'all', slime_legs: 'all' };
+const HOW: Record<string, 'pale' | 'all'> = { fox_legs: 'pale', post_legs: 'all', slime_legs: 'all', boy_slime_legs: 'all', boy_post_legs: 'all' };
 /** Is this colour away from the peach and gold of skin, cream and trim? */
 const far = (r: number, g: number, b: number, hi: number, lo: number) => hi > lo && !(r === hi && g >= b && (g - b) / (hi - lo) > 0.12 && (g - b) / (hi - lo) < 0.9);
 type Take = 'cloth' | 'pale' | 'all' | 'linen';
@@ -235,4 +235,7 @@ export function putNaru(g: Ctx, l: Look, frame: number, fx: number, fy: number, 
   g.restore();
 }
 /** A single piece of clothing for the wardrobe, in a 144 square. */
-export function putPiece(g: Ctx, p: `${SetId}_${Slot}`, dye?: string, shine: Shine = 1) { const id = 'pc_' + p; if (!has(id)) return false; const done = worked(id, 144, 144, (q) => put(q, id, 0, 0, 144, 144), dye, HOW[p] ?? 'cloth', shine); if (done) g.drawImage(done, 0, 0); else put(g, id, 0, 0, 144, 144); return true; }
+export function putPiece(g: Ctx, p: `${SetId}_${Slot}`, dye?: string, shine: Shine = 1, boy = false) {
+  const [s, k] = p.split('_') as [SetId, Slot], row = (fig.boy as string[]).indexOf(s), col = PART.indexOf(k), own = boy && row >= 0 && col >= 0 && img.get('pieces_boy');
+  if (own) { const cut = (q: Ctx) => q.drawImage(own, col * 144, row * 144, 144, 144, 0, 0, 144, 144), done = worked('pcb_' + p, 144, 144, cut, dye, HOW['boy_' + p] ?? 'cloth', shine); if (done) g.drawImage(done, 0, 0); else cut(g); return true; }
+  const id = 'pc_' + p; if (!has(id)) return false; const done = worked(id, 144, 144, (q) => put(q, id, 0, 0, 144, 144), dye, HOW[p] ?? 'cloth', shine); if (done) g.drawImage(done, 0, 0); else put(g, id, 0, 0, 144, 144); return true; }

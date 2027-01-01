@@ -17,7 +17,7 @@ APP = Path(__file__).resolve().parents[1]; ROOT = APP.parents[1]; OUT = APP / 'p
 BASE = ROOT / 'Design/prototype-art-v0.12/base'; NEW = ROOT / 'Design/prototype-art-v0.13'
 W, H, TOP = 384, 512, 176; BIG, SMALL, MASK = (384, 336), (216, 189), (144, 126)
 Y, X = np.mgrid[0:H, 0:W]; PARTS = ['body', 'hands', 'legs', 'feet']; SETS = old.SETS[1:]; UNDER = ['legs', 'feet', 'body', 'hands'] # drawn in this order
-BOYS = [s for s in SETS if all((old.RAW / f'boy_{p}_{s}.png').exists() for p in ('stand', 'run'))] # costumes that have a cut for the boy
+BOYS = [s for s in SETS if (old.RAW / f'boy_run_{s}.png').exists()] # costumes that have a cut for the boy
 HEADS = json.loads((APP / 'src/data/naru.json').read_text())['heads']
 cut = lambda im, f: np.array(im.crop((f % 4 * W, f // 4 * H, f % 4 * W + W, f // 4 * H + H)))
 sheet = lambda p: Image.open(p).convert('RGBA')
@@ -152,7 +152,10 @@ def dressed(s, f):
 def boy_dressed(s, f):
     """A costume in the boy's own cut: one standing picture at four times the cell, and a sheet with the eight running poses."""
     if f > 3: a = cut(sheet(old.RAW / f'boy_run_{s}.png'), f - 4)
-    else: o = Image.new('RGBA', (W, H)); o.paste(sheet(old.RAW / f'boy_stand_{s}.png').convert('RGBa').resize((256, 256), Image.LANCZOS).convert('RGBA'), (76, 224)); a = np.array(o)
+    else:
+        if s == 'fox': im = sheet(old.RAW / 'boy_stand_fox.png')
+        else: x, y = {'slime': (0, 0), 'garden': (512, 0), 'post': (0, 512), 'lotus': (512, 512)}[s]; im = sheet(old.RAW / 'boy_stand_4.png').crop((x, y, x + 512, y + 512))
+        o = Image.new('RGBA', (W, H)); o.paste(im.convert('RGBa').resize((256, 256), Image.LANCZOS).convert('RGBA'), (76, 224)); a = np.array(o)
     a[a[..., 3] < 12] = 0; return a
 
 
@@ -167,8 +170,48 @@ def flood(seed, want, cost):
     return lab
 
 
-def boy_split(a, parts, neck_art, nx, ny, stand):
-    """The boy's dungarees are one cloth down to the ankle. They are cut where the old shorts ended: the lower half is the trousers, and `hem` closes the upper half when other trousers are worn."""
+def waist(nx, ny, stand): return Y < ny + (106 if stand else 101) + 6 * (1 - ((X - nx + 10) / 46) ** 2).clip(-.6, 1)
+
+
+def boy_label(s, a, parts, ny, nx, stand):
+    """Which piece each pixel of the four later costumes belongs to. Pieces differ in colour or meet at a painted line, so labels spread from the middle of the old pieces and stop at the edges."""
+    on = a[..., 3] > 0; q = np.array(Image.fromarray(a[..., :3]).filter(ImageFilter.GaussianBlur(.8))).astype(float); r, g, b = np.moveaxis(a[..., :3].astype(int), 2, 0); old_lab = np.full((H, W), -1)
+    for i, n in enumerate(UNDER): old_lab[parts[n][..., 3] > 128] = i
+    gy = np.abs(np.roll(q, -1, 0) - np.roll(q, 1, 0)).sum(2); gx = np.abs(np.roll(q, -1, 1) - np.roll(q, 1, 1)).sum(2); cost = 1 + (np.minimum(gx + gy, 260) / 22) ** 2
+    core = lambda m, k: ~old.grow(~m, k); lab = np.full((H, W), -1); skin = on & (r > 205) & (r - g > 38) & (b > 128) & (r - b < 105) & (Y < ny + (112 if stand else 84)) & (s != 'lotus') | on & (s == 'lotus') & (r > 215) & (g > 148) & (b > 118) & (r - b < 105) & (g >= b) & (Y < ny + (112 if stand else 84))
+    lab[core(old_lab == 2, 9) & (Y < ny + 74) & (np.abs(X - nx + 4) < 34)] = 2; lab[core(old_lab == 0, 6) & (Y > ny + 112)] = 0
+    if s == 'post': skin &= (Y < ny + 74) | (np.abs(X - nx) > (44 if stand else 70)) & (Y < ny + 84 + 28 * stand)
+    tight = s == 'post' # its cape, gloves and boots kept their shape
+    if tight: lab[core(old_lab == 2, 4) & ~((a[..., 0] > 190) & (r - b < 92) & (Y > ny + 70))] = 2
+    lab[core(old_lab == 3, 4 if tight else 7)] = 3; lab[core(old_lab == 1, 8)] = 1
+    R, Gr, B = np.moveaxis(q, 2, 0); cream = on & (R > 196) & (R - Gr < 40) & (R - B < 92); mid = (X > nx - 62) & (X < nx + 52); hip = Y < ny + (112 if stand else 104); arms = Y < ny + (112 if stand else 72)
+    if s == 'slime':
+        for p in old.comps(core(on & (R > 120) & (Gr < 92) & (B > 44) & (R - Gr > 70) & (Gr - B < 16), 1), 12):
+            if p[:, 0].mean() < ny + 122 and p[:, 1].mean() > nx - (62 if p[:, 0].mean() > ny + 96 else 80): lab[p[:, 0], p[:, 1]] = 2 # the berry band of the shirt, not that of the trousers
+        lab[core(cream, 1) & (Y > ny + 124) & ~old.grow(old_lab == 1, 3)] = 0
+    if s == 'garden':
+        green = on & (Gr > R + 4) & (Gr > B + 30); lab[core(green, 1)] = np.where(Y < ny + 84, 2, 0)[core(green, 1)]
+        for p in old.comps(cream & (Y > ny + 74), 1): # a boot top, or a leaf on the trousers
+            m = np.zeros_like(on); m[p[:, 0], p[:, 1]] = True
+            if len(p) > 200 and (m & old.grow(old_lab == 1, 6)).sum() > 60: lab[m] = 1
+            elif len(p) > 12 and not (m & arms).any(): lab[m] = 0
+    if s == 'post':
+        lab[core(cream, 2) & (Y > ny + 92)] = 0; lab[core(on & (B > R + 8), 1) & ~old.grow(old_lab == 3, 5)] = 2; gold = on & (R - B > 85) & (R > 120) & (Y > ny + 74)
+        lab[core(gold, 1) & ~old.grow(old_lab == 2, 4) & old.grow(old_lab == 1, 7)] = 1
+    if s == 'lotus':
+        gold = on & (R > 190) & (Gr > 125) & (B < 125); lab[core(gold, 1) & (Y > ny + 74) & mid & hip & ~old.grow(old_lab == 1, 5)] = 2; lab[core(on & (R > 205) & (Gr < 140) & (B > 105), 1) & ~old.grow(old_lab == 3, 3) & hip & mid] = 2
+        lab[core(on & (R < 196) & (R > 120) & (Gr < 92), 2) & (Y > ny + 92) & ~old.grow(old_lab == 1, 2) & ~old.grow(old_lab == 3, 12)] = 0
+    if s in ('slime', 'garden'): lab[core(cream, 1) & arms] = 2; lab[core(on & (R - B > 100) & (R - Gr > 45) & (R > 150), 1) & core(old_lab == 3, 3)] = 3
+    lab[core(skin, 1)] = 2; lab[~on] = -1
+    lab = flood(lab, on, cost)
+    if s == 'garden': green = on & (R - Gr < 16) & (B < 112); lab[(lab == 3) & green] = 2; lab[(lab == 1) & green] = 0; cloth = green & ((lab == 2) | (lab == 0)); lab[cloth] = np.where(waist(nx, ny, stand), 2, 0)[cloth]
+    if s == 'lotus': far = (lab == 3) & ~old.grow(old_lab == 3, 4); lab[far & (Y > ny + 62)] = 2; gold = on & (R > 145) & (R - Gr < 78) & (Gr - B > 18); lab[gold & (lab != 2) & (Y > ny + 76) & hip & ~old.grow(old_lab == 1, 10) & ~old.grow(old_lab == 3, 1)] = 2
+    if s == 'post': lab[(lab == 2) & (R - B < 96) & (R > B + 8) & (R > 105) & (Y > ny + (100 if stand else 80)) & ((np.abs(X - nx) < 47) if stand else on)] = 0; lab[(lab == 2) & (R - B > 80) & (Y > ny + 84) & (X < nx - 60) & (not stand) & old.grow(old_lab == 1, 8)] = 1
+    return whole(lab, on), skin
+
+
+def fox_label(a, parts, nx, ny, stand):
+    """The same for the brown outfit, where trousers, gloves and shoes have one colour."""
     on = a[..., 3] > 0; q = a[..., :3].astype(int); r, g, b = np.moveaxis(q, 2, 0); pale = on & (r > 196) & (b > 118) & (r - b < 112); bare = pale & (r - g > 42)
     old_lab = np.full((H, W), -1)
     for i, n in enumerate(UNDER): old_lab[parts[n][..., 3] > 128] = i
@@ -183,28 +226,48 @@ def boy_split(a, parts, neck_art, nx, ny, stand):
         m = np.zeros_like(on); m[p[:, 0], p[:, 1]] = True; at = lab[old.grow(m, 1) & (lab >= 0)]
         if len(p) < 45 and len(at): lab[m] = np.bincount(at).argmax(); pale &= ~m
         else: lab[m] = 1 if low[m].mean() > .5 else 2
-    torso0 = np.abs(X - nx + 8) < 50; torso = (X > nx - 76) & (X < nx + 60) | (Y < ny + 84); lab[(lab == 0) & (near == 2) & torso] = 2; lab[(lab == 2) & low & ~torso & ~pale] = 1; up = (lab == 0) & (Y < ny + 60); lab[up] = 2; lab[up & ~torso0] = 3; lab[(lab == 2) & low & (near < 2) & ~bare] = np.where(near == 1, 0, near)[(lab == 2) & low & (near < 2) & ~bare]; lab = whole(lab, on); out = {}; full = a[..., 3] > 200; brown = on & ~pale
+    torso = np.abs(X - nx + 8) < 50; cloth = ((lab == 0) | (lab == 2)) & ~pale; lab[cloth] = np.where(waist(nx, ny, stand), 2, 0)[cloth]; lab[cloth & (Y < ny + 60) & ~torso] = 3
+    lab = whole(lab, on); brown = on & ~pale
     for i, to, most in ((2, 3, 900), (0, 1, 420)): # loose brown bits at a cuff are glove, at a trouser leg shoe, so a dye stops where it should
         mine = (lab == i) & brown & ~((r > 205) & (g > 125)); core = ~old.grow(~mine, 2); cores = sorted(old.comps(core, 1), key=len, reverse=True); main = np.zeros_like(on)
         for k, p in enumerate(cores):
             m = np.zeros_like(on); m[p[:, 0], p[:, 1]] = True
             if not k or len(p) > most or not (old.grow(m, 5) & (lab == to)).any(): main |= m
         lab[mine & ~old.grow(main, 4) & old.grow(lab == to, 14)] = to
+    return lab, bare & (lab == 2)
+
+
+def boy_split(s, a, parts, base, nx, ny, stand):
+    """One costume of the boy in pieces. Dungarees are one cloth down to the ankle: they are cut at the hip, and `hem` closes the upper half when other trousers are worn."""
+    on = a[..., 3] > 0; full = a[..., 3] > 200; r, g, b = np.moveaxis(a[..., :3].astype(int), 2, 0); lab, bare = fox_label(a, parts, nx, ny, stand) if s == 'fox' else boy_label(s, a, parts, ny, nx, stand); bare &= lab == 2
+    for i in (0, 1, 3): # a loose bit far from its piece belongs to what is beside it
+        for p in sorted(old.comps(lab == i, 1), key=len)[:-2 if i != 0 else -1]:
+            if len(p) < 260: lab[p[:, 0], p[:, 1]] = -1
+    lab = spread(lab, on); bare &= lab == 2
+    cloth = on & ((g > r) if s == 'garden' else (r > g + 30) & (r - b > 40) & (g < 130) if s == 'fox' else np.zeros_like(on)) & ((lab == 2) | (lab == 0)); figure = np.zeros_like(on); out = {}
+    for n in ('body', 'legs', 'feet'): figure |= base[n][..., 3] > 128
+    figure = old.grow(figure, 3); soft = lambda m, n: np.array(Image.fromarray(push(a[..., :3].astype(float), m, n).clip(0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(2)))
+    side = lambda m, ax: (np.cumsum(m, ax) > 0) & (np.flip(np.cumsum(np.flip(m, ax), ax), ax) > 0)
+    out['own'] = lab, bare, cloth
     for i, n in enumerate(UNDER):
-        mine = lab == i; m = mine | old.grow(mine, 2) & (lab > i); o = np.zeros((H, W, 4), np.uint8)
-        if n == 'legs':
-            m = mine | old.grow(mine, 18) & (lab == 2) & brown & (Y > ny + 52) # on up under a longer top
-            sock = (lab == 1) & pale; m |= old.grow(sock, 1) & (lab == 1); deep = old.grow(sock, 8) & (lab == 1) & ~m; tone = np.median(a[sock & full][:, :3], 0) if (sock & full).any() else 0; o[deep, :3] = tone; o[deep, 3] = a[deep, 3] # and down into another shoe
-        if n == 'body':
-            core = mine & brown; side = lambda m, ax: (np.cumsum(m, ax) > 0) & (np.flip(np.cumsum(np.flip(m, ax), ax), ax) > 0); deep = (lab == 3) & ~m & side(core, 1) & side(core, 0); fill = push(a[..., :3].astype(float), mine & full & brown, 30); o[deep, :3] = fill[deep].clip(0, 255); o[deep, 3] = 255 # behind a smaller hand
+        mine = lab == i; o = np.zeros((H, W, 4), np.uint8); m = mine.copy() if n == 'legs' else mine | old.grow(mine, 2) & (lab > i); fills = []
+        if n == 'legs': # on up under a shorter top, and down into another shoe
+            m |= cloth & (Y > ny + 64) & (np.abs(X - nx + 8) < 62); inner = mine & full & ~old.grow(lab == 1, 3) & ~old.grow(lab == 2, 4)
+            fills = [(inner, (old.grow(mine, 3) & (lab > 0) | figure & on & ((lab == 2) & (Y > ny + 64) & ~bare & (np.abs(X - nx + 8) < 50) | (lab == 1) & old.grow(mine, 34))), 52)]
+        if n == 'body': # behind a smaller hand, and on along the arm into a shorter glove
+            inner = mine & full & ~bare; core = inner & ~old.grow(bare, 3); arm = mine & full & old.grow(lab == 3, 12) & ~old.grow(lab == 3, 2) & (np.abs(X - nx + 8) > 44)
+            fills = [(inner, (lab == 3) & side(core, 1) & side(core, 0), 30), (arm, (lab == 3) & old.grow(arm, 16) & old.grow(figure, 2), 18)]
+        for seed, deep, reach in fills:
+            deep &= ~m & (o[..., 3] == 0)
+            if deep.any() and seed.any(): t = soft(seed, reach); got = deep & (t.sum(2) > 60); o[got, :3] = t[got]; o[got, 3] = 255
         o[m] = a[m]; out[n] = o
     # bare neck down to the collar, over the vest of the base figure
     hole = ~on & (np.abs(X - nx) < 34) & (Y > ny) & (Y < ny + 46) & (np.cumsum(on[::-1], 0)[::-1] > 0) & (np.cumsum(on, 1) > 0) & (np.cumsum(on[:, ::-1], 1)[:, ::-1] > 0)
-    c = neck_art[..., :3].astype(int); skin = (neck_art[..., 3] > 200) & (c[..., 0] - c[..., 1] > 42) & (np.abs(X - nx) < 15) & (Y > ny + 6) & (Y < ny + 24)
-    tone = push(neck_art[..., :3].astype(float), skin, 46); tone = np.array(Image.fromarray(tone.clip(0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3))); hole = old.grow(hole, 2) & ~(a[..., 3] > 250) & (neck_art[..., 3] > 128) & (Y > ny + 16)
+    c = base['body'][..., :3].astype(int); skin = (base['body'][..., 3] > 200) & (c[..., 0] - c[..., 1] > 42) & (np.abs(X - nx) < 15) & (Y > ny + 6) & (Y < ny + 24)
+    tone = push(base['body'][..., :3].astype(float), skin, 46); tone = np.array(Image.fromarray(tone.clip(0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3))); hole = old.grow(hole, 2) & ~(a[..., 3] > 250) & (base['body'][..., 3] > 128) & (Y > ny + 16)
     under = np.zeros((H, W, 4), np.uint8); under[hole, :3] = tone[hole]; under[hole, 3] = 255; out['body'] = np.array(Image.alpha_composite(Image.fromarray(under), Image.fromarray(out['body'])))
-    edge = (lab == 2) & brown & old.grow(lab == 0, 3); fold = (lab == 2) & brown & old.grow(lab == 0, 10); h = np.zeros((H, W, 4), np.uint8); h[fold] = (70, 32, 16, 34); h[edge] = (78, 38, 22, 235); out['hem'] = h
-    return out, bare & (lab == 2)
+    edge = (lab == 2) & cloth & old.grow(lab == 0, 3); fold = (lab == 2) & cloth & old.grow(lab == 0, 10); h = np.zeros((H, W, 4), np.uint8); ink = (52, 66, 14) if s == 'garden' else (78, 38, 22); h[fold] = (*ink, 34); h[edge] = (*ink, 235); out['hem'] = h
+    return out, bare
 
 
 def pose(f, A):
@@ -223,7 +286,7 @@ def pose(f, A):
     b = figs['girl']['body']; c = b[..., :3].astype(float); w = .8 * np.clip((c[..., 0] - 145) / 45, 0, 1) * np.clip((24 - np.abs(X - nx)) / 3, 0, 1) * (Y < ny + 34) # the neck was painted in deep shade; it only needs a light one (Gotch, 2026-12-31)
     b[..., :3] = c + np.maximum(0, np.array([244, 190, 164]) - c) * w[..., None]
     for s in BOYS:
-        figs['boy_' + s], skin = boy_split(boy_dressed(s, f), parts(s), figs['girl']['body'], nx, ny, f < 4); skins['boy_' + s, 'body'] = np.array(Image.fromarray((skin * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(.8)))
+        figs['boy_' + s], skin = boy_split(s, boy_dressed(s, f), parts(s), figs['girl'], nx, ny, f < 4); skins['boy_' + s, 'body'] = np.array(Image.fromarray((skin * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(.8)))
     return figs, skins
 
 
@@ -244,6 +307,26 @@ def bled(im):
         w = np.array(Image.fromarray((got * 255).astype(np.uint8)).filter(ImageFilter.BoxBlur(1))).astype(float) / 255; ring = (w > 0) & ~got
         t = np.stack([np.array(Image.fromarray(np.where(got, c[..., k], 0).astype(np.uint8)).filter(ImageFilter.BoxBlur(1))).astype(float) for k in range(3)], 2); c[ring] = (t[ring] / w[ring][:, None]).clip(0, 255); got |= ring
     a[..., :3] = np.where(got[..., None], c, a[..., :3]).astype(np.uint8); return Image.fromarray(a)
+
+
+def icon(f, s, n):
+    """One piece of the boy's for the wardrobe, 144 square, from the standing figure, without what is only there to be covered."""
+    lab, bare, cloth = f[s]['own']; nx, ny = neck(0); i = UNDER.index(n); m = lab == i; a = f[s][n].copy()
+    if n == 'body':
+        arm = np.zeros_like(m); core = old.grow(~old.grow(~(bare & (np.abs(X - nx) > 34) & (Y > ny + 40)), 2), 2)
+        for p in old.comps(core, 140): arm[p[:, 0], p[:, 1]] = True
+        m &= ~old.grow(arm, 4); a = np.array(Image.alpha_composite(Image.fromarray(a), Image.fromarray(f[s]['hem'])))
+    if n == 'legs':
+        m |= cloth & (Y > ny + 76) & (np.abs(X - nx + 8) < 62)
+        if not cloth.any(): # the waist is hidden by the top: the cloth goes on up
+            cols = np.where(m.any(0))[0]; top = np.array([np.where(m[:, x])[0][0] for x in cols]); line = np.median(top); near = cols[top < line + 10]; ok = (cols >= near.min()) & (cols <= near.max()); cols, top = cols[ok], top[ok]; tone = np.array([a[max(int(t), int(line)) + 15, x, :3] for x, t in zip(cols, top)]).astype(float); tone = np.stack([np.convolve(np.pad(tone[:, k], 6, 'edge'), np.ones(13) / 13, 'valid') for k in range(3)], 1)
+            for x, t, q in zip(cols, top, tone): lo = max(int(t), int(line)) + 6; hi = int(line - 20 + 3 * ((x - nx + 8) / 50) ** 2); a[hi:lo, x, :3] = q; a[hi:lo, x, 3] = 255; m[hi:lo, x] = True
+    m = old.grow(~old.grow(~m, 2), 2) & m; keep = np.zeros_like(m)
+    for p in sorted(old.comps(m, 60), key=len)[-(1 if n == 'body' else 2):]: keep[p[:, 0], p[:, 1]] = True
+    rim = keep & old.grow(~keep, 1) & (a[..., :3].sum(2) > 300); a[rim, :3] = (a[rim, :3] * .6).astype(np.uint8); al = np.array(Image.fromarray((keep * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(.7))); a[..., 3] = np.where(keep, np.minimum(np.maximum(al, 120), a[..., 3]), 0); im = Image.fromarray(a)
+    if n == 'hands': # closer together than on the figure
+        l, r = im.crop((0, 0, round(nx), H)), im.crop((round(nx), 0, W, H)); l, r = l.crop(l.getbbox()), r.crop(r.getbbox()); im = Image.new('RGBA', (l.width + r.width + 10, max(l.height, r.height))); im.paste(l, (0, im.height - l.height)); im.paste(r, (l.width + 10, im.height - r.height))
+    im = im.crop(im.getbbox()); k = min(130 / im.width, 126 / im.height, 1.5); im = im.convert('RGBa').resize((round(im.width * k), round(im.height * k)), Image.LANCZOS).convert('RGBA'); o = Image.new('RGBA', (144, 144)); o.paste(im, ((144 - im.width) // 2, (144 - im.height) // 2)); return o
 
 
 def figures():
@@ -271,6 +354,10 @@ def figures():
         for j, r in enumerate(rows): im.paste(small(R[f][1][r], MASK), (f * MASK[0], (j + 1) * MASK[1]))
     w = Image.new('RGBA', im.size, (255, 255, 255, 0)); w.putalpha(im); save(w, 'fig_skin.webp', 72)
     (APP / 'src/data/fig.json').write_text(json.dumps({'neck': [[round((v - o) / 1.15, 1) for v, o in zip(neck(0 if f < 4 else f), (12, 15))] for f in range(12)], 'skin': [f'{s}_{n}' for s, n in rows], 'boy': BOYS}) + '\n')
+    o = Image.new('RGBA', (144 * 4, 144 * len(BOYS)))
+    for i, s in enumerate(BOYS):
+        for j, n in enumerate(PARTS): o.paste(icon(R[0][0], 'boy_' + s, n), (j * 144, i * 144))
+    save(o, 'pieces_boy.webp', 88)
     for j in jobs: j.result()
 
 

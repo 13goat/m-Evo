@@ -39,7 +39,8 @@ export const fairyUrl = (k: SpotId, double = false) => made(`fairy${k}${double}`
 const CROP: Record<Slot, [x: number, y: number, s: number]> = { hat: [35, 0, 185], body: [55, 165, 130], hands: [55, 165, 130], legs: [70, 225, 100], feet: [70, 235, 95], wings: [0, 90, 215], tail: [0, 150, 180] };
 /** Three-star work also carries a small glint, so it can be told apart in a list. */
 const spark = (g: Ctx, s: Shine) => { if (s === 3) { g.setTransform(1, 0, 0, 1, 0, 0); glint(g, 112, 34, 15); glint(g, 34, 108, 9); } };
-export const pieceUrl = (p: PieceId, dye?: Dye, shine: Shine = 1) => made(`p${p}${dye ?? ''}${shine}`, 144, 144, (g) => { if (putPiece(g, p, dye && dye !== 'own' ? DYES[dye].c : undefined, shine)) { spark(g, shine); return; } const [x, y, s] = CROP[slotOf(p)]; g.scale(144 / s, 144 / s); g.translate(-x, -y); drawDoll(g, { worn: { [slotOf(p)]: p }, dyes: dye ? { [p]: dye } : {} }, 0); });
+/** `boy` shows the cut he wears. */
+export const pieceUrl = (p: PieceId, dye?: Dye, shine: Shine = 1, boy = false) => made(`p${p}${dye ?? ''}${shine}${boy}`, 144, 144, (g) => { if (putPiece(g, p, dye && dye !== 'own' ? DYES[dye].c : undefined, shine, boy)) { spark(g, shine); return; } const [x, y, s] = CROP[slotOf(p)]; g.scale(144 / s, 144 / s); g.translate(-x, -y); drawDoll(g, { worn: { [slotOf(p)]: p }, dyes: dye ? { [p]: dye } : {} }, 0); });
 const trims = new Map<string, [HTMLCanvasElement, number, number, number, number]>();
 /** Fits a piece of furniture into a picture, measured by what is really drawn, with a little room for soft edges. */
 export function furnInto(g: Ctx, id: FurnId, r: number, w: number, h: number, shine: Shine = 1, shape?: Shape) {
