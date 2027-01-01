@@ -6,6 +6,7 @@ import { drawFurn, HH } from './iso';
 import { drawWare, isWare } from './ware';
 import { carved } from './handwork';
 import { canvas, type Ctx } from './pen';
+import { gild, seal, spray, type Piece } from './bless';
 import type { Shine } from './gloss';
 
 /** Better work on furniture shows as craftsmanship, not gloss: a picture of its own for two and three stars, f_<id>_s2 and f_<id>_s3. */
@@ -21,8 +22,17 @@ function mark(g: Ctx, id: FurnId, r: number, stars: Shine, shape: Shape) {
   putMark(g, id, r, stars, shape);
 }
 
+/** Trial looks for the gold, 1 to 3; 0 is the one in the game. Only the comparison page sets it. */
+export const trial = { look: 0 };
+function drawTrial(g: Ctx, id: FurnId, r: number, stars: Shine, shape: Shape, n: number) {
+  const W = g.canvas.width, H = g.canvas.height, t = g.getTransform(), soft = canvas(W, H), q = soft.getContext('2d')!, clay = HANDMADE[id] === 'clay' && !isPainted(shape); q.setTransform(t); drawMade(q, id, r, stars, trial.look === 3 || clay ? shape : undefined);
+  const hard = canvas(W, H), e = hard.getContext('2d')!, px = q.getImageData(0, 0, W, H); for (let i = 3; i < px.data.length; i += 4) px.data[i] = px.data[i] > 190 ? 255 : 0; e.putImageData(px, 0, 0); const plant = plantEnd(id, stars), p: Piece = { id, soft, hard, u: Math.hypot(t.a, t.b), top: plant === null ? 0 : t.f + plant * t.d, flip: r % 2 === 1, back: false };
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(soft, 0, 0); if (trial.look === 3) g.drawImage(spray(p, n), 0, 0); else g.drawImage(gild(p, n, id === 'shelfc' ? 0.7 : 1), 0, 0); g.restore();
+  if (trial.look < 3 && !clay) mark(g, id, r, stars, shape); if (trial.look === 2) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(seal(p, n), 0, 0); g.restore(); }
+}
 /** A gift of the god of art: fine gold over the work and a thin gold line round it. The player's own carving, picture and shape stay as they were. */
 function drawBlessed(g: Ctx, id: FurnId, r: number, stars: Shine, shape: Shape, n: number) {
+  if (trial.look) return drawTrial(g, id, r, stars, shape, n);
   const W = g.canvas.width, H = g.canvas.height, t = g.getTransform(), clay = HANDMADE[id] === 'clay' && !isPainted(shape), sheet = () => canvas(W, H), c = sheet(), q = c.getContext('2d')!; q.setTransform(t); drawMade(q, id, r, stars, clay ? shape : undefined);
   const hard = sheet(), e = hard.getContext('2d')!, px = q.getImageData(0, 0, W, H); for (let i = 3; i < px.data.length; i += 4) px.data[i] = px.data[i] > 190 ? 255 : 0; e.putImageData(px, 0, 0); // the work alone, without its soft shadow
   const gold = sheet(), o = gold.getContext('2d')!; o.save(); o.setTransform(t); const top = plantEnd(id, stars); if (top !== null) { o.beginPath(); o.rect(-200, top, 400, 400); o.clip(); } const k = Math.max(FURN[id].w, FURN[id].d) > 1 ? 1.6 : 1; o.scale(k, k); pattern(o, n, clay); o.restore(); o.globalCompositeOperation = 'destination-in'; o.drawImage(hard, 0, 0);
