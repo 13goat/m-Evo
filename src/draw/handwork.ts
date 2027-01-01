@@ -10,6 +10,10 @@ const ringAll = (g: Ctx, bs: Blob[], c: string, w: number) => { g.strokeStyle = 
 /** A raised figure, about 0.65 around the middle. */
 export function figure(g: Ctx, motif: number, c: string) {
   const b = MOTIFS[motif].b; g.save(); g.translate(0.035, 0.05); fillAll(g, b, dark(c, 0.55) + '90'); ringAll(g, b, dark(c, 0.55) + '90', 0.05); g.restore(); ringAll(g, b, dark(c, 0.5), 0.075); fillAll(g, b, c);
+  face(g, motif, c);
+}
+/** Only the bright top of a raised figure. Always drawn in full, whatever the alpha around it. */
+export function face(g: Ctx, motif: number, c: string) { const b = MOTIFS[motif].b;
   g.save(); g.beginPath(); for (const q of b) trace(g, q); g.clip(); g.translate(-0.04, -0.05); g.globalAlpha = 0.75; ringAll(g, b, light(c, 0.75), 0.07); g.globalAlpha = 1; fillAll(g, b, light(c, 0.22)); g.restore();
 }
 /** A dashed line around the hidden figure. */

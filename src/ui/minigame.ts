@@ -9,7 +9,7 @@ import { Grill, Hoop, Mix, Saw } from '../systems/steps';
 import type { Dish } from '../data/steps';
 import { food, grate, hoop, larder, plank, saw, TILT, vessel } from '../draw/steps';
 import { MOTIFS, PAINTS, SCENES } from '../data/hand';
-import { area, carved, figure, hint, painting, trace } from '../draw/handwork';
+import { area, carved, face, figure, hint, painting, trace } from '../draw/handwork';
 import { aidOf, SKILLS } from '../data/skills';
 import { PETS, type PetId } from '../data/pets';
 import { drawCritter } from '../draw/critter';
@@ -110,7 +110,7 @@ export class MiniGame {
   craft(j: CraftJob) {
     this.steps = []; this.step = 0; this.scores = []; this.trip = false; this.critter = null; this.job = j; this.dye = j.dye; this.autoStars = j.autoStars;
     for (const c of [this.item, this.under, this.white, this.mix]) { c.width = 520; c.height = 440; }
-    j.paint(this.item);
+    j.paint(this.item); this.mixOf = '';
     if (j.bare) j.bare(this.under); else this.flood(this.under, this.item, j.kind === 'fire' ? 'rgba(74,54,70,.8)' : 'rgba(236,216,180,.86)');
     this.flood(this.white, this.item, '#fffdf0');
     if (j.clay) { const { form, lv } = j.clay, make = () => new Clay(form, lv, j.ease); this.begin(make(), make, j.title, `LV ${lv} · ${tr(form.name)}`, M.clay, j.auto, j.use, j.done); return; }
@@ -241,16 +241,25 @@ export class MiniGame {
     g.font = '600 24px Mitr, sans-serif'; const k = Math.min(1, (room - 44) / g.measureText(s).width) * beat, W = g.measureText(s).width + 36; g.save(); g.translate(room / 2, low ? h - 32 : h * 0.26); g.scale(k, k); g.fillStyle = '#ff3b5c'; g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.roundRect(-W / 2, -23, W, 46, 23); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, 0, 1); g.restore();
   }
   private back(g: Ctx, a: string, b: string) { const q = g.createRadialGradient(this.w / 2, this.h * 0.4, 10, this.w / 2, this.h * 0.4, Math.max(this.w, this.h) * 0.75); q.addColorStop(0, a); q.addColorStop(1, b); g.fillStyle = q; g.fillRect(0, 0, this.w, this.h); }
+  /** Pictures that stay the same from frame to frame, each drawn once at the size it is shown and only copied after that. Resizing a large painting every frame was the slowest thing a mini-game did. `key` says what is on it: a new key draws it again. */
+  private keep = new Map<string, { c: HTMLCanvasElement; key: string }>();
+  private kept(g: Ctx, name: string, key: string, x: number, y: number, w: number, h: number, draw: (q: Ctx) => void) {
+    const k = g.canvas.width / this.w, W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k)), full = `${key} ${W} ${H}`; let o = this.keep.get(name); if (!o) this.keep.set(name, (o = { c: document.createElement('canvas'), key: '' }));
+    if (o.key !== full) { o.key = full; o.c.width = W; o.c.height = H; const q = o.c.getContext('2d')!; q.scale(W / w, H / h); q.imageSmoothingQuality = 'high'; draw(q); }
+    g.imageSmoothingEnabled = false; g.drawImage(o.c, x, y, w, h); g.imageSmoothingEnabled = true; // it is already the right size, so a plain copy will do
+  }
+  private backdrop(g: Ctx, k: string, draw: (q: Ctx) => void) { this.kept(g, 'back', k, 0, 0, this.w, this.h, draw); }
   /** The painted workshop behind a craft game. A veil keeps the item easy to see. */
   private room(g: Ctx, k: string, a: string, b: string, veil: string, at = 0.5) {
     const m = sheet('scene_' + k) ?? (k === 'carve' || k === 'paint' ? sheet('scene_wood') : undefined); if (!m) return this.back(g, a, b); const z = Math.max(this.w / m.width, this.h / m.height);
-    g.drawImage(m, (this.w - m.width * z) / 2, (this.h - m.height * z) * at, m.width * z, m.height * z); g.fillStyle = veil; g.fillRect(0, 0, this.w, this.h);
+    this.backdrop(g, k + veil, (q) => { q.drawImage(m, (this.w - m.width * z) / 2, (this.h - m.height * z) * at, m.width * z, m.height * z); q.fillStyle = veil; q.fillRect(0, 0, this.w, this.h); });
   }
+  private glow = document.createElement('canvas'); private glowMade = false; private mixOf = '';
   /** The item, unfinished except for the part already worked on. */
   private wip(g: Ctx, cx: number, cy: number, k: number, p: number, up: boolean) {
     const m = this.mix.getContext('2d')!;
-    m.clearRect(0, 0, 520, 440); m.save(); m.beginPath(); if (up) m.rect(0, 440 * (1 - p), 520, 440 * p); else m.rect(0, 0, 520 * p, 440); m.clip(); m.drawImage(this.item, 0, 0); m.restore();
-    if (sheet('scene_sew') && !(this.game instanceof Fire)) { const r = 250 * k, q = g.createRadialGradient(cx, cy, r * 0.2, cx, cy, r); q.addColorStop(0, '#fffdf4f0'); q.addColorStop(0.7, '#fffdf4b0'); q.addColorStop(1, '#fffdf400'); g.fillStyle = q; g.fillRect(cx - r, cy - r, r * 2, r * 2); }
+    if (this.mixOf !== `${p} ${up}`) { this.mixOf = `${p} ${up}`; m.clearRect(0, 0, 520, 440); m.save(); m.beginPath(); if (up) m.rect(0, 440 * (1 - p), 520, 440 * p); else m.rect(0, 0, 520 * p, 440); m.clip(); m.drawImage(this.item, 0, 0); m.restore(); }
+    if (sheet('scene_sew') && !(this.game instanceof Fire)) { const r = 250 * k, c = this.glow; if (!this.glowMade) { this.glowMade = true; c.width = c.height = 256; const o = c.getContext('2d')!, q = o.createRadialGradient(128, 128, 25.6, 128, 128, 128); q.addColorStop(0, '#fffdf4f0'); q.addColorStop(0.7, '#fffdf4b0'); q.addColorStop(1, '#fffdf400'); o.fillStyle = q; o.fillRect(0, 0, 256, 256); } g.drawImage(c, cx - r, cy - r, r * 2, r * 2); }
     g.drawImage(this.under, cx - 260 * k, cy - 220 * k, 520 * k, 440 * k); g.drawImage(this.mix, cx - 260 * k, cy - 220 * k, 520 * k, 440 * k);
   }
 
@@ -406,6 +415,14 @@ export class MiniGame {
     for (let i = 0; i < q.n; i++) { const t = q.hits[i]; dot(g, '#3a1d10', w / 2 + (i - (q.n - 1) / 2) * 24, 22, 9); dot(g, t === 'perfect' ? GOLD : t === 'good' ? '#fff' : t ? '#8a5a44' : '#c9a88a60', w / 2 + (i - (q.n - 1) / 2) * 24, 22, 6.5); }
     this.settle(q.over, dt, 0.5);
   }
+  /** The painted block, row by row as wide as what is left of it. Kept between frames: only the rows the tool has just touched are painted again. */
+  private rows = document.createElement('canvas'); private rowsOf: Rules | null = null; private rowsKey = ''; private rowR: number[] = [];
+  private turnedClay(g: Ctx, q: Clay, cx: number, top: number, end: number, wide: (y: number) => number) {
+    const c = this.rows, { width, height } = g.canvas, key = `${width} ${height} ${this.w} ${top}`, k = c.getContext('2d')!;
+    if (this.rowsOf !== q || this.rowsKey !== key) { this.rowsOf = q; this.rowsKey = key; this.rowR = []; c.width = width; c.height = height; k.scale(width / this.w, height / this.h); k.imageSmoothingQuality = 'high'; }
+    for (let y = top, i = 0; y < end; y += 2, i++) { const r = wide(y); if (this.rowR[i] === r) continue; this.rowR[i] = r; k.clearRect(0, y, this.w, 2); putRows(k, 'p_clay', 0.17 + (0.67 * (y - top)) / (end - top), 0.012, cx - r, y, r * 2, 2.6); }
+    g.imageSmoothingEnabled = false; g.drawImage(c, 0, 0, this.w, this.h); g.imageSmoothingEnabled = true;
+  }
   /** The potter's wheel. The clay turns, so what the tool takes off one side is gone all round. */
   private wheel(g: Ctx, q: Clay, dt: number) {
     q.update(dt, this.hold); const { w, h } = this, tall = { pot: 1.3, vase: 1.9, bowl: 0.85, tea: 1, jar: 1.35 }[this.ware], R = Math.min(w * 0.33, h * 0.44, (h * 0.62) / tall), H = R * tall, cx = w / 2, foot = h * 0.8, top = foot - H, tilt = 0.147, spin = calm.matches ? 0 : this.t * 5;
@@ -417,7 +434,7 @@ export class MiniGame {
     const cut = (i: number) => q.cut[i], goal = (i: number) => q.goal(i / n), wet = g.createLinearGradient(cx - R, 0, cx + R, 0); for (const [p, c] of [[0, '#c9713f'], [0.28, '#eda06c'], [0.45, '#f3b27f'], [0.75, '#cf7a48'], [1, '#a3552c']] as const) wet.addColorStop(p, c);
     side(cut); g.fillStyle = wet; g.fill(); const r0 = q.cut[0] * R;
     // the painted block, squeezed row by row to what is left of it, and its top
-    const paint = has('p_clay'); if (paint) { g.save(); side(cut); g.clip(); const end = foot + R * tilt; for (let y = top; y < end; y += 2) { const r = q.cut[Math.min(n, Math.round(((y - top) / H) * n))] * R; putRows(g, 'p_clay', 0.17 + (0.67 * (y - top)) / (end - top), 0.012, cx - r, y, r * 2, 2.6); } g.restore(); g.save(); g.beginPath(); g.ellipse(cx, top, r0, r0 * tilt, 0, 0, 7); g.clip(); putRows(g, 'p_clay', 0, 0.147, cx - r0, top - r0 * tilt, r0 * 2, r0 * tilt * 2); g.restore(); side(cut); }
+    const paint = has('p_clay'); if (paint) { g.save(); side(cut); g.clip(); this.turnedClay(g, q, cx, top, foot + R * tilt, (y) => q.cut[Math.min(n, Math.round(((y - top) / H) * n))] * R); g.restore(); g.save(); g.beginPath(); g.ellipse(cx, top, r0, r0 * tilt, 0, 0, 7); g.clip(); putRows(g, 'p_clay', 0, 0.147, cx - r0, top - r0 * tilt, r0 * 2, r0 * tilt * 2); g.restore(); side(cut); }
     g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = '#7d3f1f'; g.stroke();
     g.save(); side(cut); g.clip(); g.lineWidth = 1.5; for (let k = 0; k < 13; k++) { const i = Math.round(((k + 0.5) / 13) * n), r = q.cut[i] * R; g.strokeStyle = k % 2 ? '#8f4a2430' : '#ffe0c040'; g.beginPath(); g.ellipse(cx, Y(i), r, r * tilt, 0, 0, Math.PI); g.stroke(); const a = (spin + k * 1.9) % 6.283; if (a < Math.PI) dot(g, '#8f4a2450', cx + Math.cos(a) * r * 0.94, Y(i) + Math.sin(a) * r * tilt, 2.4); } g.restore();
     if (!paint) g.fillStyle = '#b8693c'; if (!paint) { g.beginPath(); g.ellipse(cx, top, r0 * 0.86, r0 * tilt * 0.8, 0, 0, 7); g.fill(); }
@@ -448,8 +465,9 @@ export class MiniGame {
     const k = c.getContext('2d')!; for (; this.seen < q.hits.length; this.seen++) { const o = q.hits[this.seen], X = S / 2 + (o.x * S * 0.98) / 2, Y = S / 2 + (o.y * S * 0.98) / 2, r = (o.r * S * 0.98) / 2, path = (e: number) => { k.beginPath(); for (let i = 0; i < 14; i++) { const a = (i / 14) * 6.2832, d = r * e * (1 + 0.07 * Math.sin(i * 5.1 + this.seen * 2)), out = Math.hypot(X + Math.cos(a) * d - S / 2, Y + Math.sin(a) * d - S / 2) > S * 0.44 ? 1.18 : 1; k.lineTo(X + Math.cos(a) * d * out, Y + Math.sin(a) * d * out); } k.closePath(); }; k.globalCompositeOperation = 'source-atop'; path(1.09); k.fillStyle = '#5b493aa0'; k.fill(); k.globalCompositeOperation = 'destination-out'; path(1); k.fillStyle = '#000'; k.fill(); k.globalCompositeOperation = 'source-over'; }
     this.room(g, 'carve', '#fffef8', '#d9c9b0', '#fff4dc40', 0.7);
     g.save(); g.translate(cx + (calm.matches ? 0 : Math.sin(this.t * 60) * this.shake * 4), cy);
-    g.fillStyle = '#3a1d1040'; g.beginPath(); g.ellipse(0, R * 0.1, R * 1.08, R * 1.05, 0, 0, 7); g.fill(); dot(g, '#7c6654', 0, 0, R * 1.06); dot(g, '#a08a74', 0, 0, R); g.save(); g.scale(R, R); figure(g, q.motif, '#f1ddb8'); g.restore(); g.drawImage(c, -R / 0.98, -R / 0.98, (R * 2) / 0.98, (R * 2) / 0.98);
-    g.save(); g.scale(R, R); g.globalAlpha = q.progress ** 2; figure(g, q.motif, '#f1ddb8'); g.globalAlpha = 1; if (!q.over) hint(g, q.motif, 3 / R); g.restore(); // the figure comes out of the stone as the work goes on
+    const B = R * 1.2, fig = (k: Ctx) => { k.translate(B, B); k.scale(R, R); figure(k, q.motif, '#f1ddb8'); };
+    this.kept(g, 'slab', `${q.motif}`, -B, -B, B * 2, B * 2, (k) => { k.save(); k.translate(B, B); k.fillStyle = '#3a1d1040'; k.beginPath(); k.ellipse(0, R * 0.1, R * 1.08, R * 1.05, 0, 0, 7); k.fill(); dot(k, '#7c6654', 0, 0, R * 1.06); dot(k, '#a08a74', 0, 0, R); k.restore(); fig(k); }); g.drawImage(c, -R / 0.98, -R / 0.98, (R * 2) / 0.98, (R * 2) / 0.98);
+    g.globalAlpha = q.progress ** 2; this.kept(g, 'figure', `${q.motif}`, -B, -B, B * 2, B * 2, fig); g.globalAlpha = 1; this.kept(g, 'face', `${q.motif}`, -B, -B, B * 2, B * 2, (k) => { k.translate(B, B); k.scale(R, R); face(k, q.motif, '#f1ddb8'); }); if (!q.over) this.kept(g, 'hint', `${q.motif}`, -B, -B, B * 2, B * 2, (k) => { k.translate(B, B); k.scale(R, R); hint(k, q.motif, 3 / R); }); // the figure comes out of the stone as the work goes on
     if (this.charging) { const [x, y] = this.spotAt, r = q.r * R, ok = q.safe(x, y), C = ok ? GOLD : '#ff3b5c'; g.fillStyle = C + '55'; g.strokeStyle = C; g.lineWidth = 4; g.beginPath(); g.arc(x * R, y * R, r, 0, 7); g.fill(); g.stroke(); }
     else if (this.phase === 'play' && !q.over && (this.keyed || q.hits.length === 0)) { const [x, y] = q.aim(); g.setLineDash([6, 6]); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x * R, y * R, 0.14 * R, 0, 7); g.stroke(); g.setLineDash([]); }
     // the chisel stands on the spot, leaning away, and the mallet comes down on it
@@ -487,7 +505,7 @@ export class MiniGame {
   /** A painted upright bar around the box a game measures in. */
   private gauge(g: Ctx, id: string, x: number, y: number, w: number, h: number) { return putFrame(g, id, x - 10, y - 12, w + 20, h + 24, 44, 20); }
   private scene(g: Ctx) {
-    const { w, h } = this, k = this.spot ?? 'meadow', bg = sheet('scene_' + k); if (bg) { const z = Math.max(w / bg.width, h / bg.height); g.drawImage(bg, (w - bg.width * z) / 2, (h - bg.height * z) * 0.6, bg.width * z, bg.height * z); return; }
+    const { w, h } = this, k = this.spot ?? 'meadow', bg = sheet('scene_' + k); if (bg) { const z = Math.max(w / bg.width, h / bg.height); this.backdrop(g, k, (q) => q.drawImage(bg, (w - bg.width * z) / 2, (h - bg.height * z) * 0.6, bg.width * z, bg.height * z)); return; }
     const C = { meadow: ['#bfe8f5', '#f3f9d8', '#9fcf5a'], forest: ['#a8d8b0', '#e0f0c0', '#6f9a4a'], river: ['#bfe8f5', '#e8f8f0', '#5ab4d8'], cave: ['#4a3f78', '#7a6ab0', '#5a5078'], hill: ['#2a2f68', '#6a5aa8', '#4a5a88'] }[k];
     const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, C[0]); q.addColorStop(0.75, C[1]); g.fillStyle = q; g.fillRect(0, 0, w, h);
     if (k === 'cave') for (let i = 0; i < 9; i++) { const x = (w * (i + 0.5)) / 9, s = 26 + ((i * 37) % 30); poly(g, i % 2 ? '#6a5aa0' : '#8f7fd0', [x - 18, 0, x + 18, 0, x + 3, s], 2); poly(g, ['#8fe0f0', '#f0a8e0', '#ffe08a'][i % 3], [x - 12, h, x, h - s, x + 12, h], 2); }

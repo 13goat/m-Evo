@@ -102,7 +102,7 @@ export class World extends Phaser.Scene {
     this.bedBack = this.bedFront = this.lamp = this.lampGlow = this.box = this.room = this.cursor = this.cells = null; this.gift = null; this.edit = this.haul = null; this.hand = ''; this.editing = false; this.locked = false; this.leaving = false; this.roomKey = ''; this.giftWait = 8; this.built = false; this.heartWait = 0; this.grab = null; this.placed = null; this.sky = []; this.weather = null;
   }
   preload() {
-    this.load.setPath('./art/'); if (isSpot(this.zone) && !this.textures.exists('map_' + this.zone)) this.load.image('map_' + this.zone, `v4/map_${this.zone}.webp`); // each spot is fetched the first time it is visited
+    this.load.setPath('./art/'); if (isSpot(this.zone) && !this.textures.exists('map_' + this.zone)) { const k = 'map_' + this.zone, m = sheet(k); if (m) this.textures.addImage(k, m); else this.load.image(k, `v4/${k}.webp`); } // usually fetched ahead by loadLater; if not yet, now
     if (this.textures.exists('bg')) return;
     for (const k of IMAGES) if (!this.replaced(k) && !(k.startsWith('m_') && has('ic_wood') && sheet({ m_mandro: 'pet_mandro', m_purrpost: 'pet_purr', m_lotopus: 'pet_loto' }[k]!))) this.load.image(k, (k === 'farm' && has('soil0') ? 'v4/' : '') + k + '.webp');
     this.load.on('progress', (p: number) => this.hud.loading(p));

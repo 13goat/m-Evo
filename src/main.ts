@@ -28,10 +28,13 @@ const game = new Phaser.Game({
   type: Phaser.AUTO, parent: 'game', backgroundColor: '#7fae4a', banner: false, width, height,
   scale: { mode: Phaser.Scale.NONE, zoom: 1 / dpr() }, input: { activePointers: 2 }, audio: { noAudio: true }, scene: world,
 });
-const refit = () => { const [w, h] = size(); if (!w || !h || !game.isBooted || (w === game.scale.width && h === game.scale.height)) return; game.scale.resize(w, h); game.scale.setZoom(1 / dpr()); }; // zoom last: on a 1x screen only setZoom writes the shown size
+/** Behind a mini-game the world goes on but is not drawn: its last picture stays. Drawing both cost about twice as much per frame. `redraw` asks for a few frames anyway, as a canvas that changed size is empty. */
+let redraw = 0; const mini = document.getElementById('mini')!, drawn = game.step.bind(game);
+game.step = (t, d) => { if (mini.hidden) redraw = 2; if (redraw > 0) { redraw--; drawn(t, d); } else game.headlessStep(t, d); }; // Phaser takes hold of `step` when it starts, which is after this line
+const refit = () => { const [w, h] = size(); if (!w || !h || !game.isBooted || (w === game.scale.width && h === game.scale.height)) return; redraw = 2; game.scale.resize(w, h); game.scale.setZoom(1 / dpr()); }; // zoom last: on a 1x screen only setZoom writes the shown size
 new ResizeObserver(refit).observe(stage); addEventListener('resize', refit); game.events.once('ready', refit);
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, unlock);
 const keep = () => { if (!rules.hold) store(rules.s); };
 addEventListener('pagehide', keep); document.addEventListener('visibilitychange', () => { if (document.hidden) keep(); });
 if (import.meta.env.DEV) Object.assign(window, { mevo: { game, rules, hud, world } });
-loadLater();
+void loadLater();

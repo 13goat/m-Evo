@@ -19,8 +19,8 @@ const LATER = ['scene_meadow', 'scene_forest', 'scene_river', 'scene_cave', 'sce
 const img = new Map<string, HTMLImageElement>();
 const fetchOne = async (k: string) => { const m = new Image(); m.src = `./art/v4/${k}.webp`; try { await m.decode(); img.set(k, m); } catch { console.warn('picture missing', k); } };
 export async function loadArt(progress: (p: number) => void) { let n = 0; await Promise.all(SHEETS.map((k) => fetchOne(k).then(() => progress(++n / SHEETS.length)))); }
-/** Mini-game backgrounds, fetched while the player is still at camp. */
-export const loadLater = () => { for (const k of LATER) void fetchOne(k); };
+/** Fetched while the player is still at camp, so nothing has to wait for the network later: the explorer's map first, then the mini-game backgrounds, then the ground of every spot. */
+export const loadLater = async () => { await fetchOne('map'); await Promise.all(LATER.map(fetchOne)); for (const k of ['meadow', 'forest', 'river', 'cave', 'hill']) await fetchOne('map_' + k); };
 export const sheet = (k: string) => img.get(k);
 export const has = (id: string) => !!AT[id] && img.has(AT[id][0]);
 /** Draws one picture into a box. Returns false if it is not there. */
@@ -152,7 +152,7 @@ function tint(c: HTMLCanvasElement, colour: string, what: Take) {
 }
 const scratch = new Map<string, HTMLCanvasElement>();
 function tinted(key: string, w: number, h: number, draw: (g: Ctx) => void, colour: string, what: Take) {
-  key += colour; let c = scratch.get(key); if (!c) { c = canvas(w, h); draw(c.getContext('2d', { willReadFrequently: true })!); tint(c, colour, what); if (scratch.size > 90) scratch.delete(scratch.keys().next().value!); scratch.set(key, c); } return c;
+  key += colour; let c = scratch.get(key); if (!c) { c = canvas(w, h); draw(c.getContext('2d', { willReadFrequently: true })!); tint(c, colour, what); const fast = canvas(w, h); fast.getContext('2d')!.drawImage(c, 0, 0); c = fast; /* pixels were read from the first one, which keeps it in slow memory: every later drawing of it would be sent to the graphics chip again */ if (scratch.size > 90) scratch.delete(scratch.keys().next().value!); scratch.set(key, c); } return c;
 }
 /** A pale picture in a glaze. Gold, wood and tea keep their own colour. */
 export const glazed = (id: string, colour: string) => (has(id) ? tinted(id, AT[id][3], AT[id][4], (q) => put(q, id, 0, 0, AT[id][3], AT[id][4]), colour, 'pale') : null);
