@@ -68,7 +68,7 @@ export const openPainted = (s: Shape) => { const scene = parseInt(s[0], 36); ret
 /** Is this a painted picture? It always ends in more empty letters than any cut shape can, because clay never gets that thin. */
 export const isPainted = (s: Shape) => /0{14}$/.test(bare(s));
 /** Patterns of the god of art. Their order is part of saved games too: add new ones at the end. */
-export const BLESSINGS: { name: L }[] = [{ name: ['ดาวระยิบ', 'Starlight'] }, { name: ['เถาวัลย์ทอง', 'Golden vine'] }, { name: ['เมฆมงคล', 'Lucky clouds'] }, { name: ['ดอกไม้ทอง', 'Golden blossom'] }];
+export const BLESSINGS: { name: L }[] = [{ name: ['ทองสว่าง', 'Bright gold'] }, { name: ['ทองเขียว', 'Green gold'] }, { name: ['ทองขาว', 'White gold'] }, { name: ['ทองชมพู', 'Rose gold'] }];
 /** A blessed piece carries one more letter behind its shape: which pattern it was given. */
 export const bare = (s: Shape): Shape => s.slice(0, SHAPE_N);
 export const blessOf = (s?: Shape): number | null => (s && s.length > SHAPE_N ? parseInt(s[SHAPE_N], 36) : null);
