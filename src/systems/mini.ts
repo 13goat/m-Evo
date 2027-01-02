@@ -145,7 +145,7 @@ export class Basket extends Trip {
   }
   pos(d: this['drops'][number]) { const p = (this.t - d.at) / this.fall; return { x: d.x + Math.sin(d.sway + p * 7) * 0.04, y: p }; }
   /** What landed just now: caught, missed or a sting. */
-  update(dt: number) { this.t += dt; const now: ('got' | 'gone' | 'trap')[] = []; for (const d of this.drops) { if (d.hit !== null) continue; const p = this.pos(d); if (p.y >= 0.86) { d.hit = Math.abs(p.x - this.x) <= this.half; if (d.trap) { if (d.hit) { this.stung++; this.hurt(); now.push('trap'); } continue; } if (!d.hit && this.use('grace')) d.hit = true; if (d.hit) this.got++; else this.gone++; now.push(d.hit ? 'got' : 'gone'); } } return now; }
+  update(dt: number) { dt *= this.aid.pace; this.t += dt; const now: ('got' | 'gone' | 'trap')[] = []; for (const d of this.drops) { if (d.hit !== null) continue; const p = this.pos(d); if (p.y >= 0.86) { d.hit = Math.abs(p.x - this.x) <= this.half; if (d.trap) { if (d.hit) { this.stung++; this.hurt(); now.push('trap'); } continue; } if (!d.hit && this.use('grace')) d.hit = true; if (d.hit) this.got++; else this.gone++; now.push(d.hit ? 'got' : 'gone'); } } return now; }
   /** Where the next petal and any bee in the air will come down. */
   get landing() { const next = this.drops.find((d) => d.hit === null && !d.trap); return this.drops.filter((d) => d === next || (d.trap && d.hit === null && this.t >= d.at)).map((d) => ({ x: d.x + Math.sin(d.sway + 0.86 * 7) * 0.04, trap: !!d.trap })); }
   get over() { return this.out || this.got + this.gone >= this.n; }
@@ -158,7 +158,7 @@ export class Pop extends Trip {
     super(tier); this.stay = [1.35, 1.15, 0.95][tier]; const gap = [0.8, 0.72, 0.64][tier], traps = [0, 6, 10][tier], all = n + traps, bad = new Set<number>(); while (bad.size < traps) bad.add(2 + Math.floor(r() * (all - 2)));
     const last = [-1, -1]; for (let i = 0; i < all; i++) { let h = Math.floor(r() * 9); while (last.includes(h)) h = (h + 4) % 9; last.shift(); last.push(h); this.ups.push({ hole: h, at: 0.7 + i * gap, kind: Math.floor(r() * 3), hit: false, trap: bad.has(i) }); } this.end = this.ups.at(-1)!.at + this.stay + 0.3;
   }
-  update(dt: number) { const was = this.t; this.t += dt; for (const u of this.ups) { const end = u.at + this.stay; if (!u.hit && !u.trap && was < end && this.t >= end && this.use('grace')) { u.hit = true; this.got++; } } }
+  update(dt: number) { dt *= this.aid.pace; const was = this.t; this.t += dt; for (const u of this.ups) { const end = u.at + this.stay; if (!u.hit && !u.trap && was < end && this.t >= end && this.use('grace')) { u.hit = true; this.got++; } } }
   /** Stumps where something is about to pop up. */
   get soon() { return this.ups.filter((u) => this.t >= u.at - 0.55 && this.t < u.at); }
   up(hole: number) { return this.ups.find((u) => u.hole === hole && !u.hit && this.t >= u.at && this.t < u.at + this.stay); }
@@ -187,7 +187,7 @@ export class Fish extends Trip {
   /** Urchins in the water now; `live` ones sting. */
   get near() { return this.traps.filter((q) => !q.hit && this.t >= q.at && this.t < q.at + Fish.STAY).map((q) => ({ y: q.y, live: this.t >= q.at + Fish.WARN, q })); }
   /** True when the float just touched an urchin. */
-  update(dt: number, hold: boolean): boolean { this.t += dt; this.v += (hold ? 2.6 : -2.3) * dt; this.v *= Math.exp(-3.6 * dt); this.y += this.v * dt; if (this.y < 0 || this.y > 1) { this.y = Math.max(0, Math.min(1, this.y)); this.v = 0; } if (this.on) this.done += dt; const n = this.near.find((k) => k.live && Math.abs(k.y - this.y) <= Fish.REACH); if (n) { n.q.hit = true; this.hurt(); } return !!n; }
+  update(dt: number, hold: boolean): boolean { dt *= this.aid.pace; this.t += dt; this.v += (hold ? 2.6 : -2.3) * dt; this.v *= Math.exp(-3.6 * dt); this.y += this.v * dt; if (this.y < 0 || this.y > 1) { this.y = Math.max(0, Math.min(1, this.y)); this.v = 0; } if (this.on) this.done += dt; const n = this.near.find((k) => k.live && Math.abs(k.y - this.y) <= Fish.REACH); if (n) { n.q.hit = true; this.hurt(); } return !!n; }
   /** Quick catches score best: everyone lands the fish in the end. */
   get stars(): Stars { return this.rate(this.progress < 1 ? 1 : this.t < 11.5 ? 3 : 2); }
 }
@@ -199,7 +199,7 @@ export class Match extends Trip {
     super(tier); this.pairs = [6, 5, 6][tier]; this.rows = [3, 3, 4][tier]; this.peek = [0, 2.6, 3][tier];
     this.cards = [...Array.from({ length: this.pairs * 2 }, (_, i) => i >> 1), ...Array(4 * this.rows - this.pairs * 2).fill(-1)]; for (let i = this.cards.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [this.cards[i], this.cards[j]] = [this.cards[j], this.cards[i]]; }
   }
-  bring(a: Aid) { if (a.light) this.peek += this.tier ? 1.6 : 2; return super.bring(a); }
+  bring(a: Aid) { if (a.light || a.pace < 1) this.peek += this.tier ? 1.6 : 2; return super.bring({ ...a, pace: 1 }); } // nothing else here runs on time
   update(dt: number) { if (this.peek > 0) this.peek -= dt; if (this.wait > 0 && (this.wait -= dt) <= 0) this.open = []; }
   up(i: number) { return this.peek > 0 || this.found.has(i) || this.open.includes(i); }
   tap(i: number): 'open' | 'pair' | 'wrong' | 'trap' | null {
@@ -227,7 +227,7 @@ export class Echo extends Trip {
   private idle = 0; private lamp = true;
   /** With a light along, the next flower glows after a moment of thought, once a round. */
   get hint(): number | null { return this.aid.light && this.lamp && !this.showing && !this.over && this.idle > 2 ? this.seq[this.at] : null; }
-  update(dt: number) { if (!this.showing) this.idle += dt; if (this.showing && (this.t += dt) > 0.7 + (this.shows[this.round]?.length ?? 0) * this.gap) this.showing = false; }
+  update(dt: number) { dt *= this.aid.pace; if (!this.showing) this.idle += dt; if (this.showing && (this.t += dt) > 0.7 + (this.shows[this.round]?.length ?? 0) * this.gap) this.showing = false; }
   private replay() { this.showing = true; this.t = 0; this.at = 0; }
   tap(i: number): 'ok' | 'round' | 'wrong' | null {
     if (this.showing || this.over) return null; if (this.hint !== null) this.lamp = false; this.idle = 0;

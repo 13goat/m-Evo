@@ -140,13 +140,16 @@ const HEADS: [number, number, number][] = [[156.3, 139.9, 0], [160.3, 144.3, 0],
 export const painted = () => img.has('head') && img.has('fig_bare');
 
 /** What takes the dye. Mostly the strong colours, so pale trim and skin stay. Leg warmers are pale next to bare skin, and two pairs of trousers are pale all over. */
-const HOW: Record<string, 'pale' | 'all'> = { fox_legs: 'pale', post_legs: 'all', slime_legs: 'all', boy_slime_legs: 'all', boy_post_legs: 'all', boy_post_feet: 'all', boy_post_hands: 'all', post_feet: 'all', post_hands: 'all', fox_feet: 'all', fox_hands: 'all', boy_fox_hands: 'all', potchomp_legs: 'pale', boy_potchomp_legs: 'all', pangem_legs: 'all', boy_pangem_legs: 'all', tapillow_body: 'pale', boy_tapillow_body: 'pale' };
+const HOW: Record<string, Take> = { fox_legs: 'pale', post_legs: 'all', slime_legs: 'all', boy_slime_legs: 'all', boy_post_legs: 'all', boy_post_feet: 'all', boy_post_hands: 'all', post_feet: 'all', post_hands: 'all', fox_feet: 'all', fox_hands: 'all', boy_fox_hands: 'all', potchomp_legs: 'pale', boy_potchomp_legs: 'all', pangem_legs: 'all', boy_pangem_legs: 'all', tapillow_body: 'pale', boy_tapillow_body: 'pale',
+  ...Object.fromEntries(['wings', 'tail', 'hands', 'legs', 'feet'].flatMap((k) => [[`tapillow_${k}`, 'lilac'], [`boy_tapillow_${k}`, 'lilac']])), tapillow_hat: 'plum', ...Object.fromEntries(['hat', 'wings', 'tail'].flatMap((k) => [[`pangem_${k}`, 'gold'], [`potchomp_${k}`, 'brick']])), potchomp_feet: 'brick', boy_potchomp_feet: 'brick' };
 /** Is this colour away from the peach and gold of skin, cream and trim? */
 const far = (r: number, g: number, b: number, hi: number, lo: number) => hi > lo && !(r === hi && g >= b && (g - b) / (hi - lo) > 0.12 && (g - b) / (hi - lo) < 0.9);
 /** `inside` is cloth in the shade: the same dye, deeper, and its light spots never go white. */
-type Take = 'cloth' | 'pale' | 'all' | 'linen' | 'inside';
+type Take = 'cloth' | 'pale' | 'all' | 'linen' | 'inside' | 'gold' | 'plum' | 'lilac' | 'brick';
+/** Three materials whose light spots `cloth` would leave in their own colour: crystal scales, lilac velvet and fired clay. `plum` is the velvet with a pink cheek on it, which stays pink. */
+const part = (what: 'gold' | 'plum' | 'lilac' | 'brick', r: number, g: number, b: number, hi: number, lo: number) => { const s = hi ? (hi - lo) / hi : 0, hue = (g - b) / Math.max(1, hi - lo), lim = (x: number) => Math.min(1, Math.max(0, x)); return what === 'plum' || what === 'lilac' ? lim(((b - g) / Math.max(1, hi) - 0.015) * 22) * (what === 'plum' ? lim((0.22 - (r - b) / Math.max(1, hi)) * 12) : 1) : what === 'gold' ? lim(Math.max((hue - 0.64) * 12 * lim((s - 0.19) * 9), (s - 0.5) * 9)) : lim(Math.max((s - 0.4) * 9, (0.5 - hue) * 9 * lim((s - 0.31) * 9))); };
 /** How much of a pixel is cloth of this kind, 0 to 1. */
-const share = (what: Take, r: number, g: number, b: number) => { const hi = Math.max(r, g, b), lo = Math.min(r, g, b), s = hi ? (hi - lo) / hi : 0; return what === 'all' ? 1 : what === 'linen' ? Math.min(1, Math.max(0, (0.56 - s) * 12)) : what === 'pale' ? Math.min(1, Math.max(0, (0.31 - s) * 22)) : hi < 150 ? 1 : Math.min(1, Math.max(0, (s - 0.4) * 9, far(r, g, b, hi, lo) ? (s - 0.13) * 9 : 0)); };
+const share = (what: Take, r: number, g: number, b: number) => { const hi = Math.max(r, g, b), lo = Math.min(r, g, b), s = hi ? (hi - lo) / hi : 0; return what === 'all' ? 1 : what === 'gold' || what === 'plum' || what === 'lilac' || what === 'brick' ? part(what, r, g, b, hi, lo) : what === 'linen' ? Math.min(1, Math.max(0, (0.56 - s) * 12)) : what === 'pale' ? Math.min(1, Math.max(0, (0.31 - s) * 22)) : hi < 150 ? 1 : Math.min(1, Math.max(0, (s - 0.4) * 9, far(r, g, b, hi, lo) ? (s - 0.13) * 9 : 0)); };
 /** Recolours cloth but not skin or trim, keeping light and shade. */
 function tint(c: HTMLCanvasElement, colour: string, what: Take) {
   const g = c.getContext('2d', { willReadFrequently: true })!, d = g.getImageData(0, 0, c.width, c.height), p = d.data, n = parseInt(colour.slice(1), 16), C = [n >> 16, (n >> 8) & 255, n & 255], hit = new Float32Array(p.length / 4); let sum = 0, count = 0;
@@ -202,7 +205,7 @@ export function putNaru(g: Ctx, l: Look, frame: number, fx: number, fy: number, 
     draw(dress); const t = blank('cut', cw, ch); t.drawImage(done, 0, 0); t.globalCompositeOperation = 'destination-out'; mask(row + 1)(t); dress.drawImage(t.canvas, 0, 0); // bare skin keeps its colour
   };
   const extra = (k: 'hat' | 'wings' | 'tail', x: number, y: number) => {
-    const p = l.worn[k]; if (!p) return; const id = 'on_' + p, a = AT[id], m = a && img.get(a[0]); if (!m) return; const done = worked(id, a[3], a[4], (q) => put(q, id, 0, 0, a[3], a[4]), dyeOf(k), 'cloth', shineOf(k));
+    const p = l.worn[k]; if (!p) return; const id = 'on_' + p, a = AT[id], m = a && img.get(a[0]); if (!m) return; const done = worked(id, a[3], a[4], (q) => put(q, id, 0, 0, a[3], a[4]), dyeOf(k), HOW[p] ?? 'cloth', shineOf(k));
     if (done) g.drawImage(done, x, y); else put(g, id, x, y, a[3], a[4]);
   };
   const join = (k: 'wings' | 'tail', [x, y]: [number, number]) => { const o = PIVOT['on_' + l.worn[k]]; if (o) extra(k, x - o[0], y - o[1]); };

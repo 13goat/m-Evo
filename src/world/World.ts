@@ -212,7 +212,8 @@ export class World extends Phaser.Scene {
     for (const [p, m] of this.pets) { const n = m.inBed && this.nestOf(p); if (!n || !n.q || this.rims.has(p)) continue; const q = n.q, star = this.g.shine('f_' + q.id), key = `rim_${q.id}_${q.r % 2}_${star}`, [x, y] = this.cell(q.x, q.y); if (!this.textures.exists(key)) { const c = canvas(320, 240), g = c.getContext('2d')!; g.scale(2, 2); g.translate(80, 40); putRim(g, q.id, q.r, star); this.textures.addCanvas(key, c); } this.rims.set(p, this.add.image(x, y, key).setOrigin(0.5, 1 / 3).setScale(0.5).setDepth(n.z + 0.3).setAlpha(this.editing ? 0.25 : 1)); }
   }
   /** A pet that has just arrived, or was just asked along, joins at once instead of at the next visit. */
-  private arrivals() { for (const p of PET_IDS) if (!this.pets.has(p) && this.belongs(p)) { const [x, y] = this.ground.near(...this.offPlots(this.naru.x + 95, this.naru.y + 14)); this.pets.set(p, new PetActor(this, p, x, y, this.g.s.pets[p].evo)); this.stars.explode(18, x, y - 40); } }
+  private arrivals() { for (const p of PET_IDS) if (!this.pets.has(p) && this.belongs(p)) { let n = 0; const spot = () => this.ground.near(...this.offPlots(this.naru.x + 95 + n * 72, this.naru.y + 14 + (n % 2) * 34)), full = ([a, b]: Pt) => [...this.pets.values()].some((q) => Math.hypot(q.x - a, q.y - b) < 56); while (n < 6 && full(spot())) n++; const [x, y] = spot(); // side by side when several come at once
+      this.pets.set(p, new PetActor(this, p, x, y, this.g.s.pets[p].evo)); this.stars.explode(18, x, y - 40); } }
   /** The part of the farm the open plots cover: left, top, right, bottom. */
   private get beds() { return [335, 200, 945, 268 + (this.g.plotCount / 4 - 1) * 98 + 85] as const; }
   /** On the farm pets wait beside the plots, never on them. */
@@ -624,7 +625,7 @@ export class World extends Phaser.Scene {
     this.naru.walkTo(n.x + (this.naru.x < n.x ? -34 : 34), n.y + 8, 14, () => { this.naru.lookAt(n.x); this.takeNode(n); });
   }
   private takeNode(n: Node) {
-    if (!(this.zone === 'camp' ? this.g.gather(this.nodes.indexOf(n), n.item, n.n) : !n.gone && this.g.forage(n.item, n.n))) return; this.naru.pop(); n.grow = this.zone === 'camp' ? 9 : this.fairy ? 45 : 18; n.gone = true; this.refresh(); sfx.pick(); this.stars.explode(9, n.x, n.y - 40); this.tweens.add({ targets: n.img, angle: { from: -9, to: 0 }, duration: 320, ease: 'Bounce.easeOut' }); const p = this.screen(n.x, n.y - 50); this.hud.fly(n.item, n.n, p.x, p.y);
+    if (!(this.zone === 'camp' ? this.g.gather(this.nodes.indexOf(n), n.item, n.n) : !n.gone && this.g.forage(n.item, n.n))) return; this.naru.pop(); n.grow = this.zone === 'camp' ? 9 : this.fairy ? 45 : 18; n.gone = true; this.refresh(); sfx.pick(); this.stars.explode(9, n.x, n.y - 40); this.tweens.add({ targets: n.img, angle: { from: -9, to: 0 }, duration: 320, ease: 'Bounce.easeOut' }); const p = this.screen(n.x, n.y - 50); this.hud.fly(n.item, n.n + this.g.extra, p.x, p.y);
   }
   /** Whatever lies on the ground is picked up by walking into it. Only while walking: standing on a spot where something grows back must not harvest it over and over. */
   private touch() {

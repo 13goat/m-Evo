@@ -15,7 +15,7 @@ import { ALTAR, ARTS, type Art } from '../data/god';
 import { handmade, RECIPE, RECIPES, type Kind, type Recipe } from '../data/recipes';
 import { weatherAt, type Weather } from '../data/weather';
 import { nextLevel, type Stars, type Tier } from './mini';
-import { SCENT } from '../data/skills';
+import { CALL, CARRY, DIG, SCENT } from '../data/skills';
 import { pick, rng } from './rng';
 import { CARE } from './company';
 import { WORK_LV, WORK_N } from '../data/workshop';
@@ -83,7 +83,7 @@ export const fresh = (seed = Math.floor(Math.random() * 1e9)): State => ({
 export class Game {
   news: News[] = [];
   /** Set while another save is being swapped in, so leaving the page does not write over it. */ hold = false;
-  constructor(public s: State = fresh(), private changed: (step: Step | null) => void = () => {}, public now: () => number = Date.now) {}
+  constructor(public s: State = fresh(), private changed: (step: Step | null) => void = () => {}, public now: () => number = Date.now) { this.greet(); }
 
   private to(step: Step) { this.s.times[this.s.step] = Math.round(this.s.clock * 10) / 10; this.s.step = step; this.changed(step); }
   private at(...steps: Step[]) { return steps.includes(this.s.step); }
@@ -121,7 +121,7 @@ export class Game {
   /** The three plants at camp. They grow back once the game is open. */
   gather(i: number, item: ItemId, n: number) {
     if (!(i in this.s.picked) || this.s.picked[i] || !this.at('gather', 'free')) return false;
-    this.s.picked[i] = true; this.s.inv[item] += n;
+    this.s.picked[i] = true; this.s.inv[item] += n + this.extra;
     if (this.s.step === 'gather' && this.s.picked.every(Boolean)) this.to('craftBed'); else this.changed(null);
     return true;
   }
@@ -135,10 +135,19 @@ export class Game {
     return item;
   }
   pet() { if (!this.at('pet')) return false; if (++this.s.pets.slime.bond >= BOND_FIRST) this.to('evolve'); else this.changed(null); return true; }
-  forage(item: ItemId, n: number) { if (!this.free) return false; this.s.inv[item] += n; this.changed(null); return true; }
+  forage(item: ItemId, n: number) { if (!this.free) return false; this.s.inv[item] += n + this.extra; this.changed(null); return true; }
+  /** More from everything picked off the ground. */
+  get extra() { return this.set === 'potchomp' ? 1 : 0; }
 
   // ---- what is open
-  petHere(p: PetId) { return p === 'slime' || (this.free && this.s.orders >= PETS[p].at); }
+  petHere(p: PetId) { return p === 'slime' || (this.free && (this.s.orders >= PETS[p].at || this.earned(p))); }
+  /** Some pets come for what was done, not for orders. All of it only ever grows, so nobody leaves again. */
+  private earned(p: PetId) {
+    const s = this.s; return p === 'potchomp' ? this.lv('clay') >= 3 : p === 'tapillow' ? this.tierOf('hill') >= 1 : p === 'pangem' ? this.tierOf('cave') >= 2
+      : p === 'axorain' && SPOT_IDS.flatMap((k) => SPOTS[k].rare).filter(([, c]) => s.critters[c]).length >= 4;
+  }
+  /** Welcomes whoever has just been earned, also in a save from before they existed. */
+  private greet() { if (!this.free) return; for (const p of PET_IDS) if (PETS[p].earn && this.petHere(p) && !this.s.ask[p]) { this.s.ask[p] = this.makeOrder(p); this.news.push({ pet: p }); } }
   zoneOpen(z: Zone) { return z === 'camp' || (this.free && this.s.orders >= ZONES[z].at && (z !== 'workshop' || this.lv('wood') >= WORK_LV)); }
   /** Can Naru walk there right now? */
   placeOpen(p: Place) { return isSpot(p) ? this.spotOpen(p) && (p !== 'hill' || this.s.night) : this.zoneOpen(p); }
@@ -176,6 +185,7 @@ export class Game {
   firstTime(id: string) { return !this.s.made.includes(id); }
   /** Who does the work when the player would rather not, and how well. */
   helper(kind: Kind): { pet: PetId; stars: Stars } {
+    const own: Record<Kind, PetId | null> = { sew: null, wood: null, clay: 'potchomp', carve: 'pangem', paint: 'tapillow', fire: 'axorain' }, q = own[kind]; if (q && this.petHere(q) && this.s.pets[q].evo) return { pet: q, stars: 3 };
     const by: Record<Kind, PetId> = { sew: 'slime', wood: 'mandro', clay: 'mandro', carve: 'mandro', paint: 'loto', fire: 'purr' }, p = by[kind], s = this.s;
     if (this.petHere('loto') && s.pets.loto.evo) return { pet: 'loto', stars: 3 };
     return this.petHere(p) && s.pets[p].evo ? { pet: p, stars: 2 } : { pet: s.pal, stars: 1 };
@@ -192,7 +202,7 @@ export class Game {
   least(r: Recipe): Stars { return leastOf(this.mainLv(r)); }
   /** What the last piece of work or trip taught, for the screen to show. */
   gains: Gain[] = [];
-  private learn(ks: CraftId[], n: number) { const shut = !this.zoneOpen('workshop'); this.gains = ks.map((k) => { const was = this.lv(k); this.s.xp[k] += n; const lv = this.lv(k); if (lv > was) this.news.push({ craft: k, lv }); return { k, n, was, lv }; }); if (shut && this.zoneOpen('workshop')) this.news.push({ zone: 'workshop' }); }
+  private learn(ks: CraftId[], n: number) { if (this.set === 'tapillow') n++; const shut = !this.zoneOpen('workshop'); this.gains = ks.map((k) => { const was = this.lv(k); this.s.xp[k] += n; const lv = this.lv(k); if (lv > was) this.news.push({ craft: k, lv }); return { k, n, was, lv }; }); if (shut && this.zoneOpen('workshop')) this.news.push({ zone: 'workshop' }); this.greet(); }
   /** Remembers the best stars. `played` is how the round really went, and sets how hard the next one is; pottery, carving and painting go by their LV alone. */
   private scored(r: Recipe, stars: Stars, played: Stars, kind: Kind) { this.s.stars[r.id] = Math.max(this.s.stars[r.id] ?? 0, stars) as Stars; if (kind in this.s.skill) this.s.skill[kind] = nextLevel(this.s.skill[kind], played); }
   practise(id: string, stars: Stars, kind: Kind = RECIPE[id]?.kind) { const r = RECIPE[id]; if (!r || !this.owned(r)) return false; this.gains = []; this.scored(r, Math.max(stars, this.least(r)) as Stars, stars, kind); this.changed(null); return true; }
@@ -238,7 +248,7 @@ export class Game {
   secs(c: CropId) { return CROPS[c].secs; }
   plant(i: number, c: CropId) {
     if (!this.free || i >= this.plotCount || this.s.plots[i] || !this.s.packets.includes(c) || !this.pay(CROPS[c].price)) return false;
-    const t = this.now(); this.s.plots[i] = { crop: c, start: t, ripe: t + CROPS[c].secs * 1000, wet: false }; this.changed(null); return true;
+    const t = this.now(); this.s.plots[i] = { crop: c, start: t, ripe: t + CROPS[c].secs * 1000, wet: false }; if (this.set !== 'axorain' || !this.water(i)) this.changed(null); return true;
   }
   ripe(i: number) { const p = this.s.plots[i]; return !!p && this.now() >= p.ripe; }
   water(i: number) {
@@ -279,7 +289,8 @@ export class Game {
   private makeOrder(p: PetId): Order {
     const r = this.roll(), n = this.s.orders, LIKES: Record<PetId, ItemId[]> = {
       slime: ['cloth', 'soup', 'fiber', 'cotton', 'jam', 'mushroom', 'pie'], mandro: ['carrot', 'wheat', 'petal', 'stew', 'pumpkin', 'bread', 'wood'],
-      purr: ['feather', 'cloth', 'grill', 'bread', 'fish', 'jam', 'soup'], loto: ['shell', 'fish', 'pearl', 'moon', 'grill', 'berry', 'petal'], potchomp: ['stone', 'soup', 'stew', 'berry', 'mushroom'], tapillow: ['stone', 'soup', 'stew', 'berry', 'mushroom'], pangem: ['stone', 'soup', 'stew', 'berry', 'mushroom'], axorain: ['stone', 'soup', 'stew', 'berry', 'mushroom'],
+      purr: ['feather', 'cloth', 'grill', 'bread', 'fish', 'jam', 'soup'], loto: ['shell', 'fish', 'pearl', 'moon', 'grill', 'berry', 'petal'], 
+      potchomp: ['stone', 'mushroom', 'stew', 'bread', 'berry', 'pie'], tapillow: ['cotton', 'cloth', 'jam', 'berry', 'petal', 'moon'], pangem: ['stone', 'wood', 'mushroom', 'pumpkin', 'soup', 'shell'], axorain: ['fish', 'shell', 'grill', 'soup', 'wheat', 'pearl'],
     };
     const can = LIKES[p].filter((i) => this.reachable(i)), a = pick(can, r), rest = can.filter((i) => i !== a), needs: Bag = {};
     const amount = (i: ItemId) => (ITEMS[i].cat === 'food' || i === 'cloth' || i === 'pearl' ? 1 + (n > 8 && r() < 0.4 ? 1 : 0) : 2 + Math.floor(r() * (n > 6 ? 4 : 2)));
@@ -386,7 +397,9 @@ export class Game {
   }
 
   // ---- market
-  sell(i: ItemId, n: number) { const v = ITEMS[i].sell; if (!v || n < 1 || !this.take({ [i]: n })) return 0; this.s.coins += v * n; this.changed(null); return v * n; }
+  /** What `n` of something sells for. */
+  worth(i: ItemId, n: number) { return Math.round(ITEMS[i].sell * n * (this.set === 'pangem' ? 1.2 : 1)); }
+  sell(i: ItemId, n: number) { const v = this.worth(i, n); if (!v || n < 1 || !this.take({ [i]: n })) return 0; this.s.coins += v; this.changed(null); return v; }
   get shopDay() { return Math.floor(this.now() / SHOP_EVERY); }
   offers(): Offer[] {
     const s = this.s; if (s.shop.day < this.shopDay) s.shop = { day: this.shopDay, bought: [] };
@@ -425,24 +438,26 @@ export class Game {
     return { now: [...gone.filter(([w]) => w === weather).map(([, c]) => c), ...S.critters.filter((c) => !s.critters[c])], later: gone.map(([w]) => w).filter((w) => w !== weather) };
   }
   /** The pet that helps most with the hearts a fairy still waits for, among those that have arrived. */
-  advise(k: SpotId): PetId | null { if (this.impressed(k)) return null; if (this.petHere('purr') && this.unmet(k).now.length) return 'purr'; const lv = this.tierOf(k); return lv === 2 ? null : lv === 1 && this.petHere('mandro') ? 'mandro' : 'slime'; }
-  explore(k: SpotId, stars: Stars, weather = this.weather, tier: Tier = 0): { loot: Bag; critter: CritterId | null; find: ItemId | null; opened: Tier | null; /** Purrpost led the way to it. */ sniffed: boolean } | null {
+  advise(k: SpotId): PetId | null { if (this.impressed(k)) return null; const gone = this.unmet(k); if (this.petHere('purr') && gone.now.length) return 'purr'; if (this.petHere('axorain') && gone.later.length) return 'axorain'; const lv = this.tierOf(k); return lv === 2 ? null : lv === 1 && this.petHere('mandro') ? 'mandro' : 'slime'; }
+  explore(k: SpotId, stars: Stars, weather = this.weather, tier: Tier = 0): { loot: Bag; critter: CritterId | null; find: ItemId | null; opened: Tier | null; /** Purrpost led the way to it. */ sniffed: boolean; /** Axorain called it out. */ called: boolean; /** Pangem dug it up. */ dug: boolean; /** What Potchomp carried home, counted in `loot`. */ carried: number } | null {
     if (!this.spotOpen(k) || tier > this.tierOf(k)) return null; this.care(this.s.pal);
     const r = this.roll(), loot: Bag = {}, lotus = this.set === 'lotus';
     for (const [i, n] of SPOTS[k].loot) { const m = i === 'shard' ? (stars >= 2 ? n : 0) : i === 'pearl' ? (stars >= 2 || r() < 0.4 ? n : 0) : n + stars - 1 + (lotus ? 1 : 0); if (m) loot[i] = m; }
     if (stars === 3) loot.shard = (loot.shard ?? 0) + 1;
+    const along = (p: PetId) => this.s.pal === p && this.petHere(p), carried = along('potchomp') ? CARRY[+this.s.pets.potchomp.evo] : 0, main = SPOTS[k].loot[0][0]; if (carried) loot[main] = (loot[main] ?? 0) + carried;
     this.add(loot);
     const rare = SPOTS[k].rare.find(([w]) => w === weather)?.[1], fresh = !!rare && !this.s.critters[rare]; // a new weather visitor is likelier, and comes first
     const nose = this.s.pal === 'purr' && this.petHere('purr') ? this.unmet(k, weather).now[0] : undefined, sniffed = !!nose && r() < SCENT[+this.s.pets.purr.evo];
-    const meet = sniffed || r() < (fresh ? 0.75 : lotus ? 0.65 : 0.45) || this.s.missed >= 2; this.s.missed = meet ? 0 : this.s.missed + 1; // never three quiet trips in a row
-    const x = r(), c = SPOTS[k].critters, critter = sniffed ? nose! : !meet ? null : rare && (fresh || r() < 0.35) ? rare : (this.s.critters[c[0]] ? c[x < 0.45 ? 0 : x < 0.8 ? 1 : 2] : c[0]);
-    const find = this.find(k, stars, tier, r() < 0.4), opened = stars === 3 && tier === this.tierOf(k) && tier < 2 ? ((tier + 1) as Tier) : null;
+    const cry = along('axorain') ? SPOTS[k].rare.map(([, c]) => c).sort((a, b) => +(b === rare) - +(a === rare)).find((c) => !this.s.critters[c]) : undefined, called = !!cry && r() < CALL[+this.s.pets.axorain.evo];
+    const meet = sniffed || called || r() < (fresh ? 0.75 : lotus ? 0.65 : 0.45) || this.s.missed >= 2; this.s.missed = meet ? 0 : this.s.missed + 1; // never three quiet trips in a row
+    const x = r(), c = SPOTS[k].critters, critter = sniffed ? nose! : called ? cry! : !meet ? null : rare && (fresh || r() < 0.35) ? rare : (this.s.critters[c[0]] ? c[x < 0.45 ? 0 : x < 0.8 ? 1 : 2] : c[0]);
+    const won = this.find(k, stars, tier, r() < 0.4), [rarer, rarest] = SPOTS[k].finds, step = stars === 1 || won === rarest || (won && tier < 2) ? null : won ? rarest : rarer, dug = !!step && along('pangem') && r() < DIG[+this.s.pets.pangem.evo], find = dug ? step : won, opened = stars === 3 && tier === this.tierOf(k) && tier < 2 ? ((tier + 1) as Tier) : null;
     if (find) { this.s.inv[find]++; this.s.finds[find] = (this.s.finds[find] ?? 0) + 1; } if (opened) this.s.tier[k] = opened;
     const taught = spotCraft(k); this.learn(taught ? [taught] : [], tripXp(stars, tier));
-    this.changed(null); return { loot, critter, find, opened, sniffed };
+    this.changed(null); return { loot, critter, find, opened, sniffed, called, dug, carried };
   }
   double(loot: Bag) { this.add(loot); this.changed(null); }
-  befriend(c: CritterId) { const first = !this.s.critters[c]; this.s.critters[c] = (this.s.critters[c] ?? 0) + 1; const coins = first ? 25 : 5; this.s.coins += coins; this.changed(null); return { first, coins }; }
+  befriend(c: CritterId) { const first = !this.s.critters[c]; this.s.critters[c] = (this.s.critters[c] ?? 0) + 1; const coins = first ? 25 : 5; this.s.coins += coins; this.greet(); this.changed(null); return { first, coins }; }
 
   // ---- friendship with the fairies
   /** How close a fairy is to being impressed: every monster of its place met, and its game won with three stars on normal and on hard. Worked out from what was already done, so nothing is ever lost. */

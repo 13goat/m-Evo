@@ -128,7 +128,7 @@ describe('exploring levels', () => {
     expect(new Set(SPOT_IDS.flatMap((k) => SPOTS[k].finds)).size).toBe(RARE_IDS.length);
   });
   it('a rare find makes a pet very happy', () => { const g = far(); expect(g.treat('slime', 'nectar')).toBeNull(); g.s.inv.nectar = 1; const b = g.s.pets.slime.bond; expect(g.treat('slime', 'nectar')!.bond).toBe(4); expect(g.s.pets.slime.bond).toBe(b + 4); expect(g.s.inv.nectar).toBe(0); expect(g.treat('slime', 'cotton')).toBeNull(); });
-  it('orders never ask for rare finds', () => { const g = far(); for (let i = 0; i < 80; i++) for (const p of PET_IDS) { for (const k of Object.keys(g.s.ask[p]!.needs)) expect(RARE_IDS).not.toContain(k); deliverOne(g, p); } });
+  it('orders never ask for rare finds', () => { const g = far(); for (let i = 0; i < 80; i++) for (const p of PET_IDS.filter((q) => g.petHere(q))) { for (const k of Object.keys(g.s.ask[p]!.needs)) expect(RARE_IDS).not.toContain(k); deliverOne(g, p); } });
 });
 describe('older saves', () => {
   it('a 0.7.1 save loads with everything in place', () => { const g = open(), d = JSON.parse(JSON.stringify(g.s)); for (const k of ['fine', 'tier', 'finds']) delete d[k]; for (const i of RARE_IDS) delete d.inv[i]; d.inv.soup = 3; d.stars.soup = 3; const s = restore(d); expect(s.fine).toEqual({}); expect(s.tier).toEqual({}); expect(s.inv.nectar).toBe(0); expect(s.inv.soup).toBe(3); expect(s.stars.soup).toBe(3); });
