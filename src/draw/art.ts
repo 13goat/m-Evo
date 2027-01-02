@@ -140,7 +140,7 @@ const HEADS: [number, number, number][] = [[156.3, 139.9, 0], [160.3, 144.3, 0],
 export const painted = () => img.has('head') && img.has('fig_bare');
 
 /** What takes the dye. Mostly the strong colours, so pale trim and skin stay. Leg warmers are pale next to bare skin, and two pairs of trousers are pale all over. */
-const HOW: Record<string, 'pale' | 'all'> = { fox_legs: 'pale', post_legs: 'all', slime_legs: 'all', boy_slime_legs: 'all', boy_post_legs: 'all' };
+const HOW: Record<string, 'pale' | 'all'> = { fox_legs: 'pale', post_legs: 'all', slime_legs: 'all', boy_slime_legs: 'all', boy_post_legs: 'all', boy_post_feet: 'all', boy_post_hands: 'all', fox_feet: 'all', fox_hands: 'all', boy_fox_hands: 'all' };
 /** Is this colour away from the peach and gold of skin, cream and trim? */
 const far = (r: number, g: number, b: number, hi: number, lo: number) => hi > lo && !(r === hi && g >= b && (g - b) / (hi - lo) > 0.12 && (g - b) / (hi - lo) < 0.9);
 /** `inside` is cloth in the shade: the same dye, deeper, and its light spots never go white. */

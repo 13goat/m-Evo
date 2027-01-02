@@ -85,11 +85,12 @@ def pieces(a, l, bare, i):
     on = a[..., 3] > 8; figure = nd.binary_erosion(bare[..., 3] > 128, iterations=2); rgb = solid(a).astype(float); out = {}
     for n, k in ID.items():
         m = l == k; full = m & (a[..., 3] > 200); inner = nd.binary_erosion(full, iterations=4) if n != 'feet' else full
-        deep = {'legs': ((l == 1) & (near(m) < 40) | (l == 4) & (near(m) < 14)) & figure, 'body': (l == 2) & (near(m) < 30) & figure & (i > 2), # an arm in front of the chest; elsewhere the bare arm shows
+        deep = {'legs': (l == 1) & (near(m) < 40) & figure | (l == 4) & (near(m) < 12), 'body': (l == 2) & (near(m) < 30) & figure & (i > 2), # an arm in front of the chest; elsewhere the bare arm shows
                 'hands': m & False, 'feet': m & False}[n] | nd.binary_dilation(m, iterations=3) & on & ((l < k) if n in ('legs', 'feet') else (l == 2) if n == 'body' else m)
         o = np.zeros_like(a); c = rgb.copy(); arm = (l == 2) & (near(m) < 30) & (bare[..., 3] > 200) & (n == 'body') & (i < 3)
         if deep.any() and inner.any(): t = np.stack([nd.gaussian_filter(solid(a, inner)[..., j].astype(float), 2.5) for j in range(3)], 2); c[deep & ~m] = t[deep & ~m]
         c[arm & ~m] = bare[arm & ~m, :3]; deep = deep | arm
+        if n == 'legs': end = (l == 4) & (near(m) >= 9) & (near(m) < 12); c[end] *= .62 # the end of the trouser leg, seen above a lower shoe
         seam = np.clip(blur(m, .8) * 2, 0, 1) if n in ('body', 'hands', 'feet') else m.astype(float) # soft where it lies on another piece
         o[..., :3] = c; o[..., 3] = np.where(m, a[..., 3], np.where(deep, 255, a[..., 3] * seam * (near(m) < 1.5) * .5)); out[n] = o
     return out
@@ -98,9 +99,9 @@ def pieces(a, l, bare, i):
 def skin(a, bare, l):
     """Where bare skin shows, patch by patch, with its outline. A dye must not reach it. Cream cloth is paler and less red."""
     reg, light = patches(a); lab, was = rgb2lab(solid(a)), rgb2lab(solid(bare)); n = reg.max() + 1; on = a[..., 3] > 8; flesh = (was[..., 1] > 11) & (bare[..., 3] > 8); ok = np.zeros(n, bool)
-    for k in range(1, n):
-        m = (reg == k) & (light > 50)
-        if m.sum() > 60: L, A, B = np.median(lab[m], 0); ok[k] = L > 60 and 10.5 + 2.5 * (legs := np.median(l[m]) > 2) < A < (27 if legs else 36) and 8 < B < 37 and flesh[m].mean() > .45
+    for k, at in enumerate(nd.find_objects(reg), 1):
+        m = (reg[at] == k) & (light[at] > 50) if at else np.zeros(1, bool)
+        if m.sum() > 60: L, A, B = np.median(lab[at][m], 0); legs = np.median(l[at][m]) > 2; ok[k] = L > 60 and (13 if legs else 10.5) < A < (27 if legs else 36) and 8 < B < 37 and flesh[at][m].mean() > .45
     core = ok[reg] & on & (light > 55); return blur(core | (near(core) < 5) & on & (light < 62), .7)
 
 
@@ -146,7 +147,8 @@ def main():
     for n in sheets:
         for part, k in ID.items():
             ms = [skin(a, b, l) * (l == k) * (part in ('body', 'legs')) for a, l, b in zip(sheets[n], labs[n], base)]
-            if max((m > .5).sum() for m in ms) > 500: rows.append(f'{n}_{part}'); masks[rows[-1]] = ms
+            if (ms[0] > .5).sum() > 500: # seen on the standing figure
+                rows.append(f'{n}_{part}'); masks[rows[-1]] = ms
     save = lambda im, n, q=88: bled(im).save(OUT / n, quality=q, method=6, exact=True)
     for n in who:
         ps = PARTS + ['under'] * (n == 'bare'); im = Image.new('RGBA', (SMALL[0] * POSES, SMALL[1] * len(ps)))
