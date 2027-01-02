@@ -6,7 +6,7 @@ export const SLOTS = ['hat', 'body', 'hands', 'legs', 'feet', 'wings', 'tail'] a
 export type Slot = (typeof SLOTS)[number];
 export const SLOT_NAME: Record<Slot, L> = { hat: ['หมวก', 'Hat'], body: ['ตัว', 'Body'], hands: ['มือ', 'Hands'], legs: ['ขา', 'Legs'], feet: ['เท้า', 'Feet'], wings: ['ปีก', 'Wings'], tail: ['หาง', 'Tail'] };
 
-export const SET_IDS = ['fox', 'slime', 'garden', 'post', 'lotus'] as const;
+export const SET_IDS = ['fox', 'slime', 'garden', 'post', 'lotus', 'potchomp'] as const;
 export type SetId = (typeof SET_IDS)[number];
 export interface CostumeSet { name: L; perk: L; main: string; trim: string; soft: string; mat: ItemId | null; pet: PetId | null; spark: number }
 /** `fox` is what Naru arrives in. Each of the other four comes from a pet: evolve the pet and its set can be sewn. */
@@ -16,6 +16,7 @@ export const SETS: Record<SetId, CostumeSet> = {
   garden: { name: ['สวนแครอท', 'Carrot garden'], perk: ['เก็บเกี่ยวได้เพิ่ม +1', '+1 from every harvest'], main: '#6fae45', trim: '#f08a35', soft: '#fff6d8', mat: 'petal', pet: 'mandro', spark: 0x9fe070 },
   post: { name: ['แมวส่งของ', 'Post cat'], perk: ['เหรียญจากออเดอร์ +25%', '+25% coins from orders'], main: '#2f8f95', trim: '#e3b04b', soft: '#e4f3ee', mat: 'feather', pet: 'purr', spark: 0x8fe6e0 },
   lotus: { name: ['บัวทะเล', 'Sea lotus'], perk: ['สำรวจได้ของเพิ่ม +1 และเจอสัตว์บ่อยขึ้น', '+1 loot when exploring, and more animals'], main: '#f28aa5', trim: '#f4c04e', soft: '#fff0f3', mat: 'pearl', pet: 'loto', spark: 0xffa8c8 },
+  potchomp: { name: ['หม้อดิน', 'Clay pot'], perk: ['รุ่นทดลอง', 'Trial'], main: '#b5604f', trim: '#e3b04b', soft: '#f6dcc0', mat: 'stone', pet: 'potchomp', spark: 0xffc890 },
 };
 
 export type PieceId = `${SetId}_${Slot}`;
@@ -32,6 +33,7 @@ const NAMES: Record<SetId, Record<Slot, L>> = {
   garden: { hat: ['หมวกยอดแครอท', 'Carrot-top hat'], body: ['ชุดคนสวน', 'Gardener smock'], hands: ['ถุงมือทำสวน', 'Garden gloves'], legs: ['กางเกงลายใบไม้', 'Leafy trousers'], feet: ['บูตลุยโคลน', 'Mud boots'], wings: ['ปีกใบไม้', 'Leaf wings'], tail: ['หางเถาวัลย์', 'Vine tail'] },
   post: { hat: ['ฮู้ดหูแมว', 'Cat-ear hood'], body: ['ผ้าคลุมบุรุษไปรษณีย์', 'Courier cape'], hands: ['ถุงมือนักส่ง', 'Courier gloves'], legs: ['กางเกงเดินทาง', 'Travel trousers'], feet: ['บูตนักเดินทาง', 'Travel boots'], wings: ['ปีกขนนก', 'Feather wings'], tail: ['หางแมวลาย', 'Striped tail'] },
   lotus: { hat: ['หมวกดอกบัว', 'Lotus cap'], body: ['ชุดระบายคลื่น', 'Wave dress'], hands: ['ปลอกแขนมุก', 'Pearl cuffs'], legs: ['ถุงน่องลายคลื่น', 'Wave stockings'], feet: ['รองเท้าเปลือกหอย', 'Shell slippers'], wings: ['ปีกกลีบบัว', 'Petal wings'], tail: ['หางหนวดปลาหมึก', 'Tentacle tail'] },
+  potchomp: { hat: ['หมวกหม้อดิน', 'Clay pot hat'], body: ['เสื้อช่างปั้น', 'Potter top'], hands: ['ถุงมือช่างปั้น', 'Potter gloves'], legs: ['กางเกงช่างปั้น', 'Potter trousers'], feet: ['รองเท้าดินเผา', 'Clay shoes'], wings: ['ปีกดินเผา', 'Clay wings'], tail: ['หางหูหม้อ', 'Pot handle tail'] },
 };
 export const pieceName = (p: PieceId): L => NAMES[setOf(p)][slotOf(p)];
 

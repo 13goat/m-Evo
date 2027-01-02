@@ -18,7 +18,7 @@ from skimage.segmentation import watershed
 
 APP = Path(__file__).resolve().parents[1]; ROOT = APP.parents[1]; OUT = APP / 'public/art/v4'; RAW = ROOT / 'Raw-Assets/_Inbox'
 MASTER = ROOT / 'Design/prototype-art-v0.36/reference/base_pose_5_master.png'
-SETS = ['fox', 'slime', 'garden', 'post', 'lotus']; PARTS = ['body', 'hands', 'legs', 'feet']; POSES = 5
+SETS = ['fox', 'slime', 'garden', 'post', 'lotus', 'potchomp']; PARTS = ['body', 'hands', 'legs', 'feet']; POSES = 5
 W, H, TOP = 384, 512, 176; BIG, SMALL, MASK = (384, 336), (216, 189), (144, 126)
 SCALE, NECK_X, NECK_Y = 268 / 330, [268.5, 256, 255.5, 255.5, 256], [204, 204, 201, 204, 201] # of a cell, its neck there, and the height the neck gets on the figure
 OLD = [0, 4, 6, 4, 6] # the pose of tools/build_char.py whose head and chin shadow each pose uses
@@ -96,12 +96,12 @@ def pieces(a, l, bare, i):
     return out
 
 
-def skin(a, bare, l, fixes=()):
+def skin(a, bare, l, fixes=(), low=13):
     """Where bare skin shows, patch by patch, with its outline. A dye must not reach it. Cream cloth is paler and less red."""
     reg, light = patches(a); lab, was = rgb2lab(solid(a)), rgb2lab(solid(bare)); n = reg.max() + 1; on = a[..., 3] > 8; flesh = (was[..., 1] > 11) & (bare[..., 3] > 8); ok = np.zeros(n, bool)
     for k, at in enumerate(nd.find_objects(reg), 1):
         m = (reg[at] == k) & (light[at] > 50) if at else np.zeros(1, bool)
-        if m.sum() > 60: L, A, B = np.median(lab[at][m], 0); legs = np.median(l[at][m]) > 2; ok[k] = L > 60 and (13 if legs else 10.5) < A < (27 if legs else 36) and 8 < B < 37 and B > .7 * A and flesh[at][m].mean() > .45
+        if m.sum() > 60: L, A, B = np.median(lab[at][m], 0); legs = np.median(l[at][m]) > 2; ok[k] = L > 60 and (low if legs else 10.5) < A < (27 if legs else 36) and 8 < B < 37 and B > .7 * A and flesh[at][m].mean() > .45
     core = ok[reg] & on & (light > 55); Y, X = np.mgrid[0:512, 0:512]
     for x, y, k, *r in fixes: # an arm in one patch with a cream cuff: a disc named by hand, label 5
         if k == 5: core |= (np.hypot(X - x, Y - y) < r[0]) & (lab[..., 1] > 11.5) & (light > 55) & on & flesh
@@ -149,7 +149,7 @@ def main():
     who = ['bare'] + list(sheets); masks = {}
     for n in sheets:
         for part, k in ID.items():
-            ms = [skin(a, b, l, cuts.get(n, [[]] * 5)[i]) * (l == k) * (part in ('body', 'legs')) for i, (a, l, b) in enumerate(zip(sheets[n], labs[n], base))]
+            ms = [skin(a, b, l, cuts.get(n, [[]] * 5)[i], 14 if 'potchomp' in n else 13) * (l == k) * (part in ('body', 'legs')) for i, (a, l, b) in enumerate(zip(sheets[n], labs[n], base))]
             if (ms[0] > .5).sum() > 500: # seen on the standing figure
                 rows.append(f'{n}_{part}'); masks[rows[-1]] = ms
     save = lambda im, n, q=88: bled(im).save(OUT / n, quality=q, method=6, exact=True)

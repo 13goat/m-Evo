@@ -73,7 +73,7 @@ def critters():
 
 
 def pets():
-    for p in ('mandro', 'purr', 'loto', 'slime'):
+    for p in ('mandro', 'purr', 'loto', 'slime', 'potchomp'):
         for evo in ('', '_evo'):
             im = load(f'pet_{p}{evo}'); fr = [cut(im, 4, 3, i) for i in range(12)]; b = [solid(f) for f in fr]; x0, y0, x1, y1 = min(q[0] for q in b), min(q[1] for q in b), max(q[2] for q in b), max(q[3] for q in b); k = 230 / (b[0][3] - b[0][1]); w, h = round((x1 - x0) * k), round((y1 - y0) * k); o = Image.new('RGBA', (w * 6, h * 2))
             for i, f in enumerate(fr): o.paste(size(f.crop((x0, y0, x1, y1)), w, h), (i % 6 * w, i // 6 * h))
@@ -123,8 +123,8 @@ def props():
 
 
 # the hats: painted by ChatGPT as two layers, the hat and its inside (Gotch, 2027-01-02). 2.6 px to a figure unit, the figure starts at (0, 250)
-HATS = ROOT / 'Design/prototype-art-v0.36/game'; HAT_AT = {'fox': (40, -12), 'slime': (40, -22), 'garden': (40, -80), 'post': (38, -24), 'lotus': (38, -34)} # HAT in src/draw/art.ts
-WIDE = {'fox': 222, 'slime': 226, 'garden': 226, 'post': 238, 'lotus': 236}
+HATS = ROOT / 'Design/prototype-art-v0.36/game'; HAT_AT = {'fox': (40, -12), 'slime': (40, -22), 'garden': (40, -80), 'post': (38, -24), 'lotus': (38, -34), 'potchomp': (20, -26)} # HAT in src/draw/art.ts
+WIDE = {'fox': 222, 'slime': 226, 'garden': 226, 'post': 238, 'lotus': 236, 'potchomp': 264}
 
 
 # Where wings and tail sit on the base figure (approved places: Design/prototype-art-v0.11/placement). The joint is the point that follows the
@@ -138,9 +138,18 @@ def joined(s, slot, c):
     META.setdefault('pivot', {})[f'on_{s}_{slot}'] = [round(x - (v['x'] - 24) / 2.3 - b[0] / k, 1), round(y - (v['y'] - 30) / 2.3 - b[1] / k, 1)]; return p, size(p, p.width / k, p.height / k)
 
 
+# newer sets come as hat_<set> and back_<set>, wings on the left and tail on the right: the joint in the pixels of each half, and pixels to a figure unit
+BACKS = {'potchomp': {'wings': (452, 570, 2.4), 'tail': (645, 635, 5.2)}}
+
+
+def backed(s, slot):
+    half = cut(load(f'back_{s}'), 2, 1, 0 if slot == 'wings' else 1); x, y, k = BACKS[s][slot]; b = solid(half); p = trim(half)
+    META.setdefault('pivot', {})[f'on_{s}_{slot}'] = [round((x - b[0]) / k, 1), round((y - b[1]) / k, 1)]; return p, size(p, p.width / k, p.height / k)
+
+
 def hat(s):
     """The hat and the cloth inside it, which lies behind the head. Both are drawn from the same corner, so they stay together."""
-    im = Image.open(HATS / f'hat_{s}_cut.png').convert('RGBA'); x, y = HAT_AT[s]; x, y = x * 2.6, 250 + y * 2.6; out = []
+    im = load(f'hat_{s}') if s in BACKS else Image.open(HATS / f'hat_{s}_cut.png').convert('RGBA'); x, y = HAT_AT[s]; x, y = x * 2.6, 250 + y * 2.6; out = []
     for at in (0, 768):
         half = im.crop((at, 0, at + 768, 1024)); h = (half.getbbox()[3] - y) / 2.6
         out.append(half.convert('RGBa').resize((WIDE[s], round(h)), Image.LANCZOS, (x, y, x + WIDE[s] * 2.6, y + round(h) * 2.6)).convert('RGBA'))
@@ -150,6 +159,10 @@ def hat(s):
 def pieces():
     small, wear = {}, {}
     for s in WIDE:
+        if s in BACKS:
+            wear[f'on_{s}_hat'], wear[f'in_{s}_hat'] = hat(s); small[f'pc_{s}_hat'] = fit(cut(load(f'hat_{s}'), 2, 1, 0), 144, 144, 7)
+            for slot in JOINT: p, wear[f'on_{s}_{slot}'] = backed(s, slot); small[f'pc_{s}_{slot}'] = fit(p, 144, 144, 7)
+            continue
         im = load(f'pieces_{s}')
         for i, slot in enumerate(('hat', 'wings', 'tail', 'body', 'hands', 'legs', 'feet')):
             p = trim(cut(im, 4, 2, i)); small[f'pc_{s}_{slot}'] = fit(p, 144, 144, 7)

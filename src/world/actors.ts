@@ -70,10 +70,10 @@ export type Mood = 'open' | 'sleep' | 'happy';
 /** `s` is the size before and after evolving. Every pet stays well below Naru, who is 124 tall, so it hides neither the player nor the ground. */
 const ART: Record<PetId, { key?: string; w: number; h: number; ox: number; s: [number, number] }> = {
   slime: { w: 300, h: 179, ox: 0.483, s: [0.31, 0.36] }, mandro: { key: 'm_mandro', w: 232, h: 300, ox: 0.5, s: [0.185, 0.24] },
-  purr: { key: 'm_purrpost', w: 239, h: 300, ox: 0.47, s: [0.2, 0.26] }, loto: { key: 'm_lotopus', w: 283, h: 300, ox: 0.5, s: [0.18, 0.235] },
+  purr: { key: 'm_purrpost', w: 239, h: 300, ox: 0.47, s: [0.2, 0.26] }, loto: { key: 'm_lotopus', w: 283, h: 300, ox: 0.5, s: [0.18, 0.235] }, potchomp: { w: 283, h: 300, ox: 0.5, s: [0.18, 0.28] },
 };
 /** Makes the painted sheets of a pet available to the scene: 4 standing, 4 walking, 2 asleep, 2 cheering. */
-export function petTextures(scene: Scene) { for (const p of ['mandro', 'purr', 'loto', 'slime'] as const) for (const k of [`pet_${p}`, `pet_${p}_evo`]) { const m = sheet(k); if (m && !scene.textures.exists(k)) scene.textures.addSpriteSheet(k, m, { frameWidth: PET_SHEET[k][0], frameHeight: PET_SHEET[k][1] }); } }
+export function petTextures(scene: Scene) { for (const p of ['mandro', 'purr', 'loto', 'slime', 'potchomp'] as const) for (const k of [`pet_${p}`, `pet_${p}_evo`]) { const m = sheet(k); if (m && !scene.textures.exists(k)) scene.textures.addSpriteSheet(k, m, { frameWidth: PET_SHEET[k][0], frameHeight: PET_SHEET[k][1] }); } }
 /** A pet. Ember Slime has painted faces; the others show moods by how they move. After evolving they grow and wear a wreath. */
 export class PetActor {
   readonly sprite: Img; private shadow: Phaser.GameObjects.Ellipse; private wreath: Img | null; private flames: Phaser.GameObjects.Particles.ParticleEmitter;

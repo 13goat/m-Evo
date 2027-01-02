@@ -9,7 +9,7 @@ const open = () => new Game({ ...fresh(7), step: 'free', orders: 20, bed: { dye:
 
 describe('strolling between camp and farm', () => {
   it('starts at camp, and everyone spends time in both places', () => {
-    const r = new Roam(rng(3)), farm = { slime: 0, mandro: 0, purr: 0, loto: 0 }; for (const p of PET_IDS) expect(r.where(p)).toBe('camp');
+    const r = new Roam(rng(3)), farm = { slime: 0, mandro: 0, purr: 0, loto: 0, potchomp: 0 }; for (const p of PET_IDS) expect(r.where(p)).toBe('camp');
     for (let i = 0; i < 6000; i++) { r.tick(1, PET_IDS, () => false); for (const p of PET_IDS) if (r.where(p) === 'farm') farm[p]++; }
     for (const p of PET_IDS) { expect(farm[p]).toBeGreaterThan(1800); expect(farm[p]).toBeLessThan(4200); }
   });

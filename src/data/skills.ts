@@ -14,6 +14,7 @@ export const SKILLS: Record<PetId, { name: L; /** One line for its card. */ abou
   mandro: { name: ['กัดกับดัก', 'Trap bite'], about: ['กัดกับดักทิ้งก่อนโดนคุณ ใช้ได้ในระดับยากขึ้นไป', 'Bites traps away before they hurt you, on Hard and above'], did: ['Mandro กัดทิ้งแล้ว!', 'Mandro bit it!'] },
   purr: { name: ['ดมกลิ่น', 'Sniff'], about: ['ดมหา Monster ที่คุณยังไม่เคยเจอ', 'Sniffs out monsters you have never met'], did: ['Purrpost ดมเจอแล้ว!', 'Purrpost found one!'] },
   loto: { name: ['หนวดช่วยรับ', 'Spare arms'], about: ['ช่วยรับตอนคุณพลาด', 'Catches your slips'], did: ['Lotopus ช่วยไว้!', 'Lotopus helped!'] },
+  potchomp: { name: ['คาบของ', 'Carry'], about: ['รุ่นทดลอง', 'Trial'], did: ['Potchomp คาบมาแล้ว!', 'Potchomp brought it!'] },
 };
 const LIGHT: Record<SpotGame, L> = {
   basket: ['เห็นจุดที่ของจะตก สีแดงคือผึ้ง', 'See where things will land. Red means a bee'], pop: ['เห็นแสงก่อนของโผล่ สีแดงคือเห็ดหนาม', 'Stumps glow before something pops up. Red means spiky'], fish: ['เห็นเงาว่าปลากำลังจะไปทางไหน', 'See a shadow of where the fish is heading'],

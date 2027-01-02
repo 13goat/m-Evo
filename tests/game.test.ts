@@ -51,7 +51,7 @@ describe('orders', () => {
   it('later pets need bond and shards to evolve', () => { const g = open(); while (g.s.orders < 2) deliverOne(g); g.s.inv.shard = 0; g.s.pets.mandro.bond = 5; expect(g.evolve('mandro')).toBe(false); g.s.inv.shard = 3; expect(g.evolve('mandro')).toBe(true); expect(g.s.inv.shard).toBe(0); expect(g.known(RECIPE.garden_hat)).toBe(true); });
 });
 describe('costume', () => {
-  it('has five sets of seven', () => { expect(SET_IDS.length).toBe(5); expect(SLOTS.length).toBe(7); });
+  it('has six sets of seven', () => { expect(SET_IDS.length).toBe(6); expect(SLOTS.length).toBe(7); });
   it('a perk needs all seven pieces of one set, dyes do not matter', () => {
     const g = open(); expect(g.set).toBeNull(); g.wearSet('fox'); expect(g.set).toBe('fox'); g.dye('fox_hat', 'navy'); expect(g.set).toBe('fox'); g.takeOff('tail'); expect(g.set).toBeNull();
     g.s.pieces.push(...SLOTS.map((k) => `garden_${k}` as const)); g.wearSet('garden'); g.plant(0, 'carrot'); g.skip(60); expect(g.harvest(0)!.n).toBe(3); g.wear('fox_hat'); expect(g.set).toBeNull();
