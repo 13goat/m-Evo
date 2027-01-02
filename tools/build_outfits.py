@@ -45,36 +45,63 @@ def solid(a, ok=None):
     j = nd.distance_transform_edt(~(a[..., 3] > 200 if ok is None else ok), return_distances=False, return_indices=True); return a[..., :3][tuple(j)]
 
 
-def label(a, i):
-    """Which piece each pixel belongs to. Labels spread from the seeds and meet at the painted lines."""
+def patches(a):
+    """The painted figure in small patches that end at lines and where the colour changes."""
+    on = a[..., 3] > 8; rgb = solid(a); lab = nd.gaussian_filter(rgb2lab(rgb), (.8, .8, 0)); edge = np.sqrt(sum(sobel(lab[..., k]) ** 2 for k in range(3))) + np.clip(50 - lab[..., 0], 0, None) * .15
+    mark, n = nd.label((edge < 4) & on); size = nd.sum(mark > 0, mark, range(n + 1)); mark[(size < 25)[mark]] = 0; return watershed(edge, mark, mask=on), lab[..., 0]
+
+
+def seeded(a, i):
+    """Labels spread from the seeds and meet at the painted lines. Right for the first outfit, whose pieces have one colour each."""
     on = a[..., 3] > 8; lab = nd.gaussian_filter(rgb2lab(solid(a)), (1, 1, 0)); edge = np.sqrt(sum(sobel(lab[..., k]) ** 2 for k in range(3))) + np.clip(45 - lab[..., 0], 0, None) * .02; mark = np.zeros(on.shape, int)
     for k, ps in SEEDS[i].items():
         for x, y in ps: mark[y - 4:y + 5, x - 4:x + 5] = k
-    mark[~on] = 0; l = watershed(edge, mark, mask=on); keep = np.zeros_like(l); disk = np.hypot(*np.mgrid[-4:5, -4:5]) <= 4
+    mark[~on] = 0; return tidy(watershed(edge, mark, mask=on), on)
+
+
+def tidy(l, on):
+    keep = np.zeros_like(l); disk = np.hypot(*np.mgrid[-4:5, -4:5]) <= 4
     for k in range(1, 5): keep[nd.binary_opening(l == k, disk)] = k
     l = keep[tuple(nd.distance_transform_edt(keep == 0, return_distances=False, return_indices=True))]
     return (np.argmax([blur(l == k, 1.6) for k in range(1, 5)], 0) + 1) * on # an even line instead of steps
 
 
-def pieces(a, l, bare):
+def label(a, i, first, fixes=()):
+    """Which piece each pixel belongs to: each patch goes where most of it lies on the first outfit, but for the patches named by hand in `outfit_cuts.json`. The line between two pieces goes with the upper one."""
+    on = a[..., 3] > 8; reg, light = patches(a); n = reg.max() + 1; vote = np.stack([np.bincount(reg.ravel(), (first == k).ravel(), n) for k in range(1, 5)]); to = vote.argmax(0) + 1
+    for x, y, k, *r in fixes:
+        if not r: to[reg[y, x]] = k
+    l = to[reg]; Y, X = np.mgrid[0:512, 0:512]
+    for x, y, k, *r in fixes: # a button that touches a glove of its own colour: a disc
+        if r: l[np.hypot(X - x, Y - y) < r[0]] = k
+    l = tidy(l * on, on)
+    line = (light < 62) & (light < np.where(on, nd.uniform_filter(light, 13), 99) - 5)
+    for k in (4, 1, 2): grab = (near(l == k) < 5) & line & on & np.isin(l, {4: [3], 1: [3, 4], 2: [1, 3, 4]}[k]); l[grab] = k
+    return tidy(l, on)
+
+
+def pieces(a, l, bare, i):
     """The four pieces of one pose. What another piece covers is filled in, as the outfit beside it may cover less."""
     on = a[..., 3] > 8; figure = nd.binary_erosion(bare[..., 3] > 128, iterations=2); rgb = solid(a).astype(float); out = {}
     for n, k in ID.items():
         m = l == k; full = m & (a[..., 3] > 200); inner = nd.binary_erosion(full, iterations=4) if n != 'feet' else full
-        deep = {'legs': ((l == 1) & (near(m) < 40) | (l == 4) & (near(m) < 14)) & figure, 'body': (l == 2) & (near(m) < 30) & figure, 'hands': m & False, 'feet': m & False}[n] | nd.binary_dilation(m, iterations=3) & on & ((l < k) if n in ('legs', 'feet') else (l == 2) if n == 'body' else m)
-        o = np.zeros_like(a); c = rgb.copy()
+        deep = {'legs': ((l == 1) & (near(m) < 40) | (l == 4) & (near(m) < 14)) & figure, 'body': (l == 2) & (near(m) < 30) & figure & (i > 2), # an arm in front of the chest; elsewhere the bare arm shows
+                'hands': m & False, 'feet': m & False}[n] | nd.binary_dilation(m, iterations=3) & on & ((l < k) if n in ('legs', 'feet') else (l == 2) if n == 'body' else m)
+        o = np.zeros_like(a); c = rgb.copy(); arm = (l == 2) & (near(m) < 30) & (bare[..., 3] > 200) & (n == 'body') & (i < 3)
         if deep.any() and inner.any(): t = np.stack([nd.gaussian_filter(solid(a, inner)[..., j].astype(float), 2.5) for j in range(3)], 2); c[deep & ~m] = t[deep & ~m]
+        c[arm & ~m] = bare[arm & ~m, :3]; deep = deep | arm
         seam = np.clip(blur(m, .8) * 2, 0, 1) if n in ('body', 'hands', 'feet') else m.astype(float) # soft where it lies on another piece
         o[..., :3] = c; o[..., 3] = np.where(m, a[..., 3], np.where(deep, 255, a[..., 3] * seam * (near(m) < 1.5) * .5)); out[n] = o
     return out
 
 
-def skin(a, bare):
-    """Where the outfit leaves the painted skin of the figure as it is. A dye must not reach it."""
-    fair = lambda c: (c[..., 0] > 190) & (c[..., 0] - c[..., 1] > 32) & (c[..., 0] - c[..., 1] < 80) & (c[..., 2] > c[..., 0] * .55)
-    d = np.sqrt(((rgb2lab(solid(a)) - rgb2lab(solid(bare))) ** 2).sum(2)); ok = fair(solid(a).astype(int)) & fair(solid(bare).astype(int)) & (a[..., 3] > 8) & (blur(d, 1) < 16)
-    lab, n = nd.label(nd.binary_opening(ok, iterations=2)); size = nd.sum(lab > 0, lab, range(n + 1)); core = (size > 90)[lab] & (lab > 0)
-    return blur((near(core) < 11) & (blur(d, .8) < 20) & (a[..., 3] > 8) & (solid(bare).astype(int) @ [1, -1, 0] > 30) | (near(core) < 2) | (near(core) < 6) & (solid(a).sum(2) < 480) & (solid(a).sum(2) > 200), .8) # with its outline and shade
+def skin(a, bare, l):
+    """Where bare skin shows, patch by patch, with its outline. A dye must not reach it. Cream cloth is paler and less red."""
+    reg, light = patches(a); lab, was = rgb2lab(solid(a)), rgb2lab(solid(bare)); n = reg.max() + 1; on = a[..., 3] > 8; flesh = (was[..., 1] > 11) & (bare[..., 3] > 8); ok = np.zeros(n, bool)
+    for k in range(1, n):
+        m = (reg == k) & (light > 50)
+        if m.sum() > 60: L, A, B = np.median(lab[m], 0); ok[k] = L > 60 and 10.5 + 2.5 * (legs := np.median(l[m]) > 2) < A < (27 if legs else 36) and 8 < B < 37 and flesh[m].mean() > .45
+    core = ok[reg] & on & (light > 55); return blur(core | (near(core) < 5) & on & (light < 62), .7)
 
 
 def lay(a, i, size):
@@ -108,8 +135,9 @@ def icon(a, l, n):
 def main():
     import build_char as old
     base = cells(MASTER); found = {('boy_' if w == 'boy' else '') + s: p for w in ('girl', 'boy') for s in SETS if (p := latest(w, s))}; assert found, 'no outfit sheets'
-    sheets = {n: cells(p) for n, p in found.items()}; labs = {n: [label(a, i) for i, a in enumerate(c)] for n, c in sheets.items()}
-    figs = {n: [pieces(a, l, b) for a, l, b in zip(sheets[n], labs[n], base)] for n in sheets}; first = next(iter(labs)); rows = []
+    sheets = {n: cells(p) for n, p in found.items()}; cuts = json.loads((APP / 'tools/outfit_cuts.json').read_text())
+    zero = [seeded(a, i) for i, a in enumerate(cells(RAW / 'set_boy_fox_v2.png'))]; zero = [l[tuple(nd.distance_transform_edt(l == 0, return_distances=False, return_indices=True))] for l in zero]; labs = {n: [label(a, i, zero[i], cuts.get(n, [[]] * 5)[i]) for i, a in enumerate(c)] for n, c in sheets.items()}
+    figs = {n: [pieces(a, l, b, i) for i, (a, l, b) in enumerate(zip(sheets[n], labs[n], base))] for n in sheets}; first = next(iter(labs)); rows = []
     figs['bare'] = []; room = [np.min([c[i][..., 3] for c in sheets.values()], 0) > 128 for i in range(POSES)] # where every outfit has something
     for i, b in enumerate(base): # the bare figure, parted where the first outfit is, and whole but a little slimmer to lie below
         on = b[..., 3] > 8; l = labs[first][i]; l = l[tuple(nd.distance_transform_edt(l == 0, return_distances=False, return_indices=True))] * on; p = {n: np.dstack([b[..., :3], np.where(l == k, b[..., 3], 0)]).astype(np.uint8) for n, k in ID.items()}
@@ -117,7 +145,7 @@ def main():
     who = ['bare'] + list(sheets); masks = {}
     for n in sheets:
         for part, k in ID.items():
-            ms = [skin(a, b) * (l == k) for a, l, b in zip(sheets[n], labs[n], base)]
+            ms = [skin(a, b, l) * (l == k) * (part in ('body', 'legs')) for a, l, b in zip(sheets[n], labs[n], base)]
             if max((m > .5).sum() for m in ms) > 500: rows.append(f'{n}_{part}'); masks[rows[-1]] = ms
     save = lambda im, n, q=88: bled(im).save(OUT / n, quality=q, method=6, exact=True)
     for n in who:
