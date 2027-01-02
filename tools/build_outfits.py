@@ -68,15 +68,15 @@ def tidy(l, on):
 
 def label(a, i, first, fixes=()):
     """Which piece each pixel belongs to: each patch goes where most of it lies on the first outfit, but for the patches named by hand in `outfit_cuts.json`. The line between two pieces goes with the upper one."""
-    on = a[..., 3] > 8; reg, light = patches(a); n = reg.max() + 1; vote = np.stack([np.bincount(reg.ravel(), (first == k).ravel(), n) for k in range(1, 5)]); to = vote.argmax(0) + 1
+    on = a[..., 3] > 8; reg, light = patches(a); n = reg.max() + 1; vote = np.stack([np.bincount(reg.ravel(), (first == k).ravel(), n) for k in range(1, 5)]); to = vote.argmax(0) + 1; fixes = [f for f in fixes if f[2] < 5]; green = nd.gaussian_filter(rgb2lab(solid(a))[..., 1], .8) < -1
     for x, y, k, *r in fixes:
         if not r: to[reg[y, x]] = k
     l = to[reg]; Y, X = np.mgrid[0:512, 0:512]
     for x, y, k, *r in fixes: # a button that touches a glove of its own colour: a disc
         if r: l[np.hypot(X - x, Y - y) < r[0]] = k
-    l = tidy(l * on, on)
+    l = tidy(l * on, on); l[(l == 4) & green & (near(l == 3) < 12)] = 3 # green trousers keep their own line
     line = (light < 62) & (light < np.where(on, nd.uniform_filter(light, 13), 99) - 5)
-    for k in (4, 1, 2): grab = (near(l == k) < 5) & line & on & np.isin(l, {4: [3], 1: [3, 4], 2: [1, 3, 4]}[k]); l[grab] = k
+    for k in (4, 1, 2): grab = (near(l == k) < 5) & line & on & np.isin(l, {4: [3], 1: [3, 4], 2: [1, 3, 4]}[k]) & ~(green & (k == 4)); l[grab] = k
     return tidy(l, on)
 
 
@@ -96,13 +96,16 @@ def pieces(a, l, bare, i):
     return out
 
 
-def skin(a, bare, l):
+def skin(a, bare, l, fixes=()):
     """Where bare skin shows, patch by patch, with its outline. A dye must not reach it. Cream cloth is paler and less red."""
     reg, light = patches(a); lab, was = rgb2lab(solid(a)), rgb2lab(solid(bare)); n = reg.max() + 1; on = a[..., 3] > 8; flesh = (was[..., 1] > 11) & (bare[..., 3] > 8); ok = np.zeros(n, bool)
     for k, at in enumerate(nd.find_objects(reg), 1):
         m = (reg[at] == k) & (light[at] > 50) if at else np.zeros(1, bool)
-        if m.sum() > 60: L, A, B = np.median(lab[at][m], 0); legs = np.median(l[at][m]) > 2; ok[k] = L > 60 and (13 if legs else 10.5) < A < (27 if legs else 36) and 8 < B < 37 and flesh[at][m].mean() > .45
-    core = ok[reg] & on & (light > 55); return blur(core | (near(core) < 5) & on & (light < 62), .7)
+        if m.sum() > 60: L, A, B = np.median(lab[at][m], 0); legs = np.median(l[at][m]) > 2; ok[k] = L > 60 and (13 if legs else 10.5) < A < (27 if legs else 36) and 8 < B < 37 and B > .7 * A and flesh[at][m].mean() > .45
+    core = ok[reg] & on & (light > 55); Y, X = np.mgrid[0:512, 0:512]
+    for x, y, k, *r in fixes: # an arm in one patch with a cream cuff: a disc named by hand, label 5
+        if k == 5: core |= (np.hypot(X - x, Y - y) < r[0]) & (lab[..., 1] > 11.5) & (light > 55) & on & flesh
+    return blur(core | (near(core) < 5) & on & (light < 62), .7)
 
 
 def lay(a, i, size):
@@ -146,7 +149,7 @@ def main():
     who = ['bare'] + list(sheets); masks = {}
     for n in sheets:
         for part, k in ID.items():
-            ms = [skin(a, b, l) * (l == k) * (part in ('body', 'legs')) for a, l, b in zip(sheets[n], labs[n], base)]
+            ms = [skin(a, b, l, cuts.get(n, [[]] * 5)[i]) * (l == k) * (part in ('body', 'legs')) for i, (a, l, b) in enumerate(zip(sheets[n], labs[n], base))]
             if (ms[0] > .5).sum() > 500: # seen on the standing figure
                 rows.append(f'{n}_{part}'); masks[rows[-1]] = ms
     save = lambda im, n, q=88: bled(im).save(OUT / n, quality=q, method=6, exact=True)
