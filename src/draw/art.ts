@@ -139,15 +139,14 @@ const PIVOT = atlas.meta.pivot as unknown as Record<string, [number, number]>;
 const HEADS = naru.heads as [number, number, number][];
 /** In the running poses the body sinks more than the head did in the old sheets, where long hair hid the neck. This much lower the neck is as long as when standing. */
 const DROP = [0, 0, 0, 0, 4.5, 8.6, 1.9, 7.4, 5.4, 3.1, 2.6, 2.8];
-/** The cloth inside each hat. */
-const LINING: Record<SetId, string> = { fox: '#e8842f', slime: '#f08a2c', garden: '#e88a2a', post: '#2f8f92', lotus: '#ee86a6' };
 export const painted = () => img.has('head') && img.has('fig_girl');
 
 /** What takes the dye. Mostly the strong colours, so pale trim and skin stay. Leg warmers are pale next to bare skin, and two pairs of trousers are pale all over. */
 const HOW: Record<string, 'pale' | 'all'> = { fox_legs: 'pale', post_legs: 'all', slime_legs: 'all', boy_slime_legs: 'all', boy_post_legs: 'all' };
 /** Is this colour away from the peach and gold of skin, cream and trim? */
 const far = (r: number, g: number, b: number, hi: number, lo: number) => hi > lo && !(r === hi && g >= b && (g - b) / (hi - lo) > 0.12 && (g - b) / (hi - lo) < 0.9);
-type Take = 'cloth' | 'pale' | 'all' | 'linen';
+/** `inside` is cloth in the shade: the same dye, deeper, and its light spots never go white. */
+type Take = 'cloth' | 'pale' | 'all' | 'linen' | 'inside';
 /** How much of a pixel is cloth of this kind, 0 to 1. */
 const share = (what: Take, r: number, g: number, b: number) => { const hi = Math.max(r, g, b), lo = Math.min(r, g, b), s = hi ? (hi - lo) / hi : 0; return what === 'all' ? 1 : what === 'linen' ? Math.min(1, Math.max(0, (0.56 - s) * 12)) : what === 'pale' ? Math.min(1, Math.max(0, (0.31 - s) * 22)) : hi < 150 ? 1 : Math.min(1, Math.max(0, (s - 0.4) * 9, far(r, g, b, hi, lo) ? (s - 0.13) * 9 : 0)); };
 /** Recolours cloth but not skin or trim, keeping light and shade. */
@@ -159,7 +158,7 @@ function tint(c: HTMLCanvasElement, colour: string, what: Take) {
     hit[i / 4] = k; sum += (p[i] * 0.3 + p[i + 1] * 0.59 + p[i + 2] * 0.11) * k; count += k;
   }
   if (!count) return; const mid = sum / count;
-  for (let i = 0; i < p.length; i += 4) { const k = hit[i / 4]; if (!k) continue; const l = (p[i] * 0.3 + p[i + 1] * 0.59 + p[i + 2] * 0.11) / mid; for (let j = 0; j < 3; j++) { const v = l <= 1 ? C[j] * (0.35 + 0.65 * l) : C[j] + (255 - C[j]) * Math.min(1, (l - 1) * 1.1); p[i + j] = p[i + j] * (1 - k) + v * k; } }
+  for (let i = 0; i < p.length; i += 4) { const k = hit[i / 4]; if (!k) continue; const l = (p[i] * 0.3 + p[i + 1] * 0.59 + p[i + 2] * 0.11) / mid; for (let j = 0; j < 3; j++) { const v = what === 'inside' ? C[j] * 0.62 * (0.35 + 0.65 * Math.min(1.7, l)) : l <= 1 ? C[j] * (0.35 + 0.65 * l) : C[j] + (255 - C[j]) * Math.min(1, (l - 1) * 1.1); p[i + j] = p[i + j] * (1 - k) + v * k; } }
   g.putImageData(d, 0, 0);
 }
 const scratch = new Map<string, HTMLCanvasElement>();
@@ -182,10 +181,10 @@ function glaze(g: Ctx, colour: string, w: number, h: number, draw: (g: Ctx) => v
   const f = blank('film', w, h), c = blank('coat', w, h); if (mask) { mask(f); f.globalCompositeOperation = 'source-in'; } f.fillStyle = colour; f.fillRect(0, 0, w, h);
   draw(c); c.globalCompositeOperation = 'multiply'; c.drawImage(f.canvas, 0, 0); c.globalCompositeOperation = 'destination-in'; draw(c); g.drawImage(c.canvas, ...to);
 }
-/** The inside of the back of a hat, in the colour of the hat. */
-function lining(s: SetId, colour: string) {
-  const id = `in_${s}_hat`, a = AT[id]; if (!a || !has(id)) return null; let c = scratch.get(id + colour); if (c) return c;
-  c = canvas(a[3], a[4]); const q = c.getContext('2d')!; put(q, id, 0, 0, a[3], a[4]); q.globalCompositeOperation = 'multiply'; q.fillStyle = colour; q.fillRect(0, 0, a[3], a[4]); q.globalCompositeOperation = 'destination-in'; put(q, id, 0, 0, a[3], a[4]); if (scratch.size > 90) scratch.delete(scratch.keys().next().value!); scratch.set(id + colour, c); return c;
+/** The inside of a hat, painted in the shade of the hat. Dyed, it takes the same dye, only deeper. */
+function lining(s: SetId, dye: string | null) {
+  const id = `in_${s}_hat`, a = AT[id]; if (!a || !has(id)) return null; const draw = (q: Ctx) => put(q, id, 0, 0, a[3], a[4]); if (dye) return tinted(id, a[3], a[4], draw, dye, 'inside');
+  let c = scratch.get(id); if (!c) { c = canvas(a[3], a[4]); draw(c.getContext('2d')!); if (scratch.size > 90) scratch.delete(scratch.keys().next().value!); scratch.set(id, c); } return c;
 }
 /** Naru or a visitor, dressed. Same units as the code-drawn doll: feet at (fx, fy). There is one standing pose; frame 2 shuts the eyes. */
 export function putNaru(g: Ctx, l: Look, frame: number, fx: number, fy: number, sharp: boolean) {
@@ -212,7 +211,7 @@ export function putNaru(g: Ctx, l: Look, frame: number, fx: number, fy: number, 
   const own = LOOKS[l.head ?? 'naru'], low = DROP[at] + own.drop, onHead = (f: () => void) => { g.save(); g.translate(hx, hy + low); g.rotate(ha); g.translate(-zx, -zy); f(); g.restore(); };
   g.save(); g.translate(fx - FOOT_X * Q, fy - FOOT_Y * Q); g.scale(Q, Q);
   join('wings', BACK[at]); join('tail', HIP[at]);
-  if (l.worn.hat) { const s = setOf(l.worn.hat), c = lining(s, dyeOf('hat') ?? LINING[s]); if (c) onHead(() => g.drawImage(c, ...HAT[s])); }
+  if (l.worn.hat) { const s = setOf(l.worn.hat), c = lining(s, dyeOf('hat')); if (c) onHead(() => g.drawImage(c, ...HAT[s])); }
  
   const wear = (k: Slot) => part(l.worn[k] ? cutOf(setOf(l.worn[k]!)) : 'girl', k), k = cw / CELL[2]; wear('legs'); wear('feet');
   const top = l.worn.body ? cutOf(setOf(l.worn.body)) : '', cutTop = top.startsWith('boy_'), whole = cutTop && !!l.worn.legs && cutOf(setOf(l.worn.legs)) === top && dyeOf('legs') === dyeOf('body') && shineOf('legs') === shineOf('body');

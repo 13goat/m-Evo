@@ -9,7 +9,6 @@ import csv, json, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
-from build_naru import comps
 
 APP = Path(__file__).resolve().parents[1]; ROOT = APP.parents[1]; RAW = ROOT / 'Raw-Assets/_Inbox'; OUT = APP / 'public/art/v4'
 ATLAS = {}; META = {}
@@ -123,12 +122,8 @@ def props():
     pack('props', it, 1400)
 
 
-# the opening of each hat, cut away so the head fills it (points in the trimmed picture, 342 px wide)
-INSIDE = {'fox': [(48, 300), (52, 288), (90, 245), (130, 212), (170, 185), (215, 165), (260, 161), (300, 167), (317, 185), (345, 200), (345, 330), (48, 330)],
-          'slime': [(50, 310), (52, 285), (75, 250), (110, 220), (150, 195), (200, 180), (250, 175), (290, 180), (312, 195), (320, 215), (345, 230), (345, 320), (50, 320)],
-          'garden': [(48, 405), (50, 385), (70, 355), (110, 325), (160, 302), (210, 290), (260, 287), (300, 292), (320, 305), (345, 320), (345, 405)],
-          'post': [(255, 166), (275, 180), (292, 205), (310, 220), (322, 230), (318, 260), (300, 290), (262, 308), (250, 330), (230, 330), (230, 170)],
-          'lotus': [(93, 312), (96, 290), (115, 245), (150, 212), (190, 195), (230, 190), (270, 197), (300, 215), (308, 240), (305, 275), (312, 300), (322, 318), (300, 345), (255, 310), (240, 262), (150, 290)]}
+# the hats: painted by ChatGPT as two layers, the hat and its inside (Gotch, 2027-01-02). 2.6 px to a figure unit, the figure starts at (0, 250)
+HATS = ROOT / 'Design/prototype-art-v0.36/game'; HAT_AT = {'fox': (40, -12), 'slime': (40, -22), 'garden': (40, -80), 'post': (38, -24), 'lotus': (38, -34)} # HAT in src/draw/art.ts
 WIDE = {'fox': 222, 'slime': 226, 'garden': 226, 'post': 238, 'lotus': 236}
 
 
@@ -143,27 +138,13 @@ def joined(s, slot, c):
     META.setdefault('pivot', {})[f'on_{s}_{slot}'] = [round(x - (v['x'] - 24) / 2.3 - b[0] / k, 1), round(y - (v['y'] - 30) / 2.3 - b[1] / k, 1)]; return p, size(p, p.width / k, p.height / k)
 
 
-SAG = {'fox': .2, 'slime': .2, 'garden': .2, 'post': .07, 'lotus': .12} # how far the inside hangs below the line between the two ends of the rim, as a share of its length
-
-
-def lining(p, s):
-    """The inside of the back of a hat: it fills the whole opening, so nothing behind the head shows through (Gotch, 2027-01-02). Grey shades that the game multiplies with the colour of the hat."""
-    a = np.pad(np.array(p)[..., 3] > 128, ((0, round(p.height * .25)), (0, 0))); H, W = a.shape; ys, xs = np.where(a); q = sorted({(int(x), int(y)) for y in np.unique(ys) for x in (xs[ys == y].min(), xs[ys == y].max())}); hull = []
-    for way in (q, q[::-1]):
-        h = []
-        for c in way:
-            while len(h) > 1 and (h[-1][0] - h[-2][0]) * (c[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (c[0] - h[-2][0]) <= 0: h.pop()
-            h.append(c)
-        hull += h[:-1]
-    m = Image.new('L', (W, H)); ImageDraw.Draw(m).polygon(hull, fill=255); hole = (np.array(m) > 0) & ~a & (np.cumsum(a, 0) > 0)
-    best = np.zeros_like(a); part = comps(hole, 200)[0]; best[part[:, 0], part[:, 1]] = True # the opening is the largest gap with hat above it
-    # the longest side of the hull along the opening runs between the two ends of the rim: from there the cloth sags
-    near = np.array(Image.fromarray((best * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(9))) > 0; edge = [(u, v) for u, v in zip(hull, hull[1:] + hull[:1]) if near[min(H - 1, (u[1] + v[1]) // 2), min(W - 1, (u[0] + v[0]) // 2)]]
-    u, v = sorted(max(edge, key=lambda e: np.hypot(e[0][0] - e[1][0], e[0][1] - e[1][1]))); dx, dy = v[0] - u[0], v[1] - u[1]; z = 3; n = 40; sag = [(u[0] + dx * t - dy * SAG[s] * d, u[1] + dy * t + dx * SAG[s] * d) for t, d in ((i / n, (1 - abs(2 * i / n - 1) ** 2.6)) for i in range(n + 1))]
-    i = Image.fromarray((best * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(11)).resize((W * z, H * z), Image.BICUBIC).filter(ImageFilter.GaussianBlur(z)).point(lambda c: 255 if c > 127 else 0); ImageDraw.Draw(i).polygon([(x * z, y * z) for x, y in sag], fill=255)
-    i = np.array(i.resize((W, H), Image.LANCZOS)); beyond = ~(np.array(m) > 0) & (np.cumsum(a[::-1], 0)[::-1] > 0); i[beyond] = 0 # never past the outside of the hat
-    i = np.array(Image.fromarray(i).filter(ImageFilter.GaussianBlur(5)).point(lambda c: max(0, min(255, (c - 127) * 5 + 127)))) # round corners, without spurs
-    y = np.arange(H)[:, None] / H; soft = np.array(Image.fromarray(i).filter(ImageFilter.GaussianBlur(9))) / 255; v = np.clip((.36 + .12 * np.clip((y - .5) * 2, 0, 1)) * (.7 + .3 * soft), 0, 1) * 255; v = np.broadcast_to(v, i.shape).astype(np.uint8); return Image.fromarray(np.dstack([v, v, v, i]))
+def hat(s):
+    """The hat and the cloth inside it, which lies behind the head. Both are drawn from the same corner, so they stay together."""
+    im = Image.open(HATS / f'hat_{s}_cut.png').convert('RGBA'); x, y = HAT_AT[s]; x, y = x * 2.6, 250 + y * 2.6; out = []
+    for at in (0, 768):
+        half = im.crop((at, 0, at + 768, 1024)); h = (half.getbbox()[3] - y) / 2.6
+        out.append(half.convert('RGBa').resize((WIDE[s], round(h)), Image.LANCZOS, (x, y, x + WIDE[s] * 2.6, y + round(h) * 2.6)).convert('RGBA'))
+    return out
 
 
 def pieces():
@@ -172,9 +153,7 @@ def pieces():
         im = load(f'pieces_{s}')
         for i, slot in enumerate(('hat', 'wings', 'tail', 'body', 'hands', 'legs', 'feet')):
             p = trim(cut(im, 4, 2, i)); small[f'pc_{s}_{slot}'] = fit(p, 144, 144, 7)
-            if slot == 'hat':
-                k = p.width / 342; m = Image.new('L', (p.width * 3, p.height * 3), 255); ImageDraw.Draw(m).polygon([(x * k * 3, y * k * 3) for x, y in INSIDE[s]], fill=0); a = np.array(p); a[..., 3] = (a[..., 3] * (np.array(m.resize(p.size, Image.LANCZOS)) / 255)).astype(np.uint8); p = Image.fromarray(a)
-            if slot == 'hat': wear[f'on_{s}_hat'] = size(p, WIDE[s], p.height * WIDE[s] / p.width); q = lining(p, s); wear[f'in_{s}_hat'] = size(q, WIDE[s], q.height * WIDE[s] / q.width) # taller than the hat: the sag
+            if slot == 'hat': wear[f'on_{s}_hat'], wear[f'in_{s}_hat'] = hat(s)
             if slot in JOINT: p, wear[f'on_{s}_{slot}'] = joined(s, slot, cut(im, 4, 2, i)); small[f'pc_{s}_{slot}'] = fit(p, 144, 144, 7)
     pack('pieces', small, 1168); pack('wear', wear, 1200)
 
