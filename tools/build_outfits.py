@@ -80,19 +80,26 @@ def label(a, i, first, fixes=()):
     return tidy(l, on)
 
 
-def pieces(a, l, bare, i):
+def pieces(a, l, bare, i, fixes=()):
     """The four pieces of one pose. What another piece covers is filled in, as the outfit beside it may cover less."""
     on = a[..., 3] > 8; figure = nd.binary_erosion(bare[..., 3] > 128, iterations=2); rgb = solid(a).astype(float); out = {}
+    Y, X = np.mgrid[0:512, 0:512]; long = np.any([np.zeros(on.shape, bool)] + [np.hypot(X - x, Y - y) < r[0] for x, y, k, *r in fixes if k == 6], 0) # a long glove hides this much of the arm: a disc named by hand, label 6
+    sk = skin(a, bare, l, fixes) > .5; cloth = nd.binary_opening((l == 1) & ~sk & (rgb2lab(rgb / 255)[..., 0] > 50), iterations=2); far = near(sk) if sk.any() else np.full(on.shape, 99.) # a painted line goes with the nearer of arm and cloth
+    flesh = nd.binary_closing((rgb2lab(solid(bare))[..., 1] > 11) & (bare[..., 3] > 128), iterations=3); limb = flesh[tuple(nd.distance_transform_edt(bare[..., 3] <= 128, return_distances=False, return_indices=True))] & (l == 1) & (far < 11) & (far < near(cloth)) # the arm, and not the top beside the glove
+    fade = np.where(limb & (i < 3), np.clip((near(l == 2) - 2) / 6, 0, 1), 1) # towards the glove the arm becomes the bare one, as a shorter glove shows its end
     for n, k in ID.items():
         m = l == k; full = m & (a[..., 3] > 200); inner = nd.binary_erosion(full, iterations=4) if n != 'feet' else full
         deep = {'legs': (l == 1) & (near(m) < 40) & figure | (l == 4) & (near(m) < 12), 'body': (l == 2) & (near(m) < 30) & figure & (i > 2), # an arm in front of the chest; elsewhere the bare arm shows
-                'hands': m & False, 'feet': m & False}[n] | nd.binary_dilation(m, iterations=3) & on & ((l < k) if n in ('legs', 'feet') else (l == 2) if n == 'body' else m)
-        o = np.zeros_like(a); c = rgb.copy(); arm = (l == 2) & (near(m) < 30) & (bare[..., 3] > 200) & (n == 'body') & (i < 3)
+                'hands': m & False, 'feet': m & False}[n] | nd.binary_dilation(m, iterations=3) & on & ((l < k) if n in ('legs', 'feet') else (l == 2) & ((i > 2) | (near(limb) > 5)) if n == 'body' else m)
+        o = np.zeros_like(a); c = rgb.copy(); arm = (l == 2) & ((near(limb) < 18) | long) & (bare[..., 3] > 200) & (n == 'body') & (i < 3)
         if deep.any() and inner.any(): t = np.stack([nd.gaussian_filter(solid(a, inner)[..., j].astype(float), 2.5) for j in range(3)], 2); c[deep & ~m] = t[deep & ~m]
         c[arm & ~m] = bare[arm & ~m, :3]; deep = deep | arm
+        if n == 'body': c = c * fade[..., None] + solid(bare) * (1 - fade[..., None])
         if n == 'legs': end = (l == 4) & (near(m) >= 9) & (near(m) < 12); c[end] *= .62 # the end of the trouser leg, seen above a lower shoe
         seam = np.clip(blur(m, .8) * 2, 0, 1) if n in ('body', 'hands', 'feet') else m.astype(float) # soft where it lies on another piece
-        o[..., :3] = c; o[..., 3] = np.where(m, a[..., 3], np.where(deep, 255, a[..., 3] * seam * (near(m) < 1.5) * .5)); out[n] = o
+        o[..., :3] = c; o[..., 3] = np.where(m, a[..., 3], np.where(deep, 255, a[..., 3] * seam * (near(m) < 1.5) * .5))
+        if n == 'body': o[..., 3] = np.where(m, o[..., 3] * fade + bare[..., 3] * (1 - fade), o[..., 3])
+        out[n] = o
     return out
 
 
@@ -141,7 +148,7 @@ def main():
     base = cells(MASTER); found = {('boy_' if w == 'boy' else '') + s: p for w in ('girl', 'boy') for s in SETS if (p := latest(w, s))}; assert found, 'no outfit sheets'
     sheets = {n: cells(p) for n, p in found.items()}; cuts = json.loads((APP / 'tools/outfit_cuts.json').read_text())
     zero = [seeded(a, i) for i, a in enumerate(cells(RAW / 'set_boy_fox_v2.png'))]; zero = [l[tuple(nd.distance_transform_edt(l == 0, return_distances=False, return_indices=True))] for l in zero]; labs = {n: [label(a, i, zero[i], cuts.get(n, [[]] * 5)[i]) for i, a in enumerate(c)] for n, c in sheets.items()}
-    figs = {n: [pieces(a, l, b, i) for i, (a, l, b) in enumerate(zip(sheets[n], labs[n], base))] for n in sheets}; first = next(iter(labs)); rows = []
+    figs = {n: [pieces(a, l, b, i, cuts.get(n, [[]] * 5)[i]) for i, (a, l, b) in enumerate(zip(sheets[n], labs[n], base))] for n in sheets}; first = next(iter(labs)); rows = []
     figs['bare'] = []; room = [np.min([c[i][..., 3] for c in sheets.values()], 0) > 128 for i in range(POSES)] # where every outfit has something
     for i, b in enumerate(base): # the bare figure, parted where the first outfit is, and whole but a little slimmer to lie below
         on = b[..., 3] > 8; l = labs[first][i]; l = l[tuple(nd.distance_transform_edt(l == 0, return_distances=False, return_indices=True))] * on; p = {n: np.dstack([b[..., :3], np.where(l == k, b[..., 3], 0)]).astype(np.uint8) for n, k in ID.items()}
