@@ -279,7 +279,7 @@ export class Game {
   private makeOrder(p: PetId): Order {
     const r = this.roll(), n = this.s.orders, LIKES: Record<PetId, ItemId[]> = {
       slime: ['cloth', 'soup', 'fiber', 'cotton', 'jam', 'mushroom', 'pie'], mandro: ['carrot', 'wheat', 'petal', 'stew', 'pumpkin', 'bread', 'wood'],
-      purr: ['feather', 'cloth', 'grill', 'bread', 'fish', 'jam', 'soup'], loto: ['shell', 'fish', 'pearl', 'moon', 'grill', 'berry', 'petal'], potchomp: ['stone', 'soup', 'stew', 'berry', 'mushroom'],
+      purr: ['feather', 'cloth', 'grill', 'bread', 'fish', 'jam', 'soup'], loto: ['shell', 'fish', 'pearl', 'moon', 'grill', 'berry', 'petal'], potchomp: ['stone', 'soup', 'stew', 'berry', 'mushroom'], tapillow: ['stone', 'soup', 'stew', 'berry', 'mushroom'], pangem: ['stone', 'soup', 'stew', 'berry', 'mushroom'], axorain: ['stone', 'soup', 'stew', 'berry', 'mushroom'],
     };
     const can = LIKES[p].filter((i) => this.reachable(i)), a = pick(can, r), rest = can.filter((i) => i !== a), needs: Bag = {};
     const amount = (i: ItemId) => (ITEMS[i].cat === 'food' || i === 'cloth' || i === 'pearl' ? 1 + (n > 8 && r() < 0.4 ? 1 : 0) : 2 + Math.floor(r() * (n > 6 ? 4 : 2)));

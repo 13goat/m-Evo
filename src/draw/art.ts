@@ -13,7 +13,7 @@ import { carved, painting } from './handwork';
 const AT = atlas.at as unknown as Record<string, [string, number, number, number, number]>;
 const FURN_AT = atlas.meta.furn as unknown as Record<string, [number, number, number, number]>;
 export const PET_SHEET = atlas.meta as unknown as Record<string, [w: number, h: number, ox: number, oy: number, tall: number]>;
-const SHEETS = ['icons', 'critters', 'furniture', 'crops', 'props', 'pieces', 'wear', 'room_wall', 'room_floor', 'head', 'fig_skin', 'fig_big', ...fig.who.map((s) => 'fig_' + s), 'pieces_boy', 'pieces_girl', 'pet_mandro', 'pet_mandro_evo', 'pet_purr', 'pet_purr_evo', 'pet_loto', 'pet_loto_evo', 'pet_slime', 'pet_slime_evo', 'pet_potchomp', 'pet_potchomp_evo', 'extra', 'cloth', 'home', 'fairies', 'fairy_fx', 'guide_hand', 'rare', 'crafted', ...(AT.f_bench_r0 ? ['garden', 'benches'] : []), ...(AT.f_nestm_r0 ? ['nests'] : []), ...(AT.sky_open ? ['sky'] : []), 'skills', ...(AT.em_sulk ? ['small'] : []), ...(AT.p_clay ? ['clay'] : []), ...(AT.p_chisel ? ['handwork'] : []), ...(AT.p_saw ? ['crafts'] : []), ...(AT.f_table_r0_bare ? ['bare'] : []), ...(AT.w_lid ? ['pottery'] : []), ...(AT.god_open ? ['god'] : [])];
+const SHEETS = ['icons', 'critters', 'furniture', 'crops', 'props', 'pieces', 'wear', 'room_wall', 'room_floor', 'head', 'fig_skin', 'fig_big', ...fig.who.map((s) => 'fig_' + s), 'pieces_boy', 'pieces_girl', 'pet_mandro', 'pet_mandro_evo', 'pet_purr', 'pet_purr_evo', 'pet_loto', 'pet_loto_evo', 'pet_slime', 'pet_slime_evo', 'pet_potchomp', 'pet_potchomp_evo', 'pet_tapillow', 'pet_tapillow_evo', 'pet_pangem', 'pet_pangem_evo', 'pet_axorain', 'pet_axorain_evo', 'extra', 'cloth', 'home', 'fairies', 'fairy_fx', 'guide_hand', 'rare', 'crafted', ...(AT.f_bench_r0 ? ['garden', 'benches'] : []), ...(AT.f_nestm_r0 ? ['nests'] : []), ...(AT.sky_open ? ['sky'] : []), 'skills', ...(AT.em_sulk ? ['small'] : []), ...(AT.p_clay ? ['clay'] : []), ...(AT.p_chisel ? ['handwork'] : []), ...(AT.p_saw ? ['crafts'] : []), ...(AT.f_table_r0_bare ? ['bare'] : []), ...(AT.w_lid ? ['pottery'] : []), ...(AT.god_open ? ['god'] : [])];
 /** Cells of the fairy sheet (three across, one fairy a row) and of the trail strip; `tall` is how much of the cell a fairy fills. */
 export const FAIRY_CELL = { w: 260, h: 260, tall: 240, fx: 64 };
 const LATER = ['scene_meadow', 'scene_forest', 'scene_river', 'scene_cave', 'scene_hill', 'scene_sew', 'scene_cook', 'scene_wood', 'scene_clay', 'scene_carve', 'scene_paint'];
@@ -130,7 +130,7 @@ export const Q = 0.78, CELL_W = 313, CELL_H = 418, FOOT_X = 165, FOOT_Y = 394;
 /** The body sheets (tools/build_outfits.py): one cell in the wardrobe and in the world, one of the skin masks, and where a cell lies on the figure. */
 const BIG = [384, 336], SMALL = [216, 189], MASK = [144, 126], CELL = [-10.43, 140, 333.9, 292.2] as const, HEAD_H = 230;
 const PART: Slot[] = ['body', 'hands', 'legs', 'feet'], WHO: string[] = fig.who;
-const HAT: Record<SetId, [number, number]> = { fox: [40, -12], slime: [40, -22], garden: [40, -80], post: [38, -24], lotus: [38, -34], potchomp: [20, -26] };
+const HAT: Record<SetId, [number, number]> = { fox: [40, -12], slime: [40, -22], garden: [40, -80], post: [38, -24], lotus: [38, -34], potchomp: [20, -26], tapillow: [23, -25], pangem: [14, -18], axorain: [11, -35] };
 /** One standing pose, then four running ones. Where wings (back) and tail (hip) join the body in each. Every piece has its own joint, `PIVOT`, and the two points meet. */
 const BACK: [number, number][] = [[150, 212], [134, 212], [134, 210], [134, 212], [134, 210]];
 const HIP: [number, number][] = [[122, 272], [116, 270], [114, 272], [116, 270], [114, 272]];
@@ -140,7 +140,7 @@ const HEADS: [number, number, number][] = [[156.3, 139.9, 0], [160.3, 144.3, 0],
 export const painted = () => img.has('head') && img.has('fig_bare');
 
 /** What takes the dye. Mostly the strong colours, so pale trim and skin stay. Leg warmers are pale next to bare skin, and two pairs of trousers are pale all over. */
-const HOW: Record<string, 'pale' | 'all'> = { fox_legs: 'pale', post_legs: 'all', slime_legs: 'all', boy_slime_legs: 'all', boy_post_legs: 'all', boy_post_feet: 'all', boy_post_hands: 'all', post_feet: 'all', post_hands: 'all', fox_feet: 'all', fox_hands: 'all', boy_fox_hands: 'all', potchomp_legs: 'pale', boy_potchomp_legs: 'all' };
+const HOW: Record<string, 'pale' | 'all'> = { fox_legs: 'pale', post_legs: 'all', slime_legs: 'all', boy_slime_legs: 'all', boy_post_legs: 'all', boy_post_feet: 'all', boy_post_hands: 'all', post_feet: 'all', post_hands: 'all', fox_feet: 'all', fox_hands: 'all', boy_fox_hands: 'all', potchomp_legs: 'pale', boy_potchomp_legs: 'all', pangem_legs: 'all', boy_pangem_legs: 'all', tapillow_body: 'pale', boy_tapillow_body: 'pale' };
 /** Is this colour away from the peach and gold of skin, cream and trim? */
 const far = (r: number, g: number, b: number, hi: number, lo: number) => hi > lo && !(r === hi && g >= b && (g - b) / (hi - lo) > 0.12 && (g - b) / (hi - lo) < 0.9);
 /** `inside` is cloth in the shade: the same dye, deeper, and its light spots never go white. */

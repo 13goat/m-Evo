@@ -152,7 +152,7 @@ export class World extends Phaser.Scene {
 
     const [nx, ny] = m ? m.naru : this.ground.near(...iso(this.cellsWide - 1.5, this.cellsWide - 1.5)), bed = s.bed?.at;
     this.naru = new Person(this, this.ground, nx, ny, this.myLook()); this.dressUp(true);
-    for (const p of PET_IDS.filter((p) => this.belongs(p))) { const at: Pt = m ? m.pets[p] ?? [nx + 90, ny] : iso(...([[0.9, 0.62], [0.2, 0.85], [0.85, 0.25], [0.45, 0.9], [0.6, 0.6]][PET_IDS.indexOf(p)].map((k) => k * this.cellsWide) as Pt)); const [x, y] = this.ground.near(...at); this.pets.set(p, new PetActor(this, p, x, y, s.pets[p].evo)); }
+    for (const p of PET_IDS.filter((p) => this.belongs(p))) { const at: Pt = m ? m.pets[p] ?? [nx + 90, ny] : iso(...([[0.9, 0.62], [0.2, 0.85], [0.85, 0.25], [0.45, 0.9], [0.6, 0.6], [0.4, 0.5], [0.7, 0.8], [0.3, 0.3]][PET_IDS.indexOf(p)].map((k) => k * this.cellsWide) as Pt)); const [x, y] = this.ground.near(...at); this.pets.set(p, new PetActor(this, p, x, y, s.pets[p].evo)); }
     if (m) this.nodesFor(m);
     if (this.zone === 'camp') this.buildCamp(bed ?? null);
     if (this.zone === 'farm') this.buildFarm();

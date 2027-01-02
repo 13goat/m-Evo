@@ -18,7 +18,7 @@ from skimage.segmentation import watershed
 
 APP = Path(__file__).resolve().parents[1]; ROOT = APP.parents[1]; OUT = APP / 'public/art/v4'; RAW = ROOT / 'Raw-Assets/_Inbox'
 MASTER = ROOT / 'Design/prototype-art-v0.36/reference/base_pose_5_master.png'
-SETS = ['fox', 'slime', 'garden', 'post', 'lotus', 'potchomp']; PARTS = ['body', 'hands', 'legs', 'feet']; POSES = 5
+SETS = ['fox', 'slime', 'garden', 'post', 'lotus', 'potchomp', 'tapillow', 'pangem', 'axorain']; PARTS = ['body', 'hands', 'legs', 'feet']; POSES = 5
 W, H, TOP = 384, 512, 176; BIG, SMALL, MASK = (384, 336), (216, 189), (144, 126)
 SCALE, NECK_X, NECK_Y = 268 / 330, [268.5, 256, 255.5, 255.5, 256], [204, 204, 201, 204, 201] # of a cell, its neck there, and the height the neck gets on the figure
 OLD = [0, 4, 6, 4, 6] # the pose of tools/build_char.py whose head and chin shadow each pose uses
@@ -149,7 +149,7 @@ def main():
     who = ['bare'] + list(sheets); masks = {}
     for n in sheets:
         for part, k in ID.items():
-            ms = [skin(a, b, l, cuts.get(n, [[]] * 5)[i], 14 if 'potchomp' in n else 13) * (l == k) * (part in ('body', 'legs')) for i, (a, l, b) in enumerate(zip(sheets[n], labs[n], base))]
+            ms = [skin(a, b, l, cuts.get(n, [[]] * 5)[i], 14 if n.removeprefix('boy_') in SETS[5:] else 13) * (l == k) * (part in ('body', 'legs')) for i, (a, l, b) in enumerate(zip(sheets[n], labs[n], base))]
             if (ms[0] > .5).sum() > 500: # seen on the standing figure
                 rows.append(f'{n}_{part}'); masks[rows[-1]] = ms
     save = lambda im, n, q=88: bled(im).save(OUT / n, quality=q, method=6, exact=True)

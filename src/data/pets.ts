@@ -1,7 +1,7 @@
 import type { L } from './lang';
 import type { ItemId } from './items';
 
-export const PET_IDS = ['slime', 'mandro', 'purr', 'loto', 'potchomp'] as const;
+export const PET_IDS = ['slime', 'mandro', 'purr', 'loto', 'potchomp', 'tapillow', 'pangem', 'axorain'] as const;
 export type PetId = (typeof PET_IDS)[number];
 export interface Pet {
   name: L; evoName: L; about: L; helps: L; hello: L; color: string;
@@ -15,4 +15,7 @@ export const PETS: Record<PetId, Pet> = {
   purr: { name: ['Purrpost', 'Purrpost'], evoName: ['Purrpost EVO', 'Purrpost EVO'], about: ['แมวส่งของที่รู้จักทุกคนในตลาด', 'A courier cat who knows everyone at the market'], helps: ['ช่วยงานเตาและทำอาหาร', 'Helps with the stove'], hello: ['มีพัสดุมาส่งเมี้ยว', 'Special delivery, meow'], color: '#2f8f95', at: 4, bond: 6, shards: 5, gift: 'feather', home: 'market' },
   loto: { name: ['Lotopus', 'Lotopus'], evoName: ['Lotopus EVO', 'Lotopus EVO'], about: ['หมึกบัวหลงมาจากลำธาร', 'A lotus octopus, far from its river'], helps: ['ช่วยได้ทุกงานคราฟต์', 'Helps with every craft'], hello: ['ที่นี่มีน้ำไหม?', 'Is there water here?'], color: '#f28aa5', at: 8, bond: 7, shards: 7, gift: 'pearl', home: 'camp' },
   potchomp: { name: ['Potchomp', 'Potchomp'], evoName: ['Potchomp EVO', 'Potchomp EVO'], about: ['หม้อดินขี้หิว ชอบงับของเล่น', 'A hungry clay pot that nibbles for fun'], helps: ['ช่วยงานปั้นดิน', 'Helps with pottery'], hello: ['งับ!', 'Chomp!'], color: '#b5604f', at: 10, bond: 7, shards: 7, gift: 'stone', home: 'camp' },
+  tapillow: { name: ['Tapillow', 'Tapillow'], evoName: ['Tapillow EVO', 'Tapillow EVO'], about: ['หม้อดินขี้หิว ชอบงับของเล่น', 'A hungry clay pot that nibbles for fun'], helps: ['ช่วยงานปั้นดิน', 'Helps with pottery'], hello: ['งับ!', 'Chomp!'], color: '#b5604f', at: 10, bond: 7, shards: 7, gift: 'stone', home: 'camp' },
+  pangem: { name: ['Pangem', 'Pangem'], evoName: ['Pangem EVO', 'Pangem EVO'], about: ['หม้อดินขี้หิว ชอบงับของเล่น', 'A hungry clay pot that nibbles for fun'], helps: ['ช่วยงานปั้นดิน', 'Helps with pottery'], hello: ['งับ!', 'Chomp!'], color: '#b5604f', at: 10, bond: 7, shards: 7, gift: 'stone', home: 'camp' },
+  axorain: { name: ['Axorain', 'Axorain'], evoName: ['Axorain EVO', 'Axorain EVO'], about: ['หม้อดินขี้หิว ชอบงับของเล่น', 'A hungry clay pot that nibbles for fun'], helps: ['ช่วยงานปั้นดิน', 'Helps with pottery'], hello: ['งับ!', 'Chomp!'], color: '#b5604f', at: 10, bond: 7, shards: 7, gift: 'stone', home: 'camp' },
 };

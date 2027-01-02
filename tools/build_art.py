@@ -73,7 +73,7 @@ def critters():
 
 
 def pets():
-    for p in ('mandro', 'purr', 'loto', 'slime', 'potchomp'):
+    for p in ('mandro', 'purr', 'loto', 'slime', 'potchomp', 'tapillow', 'pangem', 'axorain'):
         for evo in ('', '_evo'):
             im = load(f'pet_{p}{evo}'); fr = [cut(im, 4, 3, i) for i in range(12)]; b = [solid(f) for f in fr]; x0, y0, x1, y1 = min(q[0] for q in b), min(q[1] for q in b), max(q[2] for q in b), max(q[3] for q in b); k = 230 / (b[0][3] - b[0][1]); w, h = round((x1 - x0) * k), round((y1 - y0) * k); o = Image.new('RGBA', (w * 6, h * 2))
             for i, f in enumerate(fr): o.paste(size(f.crop((x0, y0, x1, y1)), w, h), (i % 6 * w, i // 6 * h))
@@ -123,8 +123,8 @@ def props():
 
 
 # the hats: painted by ChatGPT as two layers, the hat and its inside (Gotch, 2027-01-02). 2.6 px to a figure unit, the figure starts at (0, 250)
-HATS = ROOT / 'Design/prototype-art-v0.36/game'; HAT_AT = {'fox': (40, -12), 'slime': (40, -22), 'garden': (40, -80), 'post': (38, -24), 'lotus': (38, -34), 'potchomp': (20, -26)} # HAT in src/draw/art.ts
-WIDE = {'fox': 222, 'slime': 226, 'garden': 226, 'post': 238, 'lotus': 236, 'potchomp': 264}
+HATS = ROOT / 'Design/prototype-art-v0.36/game'; HAT_AT = {'fox': (40, -12), 'slime': (40, -22), 'garden': (40, -80), 'post': (38, -24), 'lotus': (38, -34), 'potchomp': (20, -26), 'tapillow': (23, -25), 'pangem': (14, -18), 'axorain': (11, -35)} # HAT in src/draw/art.ts
+WIDE = {'fox': 222, 'slime': 226, 'garden': 226, 'post': 238, 'lotus': 236, 'potchomp': 264, 'tapillow': 259, 'pangem': 273, 'axorain': 280}
 
 
 # Where wings and tail sit on the base figure (approved places: Design/prototype-art-v0.11/placement). The joint is the point that follows the
@@ -139,7 +139,8 @@ def joined(s, slot, c):
 
 
 # newer sets come as hat_<set> and back_<set>, wings on the left and tail on the right: the joint in the pixels of each half, and pixels to a figure unit
-BACKS = {'potchomp': {'wings': (452, 570, 2.4), 'tail': (645, 635, 5.2)}}
+BACKS = {'potchomp': {'wings': (452, 570, 2.4), 'tail': (645, 635, 5.2)}, 'tapillow': {'wings': (460, 540, 2.4), 'tail': (640, 500, 5.2)},
+         'pangem': {'wings': (490, 574, 2.4), 'tail': (640, 550, 5)}, 'axorain': {'wings': (464, 504, 2.4), 'tail': (635, 506, 4.8)}}
 
 
 def backed(s, slot):

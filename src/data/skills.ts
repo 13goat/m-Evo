@@ -15,6 +15,9 @@ export const SKILLS: Record<PetId, { name: L; /** One line for its card. */ abou
   purr: { name: ['ดมกลิ่น', 'Sniff'], about: ['ดมหา Monster ที่คุณยังไม่เคยเจอ', 'Sniffs out monsters you have never met'], did: ['Purrpost ดมเจอแล้ว!', 'Purrpost found one!'] },
   loto: { name: ['หนวดช่วยรับ', 'Spare arms'], about: ['ช่วยรับตอนคุณพลาด', 'Catches your slips'], did: ['Lotopus ช่วยไว้!', 'Lotopus helped!'] },
   potchomp: { name: ['คาบของ', 'Carry'], about: ['รุ่นทดลอง', 'Trial'], did: ['Potchomp คาบมาแล้ว!', 'Potchomp brought it!'] },
+  tapillow: { name: ['คาบของ', 'Carry'], about: ['รุ่นทดลอง', 'Trial'], did: ['Tapillow คาบมาแล้ว!', 'Tapillow brought it!'] },
+  pangem: { name: ['คาบของ', 'Carry'], about: ['รุ่นทดลอง', 'Trial'], did: ['Pangem คาบมาแล้ว!', 'Pangem brought it!'] },
+  axorain: { name: ['คาบของ', 'Carry'], about: ['รุ่นทดลอง', 'Trial'], did: ['Axorain คาบมาแล้ว!', 'Axorain brought it!'] },
 };
 const LIGHT: Record<SpotGame, L> = {
   basket: ['เห็นจุดที่ของจะตก สีแดงคือผึ้ง', 'See where things will land. Red means a bee'], pop: ['เห็นแสงก่อนของโผล่ สีแดงคือเห็ดหนาม', 'Stumps glow before something pops up. Red means spiky'], fish: ['เห็นเงาว่าปลากำลังจะไปทางไหน', 'See a shadow of where the fish is heading'],
