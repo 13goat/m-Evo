@@ -9,12 +9,12 @@ export interface Look { head?: HeadId; worn: Worn; dyes?: Partial<Record<PieceId
 export const FW = 256, FH = 384, FX = 130, FY = 374;
 /** The code-drawn doll was made for a 260x330 frame with its feet at (126, 314). */
 const OX = 126, OY = 314;
-export const FRAMES = 12;
+export const FRAMES = 8;
 interface Pose { bob: number; legA: number; legB: number; armA: number; armB: number; blink: boolean; sway: number; happy?: boolean }
-/** 0-3 stand (3 blinks), 4-11 walk. */
+/** 0-3 stand (3 blinks), 4-7 run. */
 export function pose(f: number): Pose {
   if (f < 4) { const p = Math.sin((f / 3) * Math.PI) ; return { bob: p * 2.5, legA: 0, legB: 0, armA: 0.12 + p * 0.03, armB: -0.12 - p * 0.03, blink: f === 3, sway: p * 0.05 }; }
-  const a = ((f - 4) / 8) * Math.PI * 2; return { bob: -Math.abs(Math.sin(a)) * 7 + 2, legA: Math.sin(a) * 0.62, legB: -Math.sin(a) * 0.62, armA: -Math.sin(a) * 0.7, armB: Math.sin(a) * 0.7, blink: false, sway: Math.sin(a) * 0.12 };
+  const a = ((f - 4) / 4) * Math.PI * 2 + 0.8; return { bob: -Math.abs(Math.sin(a)) * 7 + 2, legA: Math.sin(a) * 0.62, legB: -Math.sin(a) * 0.62, armA: -Math.sin(a) * 0.7, armB: Math.sin(a) * 0.7, blink: false, sway: Math.sin(a) * 0.12 };
 }
 
 interface Tone { id: SetId; c: string; trim: string; soft: string }

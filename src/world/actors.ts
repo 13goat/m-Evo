@@ -57,7 +57,7 @@ export class Person {
       else { this.goal = null; g.then?.(); } // arrived, or as close as the ground allows: never leave the player stuck
     }
     const s = this.size / this.detail, q = Math.sin(this.squash * Math.PI * 2) * 0.1 * this.squash + (moving || !painted() ? 0 : Math.sin(this.t * 2.4) * 0.007); // the painted figure stands in one pose, so it breathes here
-    this.sprite.setFrame(moving ? 4 + (Math.floor(this.t * (this.speed / 24)) % 8) : this.idle[Math.floor(this.t * 4) % this.idle.length]).setPosition(this.x, this.y).setDepth(this.y).setScale(s * (1 - q), s * (1 + q));
+    this.sprite.setFrame(moving ? 4 + (Math.floor(this.t * (this.speed / 48)) % 4) : this.idle[Math.floor(this.t * 4) % this.idle.length]).setPosition(this.x, this.y).setDepth(this.y).setScale(s * (1 - q), s * (1 + q));
     this.shadow.setPosition(this.x, this.y - 2).setDepth(this.y - 1);
     if (this.bubble) { this.bubble.setPosition(this.x, this.y - this.h - 4); if ((this.bubbleT -= dt) <= 0) { this.bubble.destroy(); this.bubble = null; } }
   }

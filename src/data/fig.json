@@ -1,1 +1,1 @@
-{"neck": [[172.2, 183.5], [172.2, 183.5], [172.2, 183.5], [172.2, 183.5], [176.2, 183.4], [181.6, 184.1], [174.7, 181.0], [177.9, 182.5], [177.9, 184.4], [177.8, 183.5], [179.1, 180.4], [176.9, 183.5]], "skin": ["fox_body", "fox_hands", "fox_legs", "slime_body", "slime_hands", "garden_body", "garden_hands", "lotus_body", "lotus_hands", "girl_body", "girl_legs", "boy_fox_body", "boy_slime_body", "boy_garden_body", "boy_post_body", "boy_lotus_body"], "boy": ["fox", "slime", "garden", "post", "lotus"]}
+{"who": ["bare", "boy_fox"], "skin": ["boy_fox_body", "boy_fox_feet"]}

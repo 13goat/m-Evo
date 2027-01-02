@@ -1,7 +1,6 @@
 /** The painted pictures, cut into atlases by tools/build_art.py and tools/build_naru.py. Everything loads before the game starts; if a sheet is missing, the code-drawn picture is used instead. */
 import atlas from '../data/atlas.json';
 import fig from '../data/fig.json';
-import naru from '../data/naru.json';
 import { HEADS as LOOKS } from '../data/heads';
 import { DYES, setOf, type Dye, type SetId, type Slot } from '../data/costume';
 import type { FurnId } from '../data/furniture';
@@ -14,7 +13,7 @@ import { carved, painting } from './handwork';
 const AT = atlas.at as unknown as Record<string, [string, number, number, number, number]>;
 const FURN_AT = atlas.meta.furn as unknown as Record<string, [number, number, number, number]>;
 export const PET_SHEET = atlas.meta as unknown as Record<string, [w: number, h: number, ox: number, oy: number, tall: number]>;
-const SHEETS = ['icons', 'critters', 'furniture', 'crops', 'props', 'pieces', 'wear', 'room_wall', 'room_floor', 'head', 'fig_skin', 'fig_big', 'fig_girl', 'fig_fox', 'fig_slime', 'fig_garden', 'fig_post', 'fig_lotus', 'pieces_boy', ...fig.boy.map((s) => 'fig_boy_' + s), 'pet_mandro', 'pet_mandro_evo', 'pet_purr', 'pet_purr_evo', 'pet_loto', 'pet_loto_evo', 'pet_slime', 'pet_slime_evo', 'extra', 'cloth', 'home', 'fairies', 'fairy_fx', 'guide_hand', 'rare', 'crafted', ...(AT.f_bench_r0 ? ['garden', 'benches'] : []), ...(AT.f_nestm_r0 ? ['nests'] : []), ...(AT.sky_open ? ['sky'] : []), 'skills', ...(AT.em_sulk ? ['small'] : []), ...(AT.p_clay ? ['clay'] : []), ...(AT.p_chisel ? ['handwork'] : []), ...(AT.p_saw ? ['crafts'] : []), ...(AT.f_table_r0_bare ? ['bare'] : []), ...(AT.w_lid ? ['pottery'] : []), ...(AT.god_open ? ['god'] : [])];
+const SHEETS = ['icons', 'critters', 'furniture', 'crops', 'props', 'pieces', 'wear', 'room_wall', 'room_floor', 'head', 'fig_skin', 'fig_big', ...fig.who.map((s) => 'fig_' + s), 'pieces_boy', 'pieces_girl', 'pet_mandro', 'pet_mandro_evo', 'pet_purr', 'pet_purr_evo', 'pet_loto', 'pet_loto_evo', 'pet_slime', 'pet_slime_evo', 'extra', 'cloth', 'home', 'fairies', 'fairy_fx', 'guide_hand', 'rare', 'crafted', ...(AT.f_bench_r0 ? ['garden', 'benches'] : []), ...(AT.f_nestm_r0 ? ['nests'] : []), ...(AT.sky_open ? ['sky'] : []), 'skills', ...(AT.em_sulk ? ['small'] : []), ...(AT.p_clay ? ['clay'] : []), ...(AT.p_chisel ? ['handwork'] : []), ...(AT.p_saw ? ['crafts'] : []), ...(AT.f_table_r0_bare ? ['bare'] : []), ...(AT.w_lid ? ['pottery'] : []), ...(AT.god_open ? ['god'] : [])];
 /** Cells of the fairy sheet (three across, one fairy a row) and of the trail strip; `tall` is how much of the cell a fairy fills. */
 export const FAIRY_CELL = { w: 260, h: 260, tall: 240, fx: 64 };
 const LATER = ['scene_meadow', 'scene_forest', 'scene_river', 'scene_cave', 'scene_hill', 'scene_sew', 'scene_cook', 'scene_wood', 'scene_clay', 'scene_carve', 'scene_paint'];
@@ -128,18 +127,17 @@ export function putShaped(g: Ctx, id: FurnId, r: number, stars: number, shape: S
 // ---- Naru
 /** One frame of the old sheets is 313x418; it becomes this much of a doll unit. The head is still placed in it. */
 export const Q = 0.78, CELL_W = 313, CELL_H = 418, FOOT_X = 165, FOOT_Y = 394;
-/** The body sheets (tools/build_char.py): one cell in the wardrobe and in the world, one of the skin masks, and where a cell lies on the figure. */
+/** The body sheets (tools/build_outfits.py): one cell in the wardrobe and in the world, one of the skin masks, and where a cell lies on the figure. */
 const BIG = [384, 336], SMALL = [216, 189], MASK = [144, 126], CELL = [-10.43, 140, 333.9, 292.2] as const, HEAD_H = 230;
-const PART: Slot[] = ['body', 'hands', 'legs', 'feet'], WHO = ['girl', 'fox', 'slime', 'garden', 'post', 'lotus', ...fig.boy.map((s) => 'boy_' + s)];
+const PART: Slot[] = ['body', 'hands', 'legs', 'feet'], WHO: string[] = fig.who;
 const HAT: Record<SetId, [number, number]> = { fox: [40, -12], slime: [40, -22], garden: [40, -80], post: [38, -24], lotus: [38, -34] };
-/** Where wings (back) and tail (hip) join the body in each frame. Every piece has its own joint, `PIVOT`, and the two points meet. */
-const BACK: [number, number][] = [[150, 212], [156, 210], [147, 212], [152, 212], [134, 212], [136, 214], [134, 210], [134, 212], [134, 212], [136, 214], [134, 210], [134, 212]];
-const HIP: [number, number][] = [[122, 272], [126, 270], [120, 272], [123, 272], [116, 270], [110, 276], [114, 272], [116, 270], [116, 270], [120, 274], [114, 270], [118, 270]];
+/** One standing pose, then four running ones. Where wings (back) and tail (hip) join the body in each. Every piece has its own joint, `PIVOT`, and the two points meet. */
+const BACK: [number, number][] = [[150, 212], [134, 212], [134, 210], [134, 212], [134, 210]];
+const HIP: [number, number][] = [[122, 272], [116, 270], [114, 272], [116, 270], [114, 272]];
 const PIVOT = atlas.meta.pivot as unknown as Record<string, [number, number]>;
-const HEADS = naru.heads as [number, number, number][];
-/** In the running poses the body sinks more than the head did in the old sheets, where long hair hid the neck. This much lower the neck is as long as when standing. */
-const DROP = [0, 0, 0, 0, 4.5, 8.6, 1.9, 7.4, 5.4, 3.1, 2.6, 2.8];
-export const painted = () => img.has('head') && img.has('fig_girl');
+/** Where the head sits in each pose, and its tilt. */
+const HEADS: [number, number, number][] = [[156.3, 139.9, 0], [160.3, 144.3, 0], [159.5, 139.1, 0.016], [160.3, 144.3, 0], [159.5, 139.1, 0.016]];
+export const painted = () => img.has('head') && img.has('fig_bare');
 
 /** What takes the dye. Mostly the strong colours, so pale trim and skin stay. Leg warmers are pale next to bare skin, and two pairs of trousers are pale all over. */
 const HOW: Record<string, 'pale' | 'all'> = { fox_legs: 'pale', post_legs: 'all', slime_legs: 'all', boy_slime_legs: 'all', boy_post_legs: 'all' };
@@ -188,17 +186,17 @@ function lining(s: SetId, dye: string | null) {
 }
 /** Naru or a visitor, dressed. Same units as the code-drawn doll: feet at (fx, fy). There is one standing pose; frame 2 shuts the eyes. */
 export function putNaru(g: Ctx, l: Look, frame: number, fx: number, fy: number, sharp: boolean) {
-  const at = frame < 4 ? 0 : frame, big = sharp && !at && img.has('fig_big'), [cw, ch] = big ? BIG : SMALL, [hx, hy, ha] = HEADS[at], [zx, zy] = HEADS[0], skin = img.get('fig_skin');
+  const at = Math.max(0, frame - 3), big = sharp && !at && img.has('fig_big'), [cw, ch] = big ? BIG : SMALL, [hx, hy, ha] = HEADS[at], [zx, zy] = HEADS[0], skin = img.get('fig_skin');
   const dyeOf = (k: Slot) => { const p = l.worn[k], d = p && l.dyes?.[p]; return d && d !== 'own' ? DYES[d].c : null; };
   const shineOf = (k: Slot) => { const p = l.worn[k]; return (p && l.shine?.[p]) || 1; };
-  /** Which drawing of a costume he or she wears: some have a cut of their own for the boy. */
-  const cutOf = (s: string) => (l.head === 'boy' && (fig.boy as string[]).includes(s) ? 'boy_' + s : s);
+  /** Which drawing of an outfit he or she wears. One that is not painted yet for this head is borrowed from the other. */
+  const cutOf = (s: string) => { const boy = 'boy_' + s; return (l.head === 'boy' ? [boy, s] : [s, boy]).find((k) => WHO.includes(k)) ?? 'bare'; };
   const mask = (row: number) => (q: Ctx) => q.drawImage(skin!, at * MASK[0], row * MASK[1], MASK[0], MASK[1], 0, 0, cw, ch);
   /** The costume and what is bare of the figure below it, in the pixels of one cell. */
-  const dress = blank('dress', cw, ch), part = (who: string, k: Slot) => {
-    const i = PART.indexOf(k), m = img.get(big ? 'fig_big' : 'fig_' + who); if (!m) return;
-    const sx = big ? i * 2 * cw : at * cw, sy = big ? WHO.indexOf(who) * ch : i * ch, c = who === 'girl' ? null : dyeOf(k), id = `${who}_${k}`, row = fig.skin.indexOf(id), draw = (q: Ctx) => q.drawImage(m, sx, sy, cw, ch, 0, 0, cw, ch);
-    const pale = HOW[id] === 'pale' && !!skin, done = who === 'girl' ? null : worked(`${id}${at}${big}`, cw, ch, draw, c, pale ? 'all' : HOW[id] ?? 'cloth', shineOf(k));
+  const dress = blank('dress', cw, ch), part = (who: string, k: Slot | 'under') => {
+    const i = k === 'under' ? PART.length : PART.indexOf(k), m = img.get(big ? 'fig_big' : 'fig_' + who); if (!m) return;
+    const sx = big ? i * cw : at * cw, sy = big ? WHO.indexOf(who) * ch : i * ch, c = who === 'bare' || k === 'under' ? null : dyeOf(k), id = `${who}_${k}`, row = fig.skin.indexOf(id), draw = (q: Ctx) => q.drawImage(m, sx, sy, cw, ch, 0, 0, cw, ch);
+    const pale = HOW[id] === 'pale' && !!skin, done = who === 'bare' || k === 'under' ? null : worked(`${id}${at}${big}`, cw, ch, draw, c, pale ? 'all' : HOW[id] ?? 'cloth', shineOf(k));
     if (!done) { draw(dress); return; }
     if (row < 0 || !skin) { dress.drawImage(done, 0, 0); return; }
     draw(dress); const t = blank('cut', cw, ch); t.drawImage(done, 0, 0); t.globalCompositeOperation = 'destination-out'; mask(row + 1)(t); dress.drawImage(t.canvas, 0, 0); // bare skin keeps its colour
@@ -208,22 +206,14 @@ export function putNaru(g: Ctx, l: Look, frame: number, fx: number, fy: number, 
     if (done) g.drawImage(done, x, y); else put(g, id, x, y, a[3], a[4]);
   };
   const join = (k: 'wings' | 'tail', [x, y]: [number, number]) => { const o = PIVOT['on_' + l.worn[k]]; if (o) extra(k, x - o[0], y - o[1]); };
-  const own = LOOKS[l.head ?? 'naru'], low = DROP[at] + own.drop, onHead = (f: () => void) => { g.save(); g.translate(hx, hy + low); g.rotate(ha); g.translate(-zx, -zy); f(); g.restore(); };
+  const own = LOOKS[l.head ?? 'naru'], low = own.drop, onHead = (f: () => void) => { g.save(); g.translate(hx, hy + low); g.rotate(ha); g.translate(-zx, -zy); f(); g.restore(); };
   g.save(); g.translate(fx - FOOT_X * Q, fy - FOOT_Y * Q); g.scale(Q, Q);
   join('wings', BACK[at]); join('tail', HIP[at]);
   if (l.worn.hat) { const s = setOf(l.worn.hat), c = lining(s, dyeOf('hat')); if (c) onHead(() => g.drawImage(c, ...HAT[s])); }
- 
-  const wear = (k: Slot) => part(l.worn[k] ? cutOf(setOf(l.worn[k]!)) : 'girl', k), k = cw / CELL[2]; wear('legs'); wear('feet');
-  const top = l.worn.body ? cutOf(setOf(l.worn.body)) : '', cutTop = top.startsWith('boy_'), whole = cutTop && !!l.worn.legs && cutOf(setOf(l.worn.legs)) === top && dyeOf('legs') === dyeOf('body') && shineOf('legs') === shineOf('body');
-  if (l.worn.body) {
-    // the hem throws a soft shadow on whatever is worn below it, then neck and collar
-    // (the boy's dungarees are one cloth with their trousers: no hem, no shadow)
-    if (!whole) { dress.save(); dress.globalCompositeOperation = 'source-atop'; dress.shadowColor = '#7a3c28a0'; dress.shadowBlur = 6 * k; dress.shadowOffsetY = 5 * k; wear('body'); dress.restore(); }
-    const [nx, ny] = fig.neck[at]; dress.save(); dress.beginPath(); dress.rect((nx - 22.6 - CELL[0]) * k, 0, 45.2 * k, (ny + 50 - CELL[1]) * k); dress.clip(); part('girl', 'body'); dress.restore();
-  }
-  wear('body');
-  if (cutTop && !whole) { const m = img.get(big ? 'fig_big' : 'fig_' + top); if (m) dress.drawImage(m, big ? cw : at * cw, big ? WHO.indexOf(top) * ch : PART.length * ch, cw, ch, 0, 0, cw, ch); }
-  wear('hands');
+  const wear = (k: Slot) => part(l.worn[k] ? cutOf(setOf(l.worn[k]!)) : 'bare', k), k = cw / CELL[2]; part('bare', 'under'); wear('legs'); wear('feet');
+  // the hem throws a soft shadow on whatever is worn below it
+  if (l.worn.body) { dress.save(); dress.globalCompositeOperation = 'source-atop'; dress.shadowColor = '#7a3c28a0'; dress.shadowBlur = 6 * k; dress.shadowOffsetY = 5 * k; wear('body'); dress.restore(); }
+  wear('body'); wear('hands');
   // the chin throws a soft shadow on neck and collar
   if (skin) glaze(g, '#f0cfc0', cw, ch, (q) => q.drawImage(dress.canvas, 0, 0), (q) => { q.save(); q.translate(0, low * k); mask(0)(q); q.restore(); }, CELL); else g.drawImage(dress.canvas, ...CELL);
   onHead(() => {
@@ -235,6 +225,6 @@ export function putNaru(g: Ctx, l: Look, frame: number, fx: number, fy: number, 
 }
 /** A single piece of clothing for the wardrobe, in a 144 square. */
 export function putPiece(g: Ctx, p: `${SetId}_${Slot}`, dye?: string, shine: Shine = 1, boy = false) {
-  const [s, k] = p.split('_') as [SetId, Slot], row = (fig.boy as string[]).indexOf(s), col = PART.indexOf(k), own = boy && row >= 0 && col >= 0 && img.get('pieces_boy');
-  if (own) { const cut = (q: Ctx) => q.drawImage(own, col * 144, row * 144, 144, 144, 0, 0, 144, 144), done = worked('pcb_' + p, 144, 144, cut, dye, HOW['boy_' + p] ?? 'cloth', shine); if (done) g.drawImage(done, 0, 0); else cut(g); return true; }
+  const [s, k] = p.split('_') as [SetId, Slot], col = PART.indexOf(k), who = WHO.includes((boy ? 'boy_' : '') + s) ? boy : !boy, name = (who ? 'boy_' : '') + s, own = col >= 0 && WHO.includes(name) && img.get(who ? 'pieces_boy' : 'pieces_girl'), row = Object.keys(HAT).indexOf(s);
+  if (own) { const cut = (q: Ctx) => q.drawImage(own, col * 144, row * 144, 144, 144, 0, 0, 144, 144), done = worked('pcb_' + who + p, 144, 144, cut, dye, HOW[`${name}_${k}`] ?? 'cloth', shine); if (done) g.drawImage(done, 0, 0); else cut(g); return true; }
   const id = 'pc_' + p; if (!has(id)) return false; const done = worked(id, 144, 144, (q) => put(q, id, 0, 0, 144, 144), dye, HOW[p] ?? 'cloth', shine); if (done) g.drawImage(done, 0, 0); else put(g, id, 0, 0, 144, 144); return true; }
