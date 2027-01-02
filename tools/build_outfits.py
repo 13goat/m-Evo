@@ -74,9 +74,9 @@ def label(a, i, first, fixes=()):
     l = to[reg]; Y, X = np.mgrid[0:512, 0:512]
     for x, y, k, *r in fixes: # a button that touches a glove of its own colour: a disc
         if r: l[np.hypot(X - x, Y - y) < r[0]] = k
-    l = tidy(l * on, on); l[(l == 4) & green & (near(l == 3) < 12)] = 3 # green trousers keep their own line
+    l = tidy(l * on, on); leg = green & (l == 3) & (light > 20); leaf = leg.sum() > .5 * (l == 3).sum(); l[(l == 4) & (near(l == 3) < 12) & (green | leaf & (light < 62))] = 3 # green trousers keep their own line
     line = (light < 62) & (light < np.where(on, nd.uniform_filter(light, 13), 99) - 5)
-    for k in (4, 1, 2): grab = (near(l == k) < 5) & line & on & np.isin(l, {4: [3], 1: [3, 4], 2: [1, 3, 4]}[k]) & ~(green & (k == 4)); l[grab] = k
+    for k in (4, 1, 2): grab = (near(l == k) < 5) & line & on & np.isin(l, {4: [3], 1: [3, 4], 2: [1, 3, 4]}[k]) & ~((green | leaf) & (k == 4)); l[grab] = k
     return tidy(l, on)
 
 
@@ -130,7 +130,7 @@ def latest(who, s):
 
 def icon(a, l, n):
     """One piece for the wardrobe, 144 square, without what is only there to be covered."""
-    m = (l == ID[n]); a = np.dstack([solid(a), np.where(m, a[..., 3], 0)]).astype(np.uint8); im = Image.fromarray(a); im = im.crop(im.getbbox())
+    m = nd.binary_opening(l == ID[n], np.hypot(*np.mgrid[-7:8, -7:8]) <= 7); lab, c = nd.label(m); m &= (nd.sum(m, lab, range(c + 1)) > 600)[lab]; a = np.dstack([solid(a), np.where(m, a[..., 3], 0)]).astype(np.uint8); im = Image.fromarray(a); im = im.crop(im.getbbox())
     if n == 'hands': # closer together than on the figure
         mid = im.width // 2; l_, r = im.crop((0, 0, mid, im.height)), im.crop((mid, 0, im.width, im.height)); l_, r = l_.crop(l_.getbbox()), r.crop(r.getbbox()); im = Image.new('RGBA', (l_.width + r.width + 12, max(l_.height, r.height))); im.paste(l_, (0, im.height - l_.height)); im.paste(r, (l_.width + 12, im.height - r.height))
     k = min(130 / im.width, 126 / im.height); im = im.convert('RGBa').resize((round(im.width * k), round(im.height * k)), Image.LANCZOS).convert('RGBA'); o = Image.new('RGBA', (144, 144)); o.paste(im, ((144 - im.width) // 2, (144 - im.height) // 2)); return o
