@@ -42,7 +42,7 @@ describe('designs for several skills', () => {
     const g = open(), r = RECIPE.f_shelfc; expect(g.known(r)).toBe(true); expect(g.short(r)).toEqual([{ k: 'wood', need: 3, lv: 1 }, { k: 'carve', need: 2, lv: 1 }]); const w = g.s.inv.wood; expect(g.craft('f_shelfc', 3)).toBe(0); expect(g.s.inv.wood).toBe(w);
     g.s.xp.wood = 22; expect(g.short(r).map((q) => q.k)).toEqual(['carve']); g.s.xp.carve = 8; expect(g.craft('f_shelfc', 2)).toBe(1); expect(g.gains.map((q) => [q.k, q.n])).toEqual([['wood', 5], ['carve', 5]]);
   });
-  it('every other design needs no skill', () => { const g = open(); for (const p of Object.values(g.s.pets)) p.evo = true; for (const r of RECIPES) if (!r.needs && !g.owned(r)) expect(g.canCraft(r.id), r.id).toBe(true); });
+  it('every other design needs no skill', () => { const g = open(); for (const p of Object.values(g.s.pets)) p.evo = true; for (const r of RECIPES) if (!r.needs && !r.pet && !g.owned(r)) expect(g.canCraft(r.id), r.id).toBe(true); });
   it('each needed skill can be reached with what is open by then', () => { for (const r of arts) for (const k of Object.keys(r.needs!)) expect(RECIPES.some((q) => !q.needs && !q.evo && q.at <= r.at && craftsOf(q).includes(k as 'wood')) || SPOT_IDS.some((s) => spotCraft(s) === k), `${r.id} ${k}`).toBe(true); });
 });
 describe('older saves', () => {

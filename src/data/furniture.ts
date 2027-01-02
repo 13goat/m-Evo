@@ -39,6 +39,10 @@ export const FURN = {
   nestm: { name: ['ชามดินอุ่นของ Mandro', 'Mandro\'s earth bowl'], w: 2, d: 2, layer: 'floor', cozy: 6, price: 0, place: 'any' },
   nestp: { name: ['กล่องนอนของ Purrpost', 'Purrpost\'s parcel bed'], w: 2, d: 2, layer: 'floor', cozy: 6, price: 0, place: 'any' },
   nestl: { name: ['อ่างบัวของ Lotopus', 'Lotopus\'s lily basin'], w: 2, d: 2, layer: 'floor', cozy: 7, price: 0, place: 'any' },
+  nestj: { name: ['รังเตาเผาของ Potchomp', 'Potchomp\'s kiln nest'], w: 2, d: 2, layer: 'floor', cozy: 6, price: 0, place: 'any' },
+  nestt: { name: ['เบาะฝันดีของ Tapillow', 'Tapillow\'s dream cushion'], w: 2, d: 2, layer: 'floor', cozy: 6, price: 0, place: 'any' },
+  nestg: { name: ['โพรงคริสตัลของ Pangem', 'Pangem\'s crystal hollow'], w: 2, d: 2, layer: 'floor', cozy: 7, price: 0, place: 'any' },
+  nestu: { name: ['ร่มรองฝนของ Axorain', 'Axorain\'s rain umbrella'], w: 2, d: 2, layer: 'floor', cozy: 7, price: 0, place: 'any' },
   // from the potter's wheel
   vased: { name: ['แจกันตกแต่ง', 'Glazed vase'], w: 1, d: 1, layer: 'top', cozy: 4, price: 0, place: 'any' },
   teaset: { name: ['ชุดกาน้ำชา', 'Tea set'], w: 1, d: 1, layer: 'top', cozy: 6, price: 0, place: 'any' },
@@ -51,7 +55,8 @@ export const FURN = {
 } as const satisfies Record<string, Furn>;
 export type FurnId = keyof typeof FURN;
 /** Whose bed is which, and how far in front of its middle the pet sits, small and evolved. Ember Slime has the big bed at camp. */
-export const NEST: Partial<Record<PetId, { id: FurnId; seat: [number, number] }>> = { mandro: { id: 'nestm', seat: [11, 20] }, purr: { id: 'nestp', seat: [15, 17] }, loto: { id: 'nestl', seat: [15, 17] } };
+export const NEST: Partial<Record<PetId, { id: FurnId; seat: [number, number] }>> = { mandro: { id: 'nestm', seat: [11, 20] }, purr: { id: 'nestp', seat: [15, 17] }, loto: { id: 'nestl', seat: [15, 17] },
+  potchomp: { id: 'nestj', seat: [12, 13] }, tapillow: { id: 'nestt', seat: [13, 14] }, pangem: { id: 'nestg', seat: [12, 13] }, axorain: { id: 'nestu', seat: [11, 12] } };
 /** What small things may stand on, and how high it is in cells. */
 export const SURFACE: Partial<Record<FurnId, number>> = { table: 0.73 };
 export const FURN_IDS = Object.keys(FURN) as FurnId[];

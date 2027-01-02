@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SETS, SLOTS, type PieceId, type SetId } from '../src/data/costume';
+import { FURN, goes, NEST } from '../src/data/furniture';
+import { RECIPE } from '../src/data/recipes';
 import { ITEMS, RARE_IDS } from '../src/data/items';
 import { PET_IDS, PETS, type PetId } from '../src/data/pets';
 import { SPOT_IDS, SPOTS } from '../src/data/places';
@@ -43,6 +45,10 @@ describe('what they do on a trip', () => {
 describe('at home', () => {
   it('each evolved one does its own craft with three stars', () => { const g = all(); for (const [k, p] of [['clay', 'potchomp'], ['paint', 'tapillow'], ['carve', 'pangem'], ['fire', 'axorain']] as const) { expect(g.helper(k).pet).not.toBe(p); g.s.pets[p].evo = true; expect(g.helper(k)).toEqual({ pet: p, stars: 3 }); } expect(g.helper('sew').pet).toBe('slime'); });
   it('they want only what can be had, and evolve like the others', () => { const g = all(); for (const p of NEW) { for (let i = 0; i < 30; i++) { for (const k of Object.keys(g.s.ask[p]!.needs)) { expect(g.reachable(k as never)).toBe(true); expect(RARE_IDS).not.toContain(k); } g.swapOrder(p); } g.s.pets[p].bond = PETS[p].bond; g.s.inv.shard = PETS[p].shards; expect(g.evolve(p)).toBe(true); expect(g.s.inv.shard).toBe(0); for (const k of SLOTS) expect(g.known(g.recipes().find((r) => r.id === `${p}_${k}`)!)).toBe(true); } });
+});
+describe('their beds', () => {
+  it('each knows its own bed from the day it comes, and nobody before', () => { const g = open(), h = all(); for (const p of NEW) { const r = RECIPE['f_' + NEST[p]!.id]; expect(r.pet).toBe(p); expect(g.known(r)).toBe(false); expect(h.known(r)).toBe(true); expect(r.tab).toBe('yard'); expect(FURN[NEST[p]!.id].price).toBe(0); } });
+  it('can be made, and stands in the garden and the house', () => { const g = all(); for (const p of NEW) { const id = NEST[p]!.id, r = RECIPE['f_' + id]; for (const [k, n] of Object.entries(r.cost)) g.s.inv[k as 'wood'] = n!; expect(g.craft(r.id, 3)).toBeTruthy(); expect([g.stock(id), g.shine(r.id)]).toEqual([1, 3]); expect(goes(id, 'yard') && goes(id, 'home')).toBe(true); } });
 });
 describe('their costume sets', () => {
   it('Clay pot: one more from the ground', () => { const g = all(); g.forage('wood', 2); expect(g.s.inv.wood).toBe(2); dress(g, 'potchomp').forage('wood', 2); expect(g.s.inv.wood).toBe(5); g.gather(0, 'cotton', 2); expect(g.s.inv.cotton).toBe(3); });

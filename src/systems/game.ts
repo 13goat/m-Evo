@@ -170,7 +170,7 @@ export class Game {
     if (this.at('craftBed')) return r.id === 'bed';
     if (this.at('craftHood')) return r.id === 'slime_hat';
     if (this.at('flame')) return r.id === 'lamp' || r.id === 'bed_fire' || r.id === 'slime_wings';
-    return this.free && s.orders >= r.at && (!r.evo || s.pets[r.evo].evo);
+    return this.free && s.orders >= r.at && (!r.evo || s.pets[r.evo].evo) && (!r.pet || this.petHere(r.pet));
   }
   recipes() { return RECIPES.filter((r) => this.known(r)); }
   /** One-off things that already exist. */

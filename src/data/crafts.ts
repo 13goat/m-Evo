@@ -40,8 +40,8 @@ export const LV_GIFT: L[] = [
 
 const FURNITURE: Record<CraftId, string[]> = {
   wood: ['stool', 'table', 'shelf', 'window', 'planter', 'fence', 'bench', 'birdhouse', 'arch', 'swing', 'lampf', 'tank'],
-  carve: ['mailbox', 'clock', 'stones', 'fountain', 'nestl', 'hearth'], paint: ['picture'], clay: ['pot', 'nestm', 'vased', 'teaset', 'jar'], cook: [],
-  sew: ['cushion', 'mat', 'rug', 'garland', 'sofa', 'bed', 'carrotc', 'nestp', 'lotusl'],
+  carve: ['mailbox', 'clock', 'stones', 'fountain', 'nestl', 'nestj', 'nestg', 'hearth'], paint: ['picture'], clay: ['pot', 'nestm', 'vased', 'teaset', 'jar'], cook: [],
+  sew: ['cushion', 'mat', 'rug', 'garland', 'sofa', 'bed', 'carrotc', 'nestp', 'nestt', 'nestu', 'lotusl'],
 };
 /** The skills a recipe trains, the main one first. The first-minute things at camp and the campfire train none: anyone can make those. */
 export function craftsOf(r: Recipe): CraftId[] {
