@@ -405,7 +405,7 @@ export class Game {
     const s = this.s; if (s.shop.day < this.shopDay) s.shop = { day: this.shopDay, bought: [] };
     const r = rng(s.shop.day * 131 + 7), out: Offer[] = [];
     const some = <T>(l: T[], n: number) => { const c = [...l], o: T[] = []; while (o.length < n && c.length) o.push(c.splice(Math.floor(r() * c.length), 1)[0]); return o; };
-    for (const id of some(PIECE_IDS.filter((p) => setOf(p) !== 'fox'), 3)) out.push({ kind: 'piece', id });
+    for (const id of some(PIECE_IDS.filter((p) => setOf(p) !== 'fox'), 6)) out.push({ kind: 'piece', id });
     for (const id of some(FURN_IDS.filter((f) => FURN[f].price), 3)) out.push({ kind: 'furn', id });
     for (const id of some(['cotton', 'feather', 'fiber', 'petal', 'wood', 'stone', 'cloth'] as ItemId[], 2)) out.push({ kind: 'item', id, n: 5 });
     return out;
